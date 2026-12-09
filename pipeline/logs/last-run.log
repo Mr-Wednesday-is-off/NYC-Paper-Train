@@ -1,0 +1,40 @@
+Run 48201702351 · push · Wed Dec  9 01:05:09 UTC 2026
+01:05:09 terrain: requesting 3DEP 1280x1248 over (-74.27, 40.49, -73.69, 40.92)
+01:05:16 terrain: got (1248, 1280) range -10.242974281311035 266.8504333496094
+01:05:17 terrain: wrote height.png, land max 266.9 m, mean 24.1 m
+01:05:17 maps: reading the USGS historical catalog for the bounding box
+01:05:17 maps: 322 sheets. By year/scale: 1888@1:62500×5, 1889@1:62500×1, 1891@1:62500×1, 1892@1:62500×1, 1893@1:62500×6, 1894@1:62500×1, 1897@1:62500×9, 1898@1:62500×9, 1899@1:62500×1, 1900@1:62500×43, 1901@1:62500×10, 1903@1:62500×17, 1905@1:62500×6, 1906@1:62500×6, 1921@1:62500×1, 1934@1:24000×1, 1935@1:24000×1, 1938@1:31680×2, 1940@1:31680×8, 1941@1:31680×2, 1943@1:24000×2, 1943@1:25000×2, 1944@1:31680×2, 1947@1:24000×27, 1947@1:25000×1, 1954@1:24000×14, 1955@1:24000×29, 1956@1:24000×8, 1957@1:24000×1, 1966@1:24000×12, 1967@1:24000×8, 1968@1:24000×1, 1969@1:24000×4, 1970@1:24000×11, 1979@1:24000×18, 1981@1:24000×31, 1994@1:24000×1, 1995@1:24000×15, 1997@1:24000×1, 1998@1:24000×3
+01:05:17 maps: era 1879-1904: 104 sheets, centred on 1900, mostly 1:62,500
+01:06:01 maps:   covers 78% of the five boroughs
+01:06:17 maps: era 1905-1935: 15 sheets, centred on 1905, mostly 1:62,500
+01:06:26 maps:   covers 0% of the five boroughs
+01:06:26 maps: era 1936-1951: 46 sheets, centred on 1947, mostly 1:24,000
+01:06:53 maps:   covers 97% of the five boroughs
+01:07:07 maps: era 1952-1962: 52 sheets, centred on 1955, mostly 1:24,000
+01:07:47 maps:   covers 97% of the five boroughs
+01:08:01 maps: era 1963-1973: 36 sheets, centred on 1966, mostly 1:24,000
+01:08:28 maps:   covers 97% of the five boroughs
+01:08:44 maps: era 1974-1989: 49 sheets, centred on 1981, mostly 1:24,000
+01:09:15 maps:   covers 92% of the five boroughs
+01:09:28 maps: era 1990-2008: 20 sheets, centred on 1995, mostly 1:24,000
+01:09:48 maps:   covers 78% of the five boroughs
+01:09:59 maps: modern US Topo
+01:11:03 maps: wrote 7 eras: usgs_1900 (78%), usgs_1947 (97%), usgs_1955 (97%), usgs_1966 (97%), usgs_1981 (92%), usgs_1995 (78%), ustopo (100%)
+01:11:33 buildings: page 0 rows 100,000
+01:12:27 buildings: page 1 rows 100,000
+01:12:42 buildings: page 2 rows 100,000
+01:13:50 buildings: page 3 rows 100,000
+01:14:40 buildings: page 4 rows 100,000
+01:15:57 buildings: page 5 rows 100,000
+01:16:18 buildings: page 6 rows 100,000
+01:16:58 buildings: page 7 rows 100,000
+01:17:19 buildings: page 8 rows 100,000
+01:18:21 buildings: page 9 rows 100,000
+01:18:52 buildings: page 10 rows 82,865
+01:18:53 buildings: 1,082,865 rows
+01:18:54 buildings: 868,955 after dropping garages, sheds, canopies and placeholders
+01:19:00 buildings: 868,743 footprints projected
+01:19:01 buildings: 99.3% have a recorded construction year; the rest are estimated
+01:19:04 buildings: splitting 10,213 irregular footprints into boxes
+01:19:26 buildings: 889,237 boxes from 868,743 buildings
+01:19:28 buildings: wrote 131 tiles + skyline (3,663 tall boxes), 9.3 MB gzipped
