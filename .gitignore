@@ -4,3 +4,4 @@ __pycache__/
 pipeline/out/
 .DS_Store
 blender/raw/
+dist/
