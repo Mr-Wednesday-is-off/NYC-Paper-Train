@@ -1,5 +1,7 @@
 # NYC Paper Train
 
+**Live:** https://nyc-paper-train.shaheim.workers.dev
+
 A paper relief model of New York City you can scrub through from 1609 to today. Watch every elevated line, subway, and railroad open, change hands, merge, and come down, year by year. Switch to **Paper map** to see the city the way Alexander Chen's [Paper Terrain](https://github.com/alexanderchen/paper-terrain) shows places: real USGS survey maps draped over real terrain, with every building rising in the year it was finished.
 
 Everything is clickable. Lines, stations, companies, bridges, tunnels and landmarks open cards that say who built them, where the idea came from, how big and how old they are, who owned them, and who they competed with.
@@ -29,7 +31,11 @@ The pipeline runs on GitHub Actions, which has open internet access to the USGS 
 
 The log of the latest run is committed to `pipeline/logs/last-run.log`.
 
-## Hosting on Cloudflare Pages
+## Hosting on Cloudflare
+
+The live site is a Cloudflare Worker connected to this repo (Workers & Pages → nyc-paper-train). Every push to `main`, including the data commits from the pipeline, redeploys it in about a minute. The two `[WARNING]` lines in its build log (workers.dev and preview URLs) are just Cloudflare noting its defaults.
+
+To set it up again from scratch as a Pages project instead:
 
 1. In the Cloudflare dashboard: **Workers & Pages → Create → Pages → Connect to Git**.
 2. Pick this repository and the `main` branch.
