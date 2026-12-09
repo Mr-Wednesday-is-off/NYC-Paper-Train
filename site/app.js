@@ -94,7 +94,8 @@ function start(L, WD, him, MM, BM, TM) {
   const hx = hc.getContext('2d', { willReadFrequently: true }); hx.drawImage(him, 0, 0);
   const hd = hx.getImageData(0, 0, hc.width, hc.height).data;
   const TW = hc.width, TH = hc.height, HF = new Float32Array(TW * TH);
-  for (let i = 0; i < TW * TH; i++) HF[i] = (hd[i * 4] * 256 + hd[i * 4 + 1]) / 500;
+  const HSC = (TM && TM.scale) || 500;   // metres = stored value / HSC
+  for (let i = 0; i < TW * TH; i++) HF[i] = (hd[i * 4] * 256 + hd[i * 4 + 1]) / HSC;
   function hAt(x, y) {
     const u = (x + W / 2) / W * (TW - 1), v = (H / 2 - y) / H * (TH - 1);
     const i = Math.max(0, Math.min(TW - 2, Math.floor(u))), j = Math.max(0, Math.min(TH - 2, Math.floor(v)));
@@ -319,7 +320,8 @@ if (uScanAmt > 0.001) {
   float wa = sa.a * (1. - uScanM), wb = sb.a * uScanM, ws = wa + wb;
   if (ws > 0.002) {
     vec3 sc = (sa.rgb * wa + sb.rgb * wb) / ws;
-    sc = mix(vec3(dot(sc, vec3(.3333))), sc, .88) * vec3(1.0, .985, .95);
+    sc = mix(vec3(dot(sc, vec3(.3333))), sc, .74) * vec3(1.0, .975, .93);
+    sc = mix(sc, vec3(.95, .93, .88), .1);
     scanCov = clamp(ws, 0., 1.) * uScanAmt;
     diffuseColor.rgb = mix(diffuseColor.rgb, sc, scanCov);
   }

@@ -2,7 +2,7 @@
 
 Same source Alexander Chen's Paper Terrain uses (elevation.nationalmap.gov).
 Output encoding matches the viewer: R = high byte and G = low byte of
-round(metres * 500); B = land mask. Water is set to 0 m.
+round(metres * SCALE) (SCALE is written to terrain.json); B = land mask. Water is set to 0 m.
 """
 import io, os, sys, time
 
@@ -18,6 +18,7 @@ TW = 1280
 TH = round(TW * H_KM / W_KM)
 MANIFEST = os.path.join(DATA, 'terrain.json')
 SIGMA = 1.4  # pixels (~53 m)
+SCALE = 250  # stored value = metres * SCALE (16 bits -> up to 262 m)
 
 
 def blur(a, sigma):
@@ -56,12 +57,12 @@ def main():
     h = np.where(land, np.maximum(h, 0.0), 0.0)
     h = blur(h, SIGMA)
     h = np.where(land, np.maximum(h, 0.4), 0.0)
-    enc = np.clip(np.round(h * 500), 0, 65535).astype(np.uint16)
+    enc = np.clip(np.round(h * SCALE), 0, 65535).astype(np.uint16)
     rgb = np.dstack([(enc >> 8).astype(np.uint8), (enc & 255).astype(np.uint8), (land * 255).astype(np.uint8)])
     Image.fromarray(rgb, 'RGB').save(os.path.join(DATA, 'height.png'), optimize=True)
     write_json(MANIFEST, {
         'source': 'USGS 3D Elevation Program (3DEP), bare-earth DEM via elevation.nationalmap.gov — public domain',
-        'w': TW, 'h': TH, 'smoothing_px': SIGMA, 'max_m': round(float(h.max()), 1), 'built': time.strftime('%Y-%m-%d'),
+        'w': TW, 'h': TH, 'scale': SCALE, 'smoothing_px': SIGMA, 'max_m': round(float(h.max()), 1), 'built': time.strftime('%Y-%m-%d'),
         'script': file_hash(__file__),
     })
     log(f'terrain: wrote height.png, land max {h.max():.1f} m, mean {h[land].mean():.1f} m')
