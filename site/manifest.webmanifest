@@ -1,0 +1,19 @@
+{
+  "name": "NYC Paper Train",
+  "short_name": "Paper Train",
+  "description": "A paper relief model of New York City: four centuries of transit, buildings and historic maps, year by year.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#cdc9c1",
+  "theme_color": "#cdc9c1",
+  "categories": ["education", "travel", "navigation"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

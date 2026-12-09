@@ -1,0 +1,65 @@
+name: Build map data
+
+# Fetches real terrain (USGS 3DEP), scanned historical maps (USGS) and every
+# building footprint (NYC Open Data), turns them into files under site/data,
+# and commits them. Cloudflare Pages then redeploys the site automatically.
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Rebuild even if up to date: all, dem, maps, buildings (comma-separated), or leave empty'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'pipeline/**'
+      - '.github/workflows/build-data.yml'
+  schedule:
+    - cron: '23 7 2 */3 *'   # every three months: pick up new buildings
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      FORCE: ${{ github.event.inputs.force }}
+      REFRESH_BUILDINGS: ${{ github.event_name == 'schedule' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - name: Install
+        run: pip install -r pipeline/requirements.txt
+      - name: Start log
+        run: |
+          mkdir -p pipeline/logs
+          echo "Run ${{ github.run_id }} · ${{ github.event_name }} · $(date -u)" > pipeline/logs/last-run.log
+      - name: Terrain (USGS 3DEP)
+        continue-on-error: true
+        run: set -o pipefail; python pipeline/fetch_dem.py 2>&1 | tee -a pipeline/logs/last-run.log
+      - name: Scanned maps (USGS historical topo)
+        continue-on-error: true
+        run: set -o pipefail; python pipeline/fetch_maps.py 2>&1 | tee -a pipeline/logs/last-run.log
+      - name: Buildings (NYC Open Data)
+        continue-on-error: true
+        run: set -o pipefail; python pipeline/fetch_buildings.py 2>&1 | tee -a pipeline/logs/last-run.log
+      - name: Commit data
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898173+github-actions[bot]@users.noreply.github.com"
+          git add -A site/data pipeline/logs
+          if git diff --cached --quiet; then echo "No data changes"; exit 0; fi
+          git commit -m "Update map data (run ${{ github.run_id }})"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

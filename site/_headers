@@ -1,0 +1,14 @@
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+/icons/*
+  Cache-Control: public, max-age=604800
+/data/bldg/*
+  Cache-Control: public, max-age=86400
+/data/maps/*
+  Cache-Control: public, max-age=86400
+/data/*.json
+  Cache-Control: no-cache
