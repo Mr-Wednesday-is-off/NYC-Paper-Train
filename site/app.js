@@ -734,8 +734,12 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   });
   const bBox = new THREE.BoxGeometry(1, 1, 1); bBox.translate(0, 0.5, 0);
   async function fetchBld(file) {
-    const r = await fetch(`data/bldg/${file}?v=${BM.version}`); if (!r.ok) throw new Error(file + ' ' + r.status);
-    let buf = new Uint8Array(await r.arrayBuffer());
+    // hosts that won't serve binary files get the same tiles as base64 text (manifest flag b64)
+    const name = BM.b64 ? file.replace(/\.bin\.gz$/, '.b64.txt') : file;
+    const r = await fetch(`data/bldg/${name}?v=${BM.version}`); if (!r.ok) throw new Error(name + ' ' + r.status);
+    let buf;
+    if (BM.b64) { const t = atob((await r.text()).trim()); buf = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) buf[i] = t.charCodeAt(i); }
+    else buf = new Uint8Array(await r.arrayBuffer());
     if (buf[0] === 0x1f && buf[1] === 0x8b) { const st = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')); buf = new Uint8Array(await new Response(st).arrayBuffer()); }
     if (buf[0] !== 78 || buf[1] !== 80 || buf[2] !== 66) throw new Error('bad tile ' + file);
     const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
@@ -865,7 +869,8 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const seenF = new Set();
     const lms = ST.layers.landmarks ? LMS.filter(l => Math.floor(l.done) === y && l.done <= ST.year + 0.02 && l.id !== 'memorial') : [];
     const ops = !ST.layers.lines ? [] : SEGS.filter(s => Math.floor(s.o) === y && s.o <= ST.year + 0.02 && !(s.rail && !ST.layers.rail)).filter(s => { if (seenF.has(s.fam)) return false; seenF.add(s.fam); return true; }).slice(-2);
-    const evs = EVENTS.filter(e => e[0] <= y && e[0] >= y - (y < 1800 ? 12 : 1) && e[5] != null).slice(-(max - Math.min(ops.length, max - 1)));
+    const lmNames = lms.map(l => l.name.toLowerCase().replace(/ \(.*\)$/, ''));
+    const evs = EVENTS.filter(e => e[0] <= y && e[0] >= y - (y < 1800 ? 12 : 1) && e[5] != null && !lmNames.some(n => e[3].toLowerCase().includes(n))).slice(-(max - Math.min(ops.length, max - 1)));
     const items = [...lms.map(l => ({ l })), ...ops.map(s => ({ s })), ...evs.map(e => ({ e }))].slice(0, max);
     items.forEach((it, k) => {
       const el = document.createElement('div'); el.className = 'pin'; el.style.setProperty('--h', (34 + k * 40) + 'px');
@@ -982,8 +987,10 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const ch = new Map(); const approx = new Set();
     for (const s of SEGS) s.ops.forEach(([d, o], i) => { if (i && Math.floor(dy(d)) === y && s.o < dy(d)) { const key = `${(OPS[s.ops[i - 1][1]] || [, s.ops[i - 1][1]])[1]} → ${(OPS[o] || [, o])[1]}`; if (!ch.has(key)) ch.set(key, { lines: new Set(), op: o }); ch.get(key).lines.add(s.fam.name); if (String(d)[0] === '~') approx.add(key); } });
     for (const [k, v] of ch) { const arr = [...v.lines]; items.push({ k: y + 0.5, d: approx.has(k) ? 'c. ' + y : String(y), t: 'New owner: ' + k, x: arr.length > 6 ? `${arr.length} lines, including ${arr.slice(0, 5).join(', ')}` : arr.join(', '), col: (OPS[v.op] || ['#555'])[0], co: coKey(v.op), more: true }); }
+    const lmShort = l => l.name.toLowerCase().replace(/ \(.*\)$/, '');
+    const evT = EVENTS.filter(e => e[0] === y).map(e => e[3].toLowerCase());
     if (ST.layers.landmarks) for (const l of LMS) {
-      if (Math.floor(l.done) === y) items.push({ k: l.done, d: l.date.length < 24 ? l.date : String(y), t: `Finished: ${l.name}`, x: [htTxt(l), l.record].filter(Boolean).join(' · '), col: '#8c7b62', lm: l.id, more: true });
+      if (Math.floor(l.done) === y && !evT.some(t => t.includes(lmShort(l)))) items.push({ k: l.done, d: l.date.length < 24 ? l.date : String(y), t: `Finished: ${l.name}`, x: [htTxt(l), l.record].filter(Boolean).join(' · '), col: '#8c7b62', lm: l.id, more: true });
       if (l.razed && Math.floor(l.razed[0]) === y) items.push({ k: l.razed[0], d: String(y), t: `Demolition begins: ${l.name}`, x: '', col: '#b3261e', lm: l.id, more: true });
     }
     for (const [d, c] of FARES) if (Math.floor(dy(d)) === y) items.push({ k: dy(d), d: fmtD(d), t: `Subway fare: ${fareTxt(c)}`, x: y === 1904 ? 'The first subway fare. It stayed a nickel for 44 years.' : '', col: '#1c1b19' });
