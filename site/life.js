@@ -715,7 +715,7 @@ export function initLife(C) {
     VIG.cam = { t: 0, dur: 2.6, x0: controls.target.x, y0: -controls.target.z, l0: Math.log(d0), az0: Math.atan2(off.x, -off.z), el0: Math.asin(Math.min(1, off.y / d0)),
       x1: tx, y1: ty, l1: Math.log(m.dist || 2), az1: (m.azim ?? 200) * Math.PI / 180, el1: (m.elev ?? 30) * Math.PI / 180, user: false };
     const c = VIG.cam; let da = c.az1 - c.az0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; c.az1 = c.az0 + da;
-    c.hop = Math.max(0, Math.log(Math.hypot(tx - c.x0, ty - c.y0) * 1.1 / (1.3 * Math.max(d0, m.dist || 2)))) * 0.8;
+    c.hop = Math.min(Math.log(1.6), Math.max(0, Math.log(Math.hypot(tx - c.x0, ty - c.y0) * 1.1 / (1.3 * Math.max(d0, m.dist || 2)))) * 0.8);
     C.cancelFly();
     const dateTxt = m.date || C.fmtYear(m.t);
     card.querySelector('.mk').textContent = (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;

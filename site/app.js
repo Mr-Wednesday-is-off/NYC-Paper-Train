@@ -1739,16 +1739,11 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   }
 
   // ---------- follow-the-action camera ----------
-  const BASE = [[1609, -74.006, 40.712, 13], [1700, -74.005, 40.713, 12], [1800, -73.995, 40.716, 16], [1840, -73.982, 40.726, 24], [1870, -73.965, 40.74, 36], [1898, null, null, 0], [2027, null, null, 0]];
-  const overview = () => { const v = VIEWS[0][1]; return [v.xy[0], v.xy[1], v.dist]; };
-  function baseline(y) {
-    const pts = BASE.map(([yr, lo, la, d]) => lo == null ? [yr, ...overview()] : [yr, ...ll(lo, la), d]);
-    let k = 0; while (k < pts.length - 2 && y > pts[k + 1][0]) k++;
-    const a = pts[k], b = pts[k + 1], t = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])));
-    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
-  }
+  // how far the camera may pull back when nothing is happening: it stays local and only widens as the city grows
+  const eraCap = y => y < 1800 ? 9 : y < 1870 ? 14 : y < 1898 ? 18 : 24;
+  const curView = () => FOL.shot || { x: controls.target.x, y: -controls.target.z, d: camera.position.distanceTo(controls.target) };
   const WIDE = /Greater New York|Counties created|Blizzard|Sandy|Nassau County|swallows Kings|Bronx County|Richmond becomes|Battle of Long Island|Erie Canal|Verrazzano reaches|Henry Hudson|Dual Contracts|Unification|Congestion/;
-  function evDist(e) { if (WIDE.test(e[3])) return 60; if (e[2] === 'grid') return 19; if (e[2] === 'wall' || e[2] === 'canal') return 6; if (e[2] === 'bridge' || e[2] === 'tunnel') return 9; if (e[2] === 'transit' || e[2] === 'unify') return 14; return 11; }
+  function evDist(e) { if (WIDE.test(e[3])) return 40; if (e[2] === 'grid') return 16; if (e[2] === 'wall' || e[2] === 'canal') return 5; if (e[2] === 'bridge' || e[2] === 'tunnel') return 8; if (e[2] === 'transit' || e[2] === 'unify') return 10; return 9; }
   // The camera works like a film director: it picks a shot from what is about to happen,
   // makes one smooth move there, then holds the frame before picking the next shot.
   function upcomingItems(y0, y1) {
@@ -1756,8 +1751,8 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (ST.layers.lines) for (const s of SEGS) {
       for (const [t, w] of [[s.o, 1], [s.c < 9000 ? s.c : null, 0.7]]) {
         if (t == null || t < y0 || t >= y1) continue;
-        const span = Math.max(s.bb[2] - s.bb[0], s.bb[3] - s.bb[1]);
-        items.push([t, (s.bb[0] + s.bb[2]) / 2, (s.bb[1] + s.bb[3]) / 2, w, Math.max(8, span * 2.2)]);
+        const span = Math.max(s.bb[2] - s.bb[0], s.bb[3] - s.bb[1]), P = s.path ? s.path.at(s.path.len * 0.4) : { x: s.mid[0], y: s.mid[1] };
+        items.push([t, P.x, P.y, w, Math.min(14, Math.max(6, span * 1.3))]);
       }
     }
     for (const e of EVENTS) {
@@ -1768,20 +1763,27 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     return items.sort((a, b) => a[0] - b[0]);
   }
   function pickShot(y) {
-    let all, group;
+    let group, cap = 20;
     if (!ST.playing) {   // stepping a year: frame everything that happened in it
-      all = upcomingItems(Math.floor(y), Math.floor(y) + 1); if (!all.length) return null; group = all;
+      group = upcomingItems(Math.floor(y), Math.floor(y) + 1); if (!group.length) return null; cap = 30;
     } else {   // playing: look ahead about 2.5 seconds so the camera arrives before things happen
       const ahead = Math.max(0.6, paceRate(y) * ST.speed * 2.5);
-      all = upcomingItems(y - 0.15, y + ahead); if (!all.length) return null;
-      group = all.filter(it => it[0] <= all[0][0] + Math.max(0.5, ahead * 0.5));   // the next cluster only
+      const all = upcomingItems(y - 0.15, y + ahead); if (!all.length) return null;
+      const soon = all.filter(it => it[0] <= all[0][0] + Math.max(0.5, ahead * 0.5));
+      // anchor on the most important thing about to happen, preferring what is already near the camera,
+      // and frame only what is close to it; anything elsewhere gets its own shot afterwards
+      const cur = curView(); let anchor = soon[0], best = -1e9;
+      for (const it of soon) { const sc = it[3] + (Math.hypot(it[1] - cur.x, it[2] - cur.y) < cur.d * 0.6 ? 0.8 : 0) - (it[0] - soon[0][0]) * 0.5; if (sc > best) { best = sc; anchor = it; } }
+      const R = Math.max(2.2, anchor[4] * 0.45);
+      group = soon.filter(it => Math.hypot(it[1] - anchor[1], it[2] - anchor[2]) <= R);
+      if (anchor[4] >= 30) cap = 42;   // a citywide event (five boroughs, a blizzard) may pull back
     }
     const t0 = group[0][0];
     let W = 0, X = 0, Yy = 0, D = 0;
     for (const [, x, yy, w, d] of group) { W += w; X += x * w; Yy += yy * w; D += d * w; }
     X /= W; Yy /= W; D /= W;
     let sp = 0; for (const [, x, yy] of group) sp = Math.max(sp, Math.hypot(x - X, yy - Yy));
-    return { x: X, y: Yy, d: Math.min(75, Math.max(D, 6, sp * 2.6 + 5)), t: t0 };
+    return { x: X, y: Yy, d: Math.min(cap, Math.max(D, 4, sp * 2.4 + 3)), t: t0 };
   }
   const FOL = { shot: null, move: null, holdUntil: 0, quiet: 0, pausedUntil: 0, stepUntil: 0, force: false };
   controls.addEventListener('start', () => { FOL.pausedUntil = performance.now() + 9000; fly = null; FOL.move = null; FOL.shot = null; });
@@ -1790,7 +1792,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const tgt = controls.target, d0 = camera.position.distanceTo(tgt);
     const sep = Math.hypot(shot.x - tgt.x, shot.y + tgt.z);
     // a far jump rises just enough to keep both ends in view, as one smooth arc
-    const hop = Math.max(0, Math.log((sep * 1.15) / (1.3 * Math.max(d0, shot.d)))) * 0.8;
+    const hop = Math.min(Math.log(1.45), Math.max(0, Math.log((sep * 1.15) / (1.3 * Math.max(d0, shot.d)))) * 0.8);   // never balloons out to the whole map
     const dur = Math.min(3.4, Math.max(1.7, 1.7 + 0.45 * Math.log2(1 + sep / Math.min(d0, shot.d)))) / (ST.camSpeed || 1);
     FOL.move = { x0: tgt.x, y0: -tgt.z, l0: Math.log(d0), x1: shot.x, y1: shot.y, l1: Math.log(shot.d), hop, t: 0, dur };
     FOL.shot = shot; FOL.holdUntil = Infinity;
@@ -1812,7 +1814,11 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
         else { FOL.shot = FOL.shot || { x: controls.target.x, y: -controls.target.z, d: camera.position.distanceTo(controls.target) }; FOL.holdUntil = now + dwell * 0.5; }
       } else {
         FOL.quiet += dt;
-        if (FOL.quiet > 7 / sp) { const [bx, by, bd] = baseline(ST.year), b = { x: bx, y: by, d: bd, t: ST.year }; if (worthMoving(b)) startMove(b, now); FOL.quiet = 0; }
+        if (FOL.quiet > 6 / sp) {   // nothing right now: go and wait where the next thing will happen, framed close
+          const nxt = upcomingItems(ST.year, ST.year + 30)[0], c = curView();
+          const b = nxt ? { x: nxt[1], y: nxt[2], d: Math.min(16, Math.max(6, nxt[4])), t: ST.year } : { x: c.x, y: c.y, d: Math.min(eraCap(ST.year), c.d * 1.25), t: ST.year };
+          if (worthMoving(b)) startMove(b, now); FOL.quiet = 0;
+        }
       }
       FOL.force = false;
     }
