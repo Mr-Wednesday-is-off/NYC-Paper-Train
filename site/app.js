@@ -639,7 +639,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   }
 
   // ---------- building scale ----------
-  const bScale = () => 1 + Math.max(0, ST.exag - 4) * 0.12;   // buildings get a gentler vertical stretch than the land
+  const bScale = () => TM ? 1 + Math.max(0, ST.exag - 3) * 0.2 : 1 + Math.max(0, ST.exag - 4) * 0.12;   // buildings get a gentler vertical stretch than the land
 
   // ---------- landmarks ----------
   const LMS = (typeof LANDMARKS !== 'undefined' ? LANDMARKS : []).map(l => {
@@ -723,11 +723,11 @@ void main(){
   float lx=p.x*iB.x, lz=p.z*iB.y, h=iB.z*uBs*(g*g*(3.-2.*g));
   vec3 w=vec3(iA.x+lx*c+lz*s, iA.z*uEx+p.y*h, iA.y-lx*s+lz*c);
   vec3 n=vec3(normal.x*c+normal.z*s, normal.y, -normal.x*s+normal.z*c);
-  vL=.58+.42*max(dot(n,uSun),0.)+.08*n.y; vTop=p.y; vNew=clamp(1.-(uYear-yr)/2.5,0.,1.); vKind=floor(fl/2.);
+  vL=.74+.3*max(dot(n,uSun),0.)+.06*n.y; vTop=p.y; vNew=clamp(1.-(uYear-yr)/2.5,0.,1.); vKind=floor(fl/2.);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(w,1.);
 }`,
     fragmentShader: `varying float vL,vTop,vNew,vKind;
-void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76); if(vKind>2.5) b=vec3(.88,.86,.8);
+void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76); if(vKind>2.5) b=vec3(.88,.86,.8);
   b=mix(b,vec3(.98,.76,.52),vNew*.85); float ao=mix(.8,1.,smoothstep(0.,.4,vTop)); gl_FragColor=vec4(b*vL*ao,1.); }`,
   });
   const bBox = new THREE.BoxGeometry(1, 1, 1); bBox.translate(0, 0.5, 0);
@@ -770,7 +770,7 @@ void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76
     for (const [k, n] of Object.entries(BM.tiles)) {
       const [i, j] = k.split('_').map(Number); const x0 = BM.ox + i * T, y0 = BM.oy + j * T;
       const dx = Math.max(x0 - tx, 0, tx - (x0 + T)), dy2 = Math.max(y0 - ty, 0, ty - (y0 + T)); const d = Math.hypot(dx, dy2);
-      const t = BLD.tiles.get(k); if (t && t.mesh) t.mesh.visible = d <= R * 1.25 + 0.5;
+      const t = BLD.tiles.get(k); if (t && t.mesh) t.mesh.visible = R > 0 && d <= R * 1.25 + 0.5;
       if (d <= R) want.push([d, k, n]);
     }
     want.sort((a, b) => a[0] - b[0]);
@@ -1306,7 +1306,7 @@ void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76
     $('#stats').hidden = paper; $('#stats2').hidden = !paper; $('#mapsrc').hidden = !paper;
     if (paper) {
       const n = standingAt(y), t = tallestAt(y);
-      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '');
+      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '') + (BM && ST.layers.buildings ? '<span class="newk"><i></i>finished in the last 2 years</span>' : '');
     }
     lastMapSrc = '';
   }
@@ -1320,7 +1320,11 @@ void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76
     else if (scanInfo.loading) t = 'Loading ' + scanInfo.label + '…';
     else t = `Map: drawn from period sources · USGS surveys begin in ${ERAS_M[0].from}`;
     if (t !== lastMapSrc) { $('#mapsrc').textContent = t; lastMapSrc = t; }
+    const eid = scanInfo.era && !scanInfo.loading ? scanInfo.era.id : '';
+    if (eid && eid !== lastEra && lastEra !== null && (ST.playing || tourAnim)) { banner.innerHTML = `<span>New survey map</span><b>${esc(scanInfo.era.label)}</b>`; banner.classList.add('on'); bannerT = performance.now(); }
+    lastEra = eid;
   }
+  let lastEra = null;
 
   // ---------- playback ----------
   const playIcon = $('#playIcon');
@@ -1411,6 +1415,7 @@ void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76
   // ---------- boot ----------
   const wide = innerWidth > 980; const t0 = new THREE.Vector3(wide ? 5.5 : 0, 0, wide ? 2 : 3);
   camera.position.copy(sph(t0, wide ? 86 : 104, 57, 180)); controls.target.copy(t0); controls.update();
+  if (TM) ST.exag = 8;
   rebuildHeights(); updateWall();
   document.body.dataset.view = ST.view; for (const b of segBtns) b.setAttribute('aria-pressed', b.dataset.view === ST.view);
   setYear(ST.year); updateColors(true); applyLayers(); renderPanel();
@@ -1429,7 +1434,7 @@ void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76
     controls.update();
     const dist = camera.position.distanceTo(controls.target);
     const w = Math.max(0.03, Math.min(0.34, dist * 0.0046)) * ST.widthMul;
-    if (ST.autoExag && now - lastExT > 300) { const tx = Math.round(Math.max(4, Math.min(14, 3 + dist * 0.16))); if (tx !== ST.exag) { ST.exag = tx; lastExT = now; rebuildHeights(); updateWall(); const ev = document.getElementById('exv'); if (ev) { ev.textContent = tx + '×'; document.getElementById('exag').value = tx; } } } ribbonU.uWidth.value = w;
+    if (ST.autoExag && now - lastExT > 300) { const tx = TM ? Math.round(Math.max(3, Math.min(8, 2 + dist * 0.07))) : Math.round(Math.max(4, Math.min(14, 3 + dist * 0.16))); if (tx !== ST.exag) { ST.exag = tx; lastExT = now; rebuildHeights(); updateWall(); const ev = document.getElementById('exv'); if (ev) { ev.textContent = tx + '×'; document.getElementById('exag').value = tx; } } } ribbonU.uWidth.value = w;
     if (Math.abs(w - lastStW) / w > 0.04) stationDirty = true;
     if (stationDirty) updateStations();
     updateScans(); updateBuildings(now); updateLandmarks(); updateMapSrc();

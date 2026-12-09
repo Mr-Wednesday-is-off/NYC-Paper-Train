@@ -33,8 +33,10 @@ def main():
     if should_skip(MANIFEST, __file__):
         log('terrain: up to date, skipping (FORCE=dem to rebuild)')
         return
-    log(f'terrain: requesting 3DEP {TW}x{TH} over {BBOX}')
-    p = dict(bbox=','.join(map(str, BBOX)), bboxSR=4326, imageSR=4326, size=f'{TW},{TH}', format='tiff',
+    # ArcGIS keeps pixels square in degrees, so ask for that shape and resample to the model grid.
+    RW = round(TH * (BBOX[2] - BBOX[0]) / (BBOX[3] - BBOX[1]))
+    log(f'terrain: requesting 3DEP {RW}x{TH} over {BBOX}, resampling to {TW}x{TH}')
+    p = dict(bbox=','.join(map(str, BBOX)), bboxSR=4326, imageSR=4326, size=f'{RW},{TH}', format='tiff',
              pixelType='F32', noData='', noDataInterpretation='esriNoDataMatchAny',
              interpolation='RSP_BilinearInterpolation', compression='None', f='image')
     r = get(URL, p, timeout=300)

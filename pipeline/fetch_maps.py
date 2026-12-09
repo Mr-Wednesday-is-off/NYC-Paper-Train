@@ -78,10 +78,20 @@ def tiles(bbox, w, h, nx, ny):
 
 
 def export(kind, bbox, w, h, rule=None):
-    """Stitch an RGBA image of w x h over bbox from 2048-px requests."""
-    canvas = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    nx, ny = -(-w // 2048), -(-h // 2048)
-    for (x, y, tw, th), bb in tiles(bbox, w, h, nx, ny):
+    """Stitch an RGBA image over bbox from 2048-px requests, then resample to w x h.
+
+    ArcGIS keeps output pixels square in the output spatial reference (degrees here) and
+    silently grows the extent if the requested size has a different shape. So we request
+    square-degree pixels and resample to the model's square-kilometre grid afterwards
+    (both are linear in longitude and latitude, so this is exact)."""
+    dlon, dlat = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if h * dlon / dlat >= w:
+        rw, rh = round(h * dlon / dlat), h
+    else:
+        rw, rh = w, round(w * dlat / dlon)
+    canvas = Image.new('RGBA', (rw, rh), (0, 0, 0, 0))
+    nx, ny = -(-rw // 2048), -(-rh // 2048)
+    for (x, y, tw, th), bb in tiles(bbox, rw, rh, nx, ny):
         if kind == 'hist':
             p = {'bbox': ','.join(f'{v:.6f}' for v in bb), 'bboxSR': 4326, 'imageSR': 4326, 'size': f'{tw},{th}',
                  'format': 'png32', 'interpolation': 'RSP_BilinearInterpolation', 'mosaicRule': json.dumps(rule), 'f': 'image'}
@@ -97,7 +107,17 @@ def export(kind, bbox, w, h, rule=None):
             im = im.resize((tw, th), Image.LANCZOS)
         canvas.paste(im, (x, y))
         time.sleep(0.5)
-    return canvas
+    return canvas.resize((w, h), Image.LANCZOS) if (rw, rh) != (w, h) else canvas
+
+
+def export_era(bbox, w, h, rule, fallback):
+    """The era's own sheets, with the nearest-dated sheets of any scale filling the gaps."""
+    im = export('hist', bbox, w, h, rule)
+    if fallback is not None and np.array(im)[..., 3].min() < 32:
+        under = export('hist', bbox, w, h, fallback)
+        under.alpha_composite(im)
+        im = under
+    return im
 
 
 def coverage(im, mask):
@@ -141,21 +161,28 @@ def main():
         rule = {'mosaicMethod': 'esriMosaicAttribute', 'sortField': 'DateCurrent', 'sortValue': str(target), 'ascending': True,
                 'where': f'Map_Scale <= {smax} AND DateCurrent >= {a} AND DateCurrent <= {b}'}
         log(f'maps: era {a}-{b}: {len(sel)} sheets, centred on {target}, mostly 1:{scale:,}')
+        fb = dict(rule, where=f'Map_Scale <= 250000 AND DateCurrent >= {a - 12} AND DateCurrent <= {b + 12}')
         try:
-            full = export('hist', BBOX, FULL_W, FULL_H, rule)
-            cov = coverage(full, mask)
-            log(f'maps:   covers {cov:.0%} of the five boroughs')
+            own = export('hist', BBOX, FULL_W, FULL_H, rule)
+            cov = coverage(own, mask)
+            log(f'maps:   its own sheets cover {cov:.0%} of the five boroughs')
             if cov < MIN_COVER:
                 continue
-            det = export('hist', DET, DET_W, DET_H, rule)
+            full = own
+            if cov < 0.995:
+                under = export('hist', BBOX, FULL_W, FULL_H, fb)
+                under.alpha_composite(own)
+                full = under
+                log(f'maps:   with nearest-dated sheets filling gaps: {coverage(full, mask):.0%}')
+            det = export_era(DET, DET_W, DET_H, rule, fb)
         except Exception as e:  # noqa: BLE001
             log('maps:   FAILED', e)
             continue
         eid = f'usgs_{target}'
         names, sizes = save_set(eid, full, det)
         years = sorted({c['DateCurrent'] for c in sel})
-        eras.append({'id': eid, 'date': target, 'from': target, 'years': [years[0], years[-1]], 'scale': scale,
-                     'coverage': round(cov, 3), 'files': names, 'bytes': sizes,
+        eras.append({'id': eid, 'date': target, 'from': target, 'years': [years[0], years[-1]], 'scale': scale, 'own_coverage': round(cov, 3),
+                     'coverage': round(coverage(full, mask), 3), 'files': names, 'bytes': sizes,
                      'label': f'USGS topographic survey, {target} (1:{scale:,})',
                      'names': sorted({c['Map_Name'] for c in sel})[:40]})
         write_json(MANIFEST + '.partial', {'eras': eras})
