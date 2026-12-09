@@ -1,6 +1,29 @@
-Run 48203656100 · push · Wed Dec  9 01:20:01 UTC 2026
-01:20:01 terrain: requesting 3DEP 1280x1248 over (-74.27, 40.49, -73.69, 40.92)
-01:20:11 terrain: got (1248, 1280) range -10.242974281311035 266.8504333496094
-01:20:12 terrain: wrote height.png, land max 257.7 m, mean 24.0 m
-01:20:12 maps: up to date, skipping (FORCE=maps to rebuild)
-01:20:13 buildings: up to date, skipping (FORCE=buildings to rebuild)
+Run 48204627670 · push · Wed Dec  9 01:25:11 UTC 2026
+01:25:11 terrain: requesting 3DEP 1683x1248 over (-74.27, 40.49, -73.69, 40.92), resampling to 1280x1248
+01:25:14 terrain: got (1248, 1683) range -10.659476280212402 208.62696838378906
+01:25:15 terrain: wrote height.png, land max 206.4 m, mean 23.5 m
+01:25:16 maps: reading the USGS historical catalog for the bounding box
+01:25:16 maps: 322 sheets. By year/scale: 1888@1:62500×5, 1889@1:62500×1, 1891@1:62500×1, 1892@1:62500×1, 1893@1:62500×6, 1894@1:62500×1, 1897@1:62500×9, 1898@1:62500×9, 1899@1:62500×1, 1900@1:62500×43, 1901@1:62500×10, 1903@1:62500×17, 1905@1:62500×6, 1906@1:62500×6, 1921@1:62500×1, 1934@1:24000×1, 1935@1:24000×1, 1938@1:31680×2, 1940@1:31680×8, 1941@1:31680×2, 1943@1:24000×2, 1943@1:25000×2, 1944@1:31680×2, 1947@1:24000×27, 1947@1:25000×1, 1954@1:24000×14, 1955@1:24000×29, 1956@1:24000×8, 1957@1:24000×1, 1966@1:24000×12, 1967@1:24000×8, 1968@1:24000×1, 1969@1:24000×4, 1970@1:24000×11, 1979@1:24000×18, 1981@1:24000×31, 1994@1:24000×1, 1995@1:24000×15, 1997@1:24000×1, 1998@1:24000×3
+01:25:16 maps: era 1879-1904: 104 sheets, centred on 1900, mostly 1:62,500
+01:26:28 maps:   its own sheets cover 77% of the five boroughs
+01:27:23 maps:   with nearest-dated sheets filling gaps: 100%
+01:27:57 maps: era 1905-1935: 15 sheets, centred on 1905, mostly 1:62,500
+01:28:07 maps:   its own sheets cover 0% of the five boroughs
+01:28:07 maps: era 1936-1951: 46 sheets, centred on 1947, mostly 1:24,000
+01:28:36 maps:   its own sheets cover 98% of the five boroughs
+01:29:06 maps:   with nearest-dated sheets filling gaps: 100%
+01:29:23 maps: era 1952-1962: 52 sheets, centred on 1955, mostly 1:24,000
+01:29:51 maps:   its own sheets cover 98% of the five boroughs
+01:30:23 maps:   with nearest-dated sheets filling gaps: 100%
+01:30:45 maps: era 1963-1973: 36 sheets, centred on 1966, mostly 1:24,000
+01:31:12 maps:   its own sheets cover 98% of the five boroughs
+01:31:43 maps:   with nearest-dated sheets filling gaps: 100%
+01:32:03 maps: era 1974-1989: 49 sheets, centred on 1981, mostly 1:24,000
+01:32:29 maps:   its own sheets cover 93% of the five boroughs
+01:32:58 maps:   with nearest-dated sheets filling gaps: 100%
+01:33:19 maps: era 1990-2008: 20 sheets, centred on 1995, mostly 1:24,000
+01:33:38 maps:   its own sheets cover 76% of the five boroughs
+01:34:07 maps:   with nearest-dated sheets filling gaps: 100%
+01:34:32 maps: modern US Topo
+01:36:28 maps: wrote 7 eras: usgs_1900 (100%), usgs_1947 (100%), usgs_1955 (100%), usgs_1966 (100%), usgs_1981 (100%), usgs_1995 (100%), ustopo (100%)
+01:36:29 buildings: up to date, skipping (FORCE=buildings to rebuild)
