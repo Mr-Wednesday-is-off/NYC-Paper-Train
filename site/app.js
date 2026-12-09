@@ -912,7 +912,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const boxes = []; const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
     for (const L of lmLabels) {
       const l = L.l;
-      if (!ST.layers.landmarks || !ST.layers.labels || cdist > 26 || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
+      if (!ST.layers.landmarks || !ST.layers.labels || cdist > (ST.view === 'paper' ? 26 : 9) || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
       PV.set(l.x, lmTopY(l) + 0.03, -l.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx - 8, hw = L.w * 4.1 + 6, hh = 9;
