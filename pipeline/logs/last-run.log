@@ -1,6 +1,131 @@
-Run 48207127940 · push · Wed Dec  9 01:43:03 UTC 2026
-01:43:04 terrain: requesting 3DEP 1683x1248 over (-74.27, 40.49, -73.69, 40.92), resampling to 1280x1248
-01:43:10 terrain: got (1248, 1683) range -10.659476280212402 208.62696838378906
-01:43:11 terrain: wrote height.png, land max 206.4 m, mean 23.5 m
-01:43:11 maps: up to date, skipping (FORCE=maps to rebuild)
-01:43:12 buildings: up to date, skipping (FORCE=buildings to rebuild)
+Run 48232347119 · push · Wed Dec  9 04:57:47 UTC 2026
+04:57:47 terrain: up to date, skipping (FORCE=dem to rebuild)
+04:57:47 maps: up to date, skipping (FORCE=maps to rebuild)
+04:57:47 maptiles: 18 of 25 tiles touch the five boroughs; 7 eras; 2048x1997 px each
+04:57:48   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:48   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:48   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:48   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:53   retry 2/5 in 10s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:53   retry 2/5 in 10s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:53   retry 2/5 in 10s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:57:53   retry 2/5 in 10s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:58:24   retry 1/5 in 5s (HTTP 504: <html>
+<head><title>504 Gateway Time-out</title></head>
+<body>
+<center><h1>504 Gateway Time-out</h1></center>
+</body>
+</html>
+)
+04:58:25   retry 1/5 in 5s (HTTP 504: <html>
+<head><title>504 Gateway Time-out</title></head>
+<body>
+<center><h1>504 Gateway Time-out</h1></center>
+</body>
+</html>
+)
+04:58:40   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:58:45   retry 2/5 in 10s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:58:49   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:58:49   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:59:16   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:59:58   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+04:59:59   retry 1/5 in 5s (HTTP 502: <html>
+<head><title>502 Bad Gateway</title></head>
+<body>
+<center><h1>502 Bad Gateway</h1></center>
+</body>
+</html>
+)
+05:00:34 maptiles: 20/126 tiles (166s)
+05:01:37 maptiles: 40/126 tiles (230s)
+05:02:28 maptiles: 60/126 tiles (281s)
+05:03:25 maptiles: 80/126 tiles (338s)
+05:04:42 maptiles: 100/126 tiles (415s)
+05:05:31 maptiles: 120/126 tiles (464s)
+05:05:36 maptiles: wrote 126 tiles, 94 MB
+05:05:37 buildings: up to date, skipping (FORCE=buildings to rebuild)
