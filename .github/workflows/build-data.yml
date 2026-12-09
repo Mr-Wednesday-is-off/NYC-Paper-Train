@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Rebuild even if up to date: all, dem, maps, maptiles, buildings (comma-separated), or leave empty'
+        description: 'Rebuild even if up to date: all, dem, maps, maptiles, buildings, highways (comma-separated), or leave empty'
         required: false
         default: ''
   push:
@@ -59,6 +59,9 @@ jobs:
       - name: Buildings (NYC Open Data)
         continue-on-error: true
         run: set -o pipefail; python pipeline/fetch_buildings.py 2>&1 | tee -a pipeline/logs/last-run.log
+      - name: Highways (OpenStreetMap)
+        continue-on-error: true
+        run: set -o pipefail; python pipeline/fetch_highways.py 2>&1 | tee -a pipeline/logs/last-run.log
       - name: Commit data
         if: always()
         run: |
