@@ -35,7 +35,9 @@ def assets():
     files = ['data/lines.json', 'data/world.json', 'data/height.png', 'data/terrain.json', 'data/highways.json']
     files += ['data/models/' + f for f in sorted(os.listdir(os.path.join(SITE, 'data/models'))) if f.endswith('.glb')]
     vfs = {}
-    if not LITE:
+    if LITE:   # tell the app these were never downloaded, instead of letting it try the disk
+        vfs['data/maps/manifest.json'] = vfs['data/bldg/manifest.json'] = ['application/json', 'x', '']
+    else:
         m = json.load(open(os.path.join(SITE, 'data/maps/manifest.json')))
         for e in m['eras']:
             f = e.get('files')
@@ -85,6 +87,7 @@ SHIM = r"""
   window.fetch = async (input, init) => {
     const k = key(typeof input === 'string' ? input : input.url);
     if (!k) return realFetch(input, init);
+    if (V[k][1] === 'x') return new Response(null, { status: 404 });
     return new Response(await body(k), { status: 200, headers: { 'Content-Type': V[k][0] } });
   };
   function blobURL(k) { if (!blobs.has(k)) blobs.set(k, URL.createObjectURL(new Blob([bytes(k)], { type: V[k][0] }))); return blobs.get(k); }
