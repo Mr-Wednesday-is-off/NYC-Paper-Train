@@ -20,6 +20,7 @@ site/                 The app (static files — this is what Cloudflare Pages se
 pipeline/             Scripts that build site/data
   fetch_dem.py        USGS 3DEP terrain        -> data/height.png
   fetch_maps.py       USGS historical topo maps -> data/maps/
+  fetch_maptiles.py   Sharper 5x5 map tiles per era -> data/maps/
   fetch_buildings.py  NYC building footprints   -> data/bldg/
   source/             Builders for the transit lines (lines.json) and city layers (world.json)
 .github/workflows/build-data.yml   Runs the pipeline on GitHub and commits the results

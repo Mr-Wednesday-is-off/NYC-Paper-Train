@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Rebuild even if up to date: all, dem, maps, buildings (comma-separated), or leave empty'
+        description: 'Rebuild even if up to date: all, dem, maps, maptiles, buildings (comma-separated), or leave empty'
         required: false
         default: ''
   push:
@@ -53,6 +53,9 @@ jobs:
       - name: Scanned maps (USGS historical topo)
         continue-on-error: true
         run: set -o pipefail; python pipeline/fetch_maps.py 2>&1 | tee -a pipeline/logs/last-run.log
+      - name: Sharper map tiles (USGS, 5x5 grid per era)
+        continue-on-error: true
+        run: set -o pipefail; python pipeline/fetch_maptiles.py 2>&1 | tee -a pipeline/logs/last-run.log
       - name: Buildings (NYC Open Data)
         continue-on-error: true
         run: set -o pipefail; python pipeline/fetch_buildings.py 2>&1 | tee -a pipeline/logs/last-run.log
