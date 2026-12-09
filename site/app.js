@@ -54,7 +54,7 @@ const hex = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 
 // ---------------- state ----------------
 const ST = {
-  year: 1904.9, playing: false, speed: 1, exag: 14, autoExag: true, widthMul: 1, mode: 'auto', hi: -1, view: 'mta',
+  year: 1609, playing: false, speed: 1, exag: 14, autoExag: true, widthMul: 1, mode: 'auto', hi: -1, view: 'mta',
   lay: {
     mta: { lines: true, pillars: true, stations: true, ghosts: true, rail: true, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: false, landmarks: true, scans: false },
     paper: { lines: false, pillars: true, stations: false, ghosts: true, rail: false, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: true, landmarks: true, scans: true },
@@ -64,6 +64,7 @@ try {
   const old = JSON.parse(localStorage.getItem('npt-layers') || 'null'); if (old) Object.assign(ST.lay.mta, old);
   const sv = JSON.parse(localStorage.getItem('npt-layers2') || 'null'); if (sv) { Object.assign(ST.lay.mta, sv.mta || {}); Object.assign(ST.lay.paper, sv.paper || {}); }
   const v = localStorage.getItem('npt-view'); if (v === 'paper' || v === 'mta') ST.view = v;
+  const ly = parseFloat(localStorage.getItem('npt-year')); if (ly >= 1609 && ly <= 2027) ST.year = ly;   // first visit starts in 1609; after that, where you left off
 } catch (e) {}
 { const q = new URLSearchParams(location.search); if (q.get('view') === 'paper' || q.get('view') === 'mta') ST.view = q.get('view'); if (q.get('year')) ST.year = +q.get('year') + 0.5; }
 ST.layers = ST.lay[ST.view];
@@ -1785,6 +1786,8 @@ void main(){
   }
   $('#saveBtn').onclick = savePicture;
 
+  const saveYear = () => { try { localStorage.setItem('npt-year', ST.year.toFixed(2)); } catch (e) {} };
+  setInterval(saveYear, 4000); addEventListener('pagehide', saveYear); document.addEventListener('visibilitychange', () => { if (document.hidden) saveYear(); });
   let last = performance.now(), lastExT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
