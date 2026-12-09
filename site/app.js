@@ -1571,48 +1571,94 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   }
   const WIDE = /Greater New York|Counties created|Blizzard|Sandy|Nassau County|swallows Kings|Bronx County|Richmond becomes|Battle of Long Island|Erie Canal|Verrazzano reaches|Henry Hudson|Dual Contracts|Unification|Congestion/;
   function evDist(e) { if (WIDE.test(e[3])) return 60; if (e[2] === 'grid') return 19; if (e[2] === 'wall' || e[2] === 'canal') return 6; if (e[2] === 'bridge' || e[2] === 'tunnel') return 9; if (e[2] === 'transit' || e[2] === 'unify') return 14; return 11; }
-  function actionFocus(y) {
-    const items = [], lo = y - 0.2, hi = y + 0.8;
+  // The camera works like a film director: it picks a shot from what is about to happen,
+  // makes one smooth move there, then holds the frame before picking the next shot.
+  function upcomingItems(y0, y1) {
+    const items = [];   // [time, x, y, weight, preferred distance]
     if (ST.layers.lines) for (const s of SEGS) {
-      const o = s.o >= lo && s.o < hi, c = s.c < 9000 && s.c >= lo && s.c < hi;
-      if (!o && !c) continue;
-      const cx = (s.bb[0] + s.bb[2]) / 2, cy = (s.bb[1] + s.bb[3]) / 2, span = Math.max(s.bb[2] - s.bb[0], s.bb[3] - s.bb[1]);
-      items.push([cx, cy, o ? 1 : 0.7, Math.max(8, span * 2.2)]);
+      for (const [t, w] of [[s.o, 1], [s.c < 9000 ? s.c : null, 0.7]]) {
+        if (t == null || t < y0 || t >= y1) continue;
+        const span = Math.max(s.bb[2] - s.bb[0], s.bb[3] - s.bb[1]);
+        items.push([t, (s.bb[0] + s.bb[2]) / 2, (s.bb[1] + s.bb[3]) / 2, w, Math.max(8, span * 2.2)]);
+      }
     }
-    for (const e of EVENTS) { if (e[0] !== Math.floor(y + 0.2) || e[5] == null) continue; const [x, yy] = ll(e[5], e[6]); items.push([x, yy, 1.3, evDist(e)]); }
-    if (ST.layers.landmarks) for (const l of LMS) if (l.done >= lo && l.done < hi) items.push([l.x, l.y, ST.view === 'paper' ? 1.4 : 0.8, ST.view === 'paper' ? 6 : 9]);
-    if (!items.length) return null;
-    let W = 0, X = 0, Yy = 0, D = 0;
-    for (const [x, yy, w, d] of items) { W += w; X += x * w; Yy += yy * w; D += d * w; }
-    X /= W; Yy /= W; D /= W;
-    let sp = 0; for (const [x, yy, w] of items) sp = Math.max(sp, Math.hypot(x - X, yy - Yy));
-    return [X, Yy, Math.min(75, Math.max(D, 6, sp * 2.6 + 5))];
+    for (const e of EVENTS) {
+      if (e[5] == null) continue; const t = e[1] ? dy(e[1]) : e[0] + 0.5;
+      if (t < y0 || t >= y1) continue; const [x, yy] = ll(e[5], e[6]); items.push([t, x, yy, 1.3, evDist(e)]);
+    }
+    if (ST.layers.landmarks) for (const l of LMS) if (l.done >= y0 && l.done < y1) items.push([l.done, l.x, l.y, ST.view === 'paper' ? 1.4 : 0.8, ST.view === 'paper' ? 6 : 9]);
+    return items.sort((a, b) => a[0] - b[0]);
   }
-  const FOL = { goal: null, cur: null, hold: 0, pausedUntil: 0, stepUntil: 0 };
-  controls.addEventListener('start', () => { FOL.pausedUntil = performance.now() + 9000; fly = null; });
+  function pickShot(y) {
+    let all, group;
+    if (!ST.playing) {   // stepping a year: frame everything that happened in it
+      all = upcomingItems(Math.floor(y), Math.floor(y) + 1); if (!all.length) return null; group = all;
+    } else {   // playing: look ahead about 2.5 seconds so the camera arrives before things happen
+      const ahead = Math.max(0.6, paceRate(y) * ST.speed * 2.5);
+      all = upcomingItems(y - 0.15, y + ahead); if (!all.length) return null;
+      group = all.filter(it => it[0] <= all[0][0] + Math.max(0.5, ahead * 0.5));   // the next cluster only
+    }
+    const t0 = group[0][0];
+    let W = 0, X = 0, Yy = 0, D = 0;
+    for (const [, x, yy, w, d] of group) { W += w; X += x * w; Yy += yy * w; D += d * w; }
+    X /= W; Yy /= W; D /= W;
+    let sp = 0; for (const [, x, yy] of group) sp = Math.max(sp, Math.hypot(x - X, yy - Yy));
+    return { x: X, y: Yy, d: Math.min(75, Math.max(D, 6, sp * 2.6 + 5)), t: t0 };
+  }
+  const FOL = { shot: null, move: null, holdUntil: 0, quiet: 0, pausedUntil: 0, stepUntil: 0, force: false };
+  controls.addEventListener('start', () => { FOL.pausedUntil = performance.now() + 9000; fly = null; FOL.move = null; FOL.shot = null; });
+  const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function startMove(shot, now) {
+    const tgt = controls.target, d0 = camera.position.distanceTo(tgt);
+    const sep = Math.hypot(shot.x - tgt.x, shot.y + tgt.z);
+    // a far jump rises just enough to keep both ends in view, as one smooth arc
+    const hop = Math.max(0, Math.log((sep * 1.15) / (1.3 * Math.max(d0, shot.d)))) * 0.8;
+    const dur = Math.min(3.4, Math.max(1.7, 1.7 + 0.45 * Math.log2(1 + sep / Math.min(d0, shot.d)))) / (ST.camSpeed || 1);
+    FOL.move = { x0: tgt.x, y0: -tgt.z, l0: Math.log(d0), x1: shot.x, y1: shot.y, l1: Math.log(shot.d), hop, t: 0, dur };
+    FOL.shot = shot; FOL.holdUntil = Infinity;
+  }
+  function worthMoving(shot) {
+    const cur = FOL.shot || { x: controls.target.x, y: -controls.target.z, d: camera.position.distanceTo(controls.target) };
+    const sep = Math.hypot(shot.x - cur.x, shot.y - cur.y), r = shot.d / cur.d;
+    return sep > cur.d * 0.3 || r < 0.68 || r > 1.5;   // already in frame at about the right zoom? stay put
+  }
   function followCamera(now, dt) {
     const active = ST.cam !== 'off' && tourI < 0 && !fly && (ST.playing || now < FOL.stepUntil) && now > FOL.pausedUntil;
-    if (!active) { FOL.cur = null; return; }
-    const f = actionFocus(ST.year);
-    if (f) { FOL.goal = f; FOL.hold = 2.2; }
-    else { FOL.hold -= dt; if (FOL.hold <= 0 || !FOL.goal) FOL.goal = baseline(ST.year); }
+    if (!active) { FOL.move = null; if (!ST.playing || fly) { FOL.shot = null; FOL.holdUntil = 0; } return; }
+    const sp = ST.camSpeed || 1, dwell = 4000 / sp;
+    if (!FOL.move && (FOL.force || !FOL.shot || now >= FOL.holdUntil)) {
+      const shot = pickShot(ST.year);
+      if (shot) {
+        FOL.quiet = 0;
+        if (FOL.force || worthMoving(shot)) startMove(shot, now);
+        else { FOL.shot = FOL.shot || { x: controls.target.x, y: -controls.target.z, d: camera.position.distanceTo(controls.target) }; FOL.holdUntil = now + dwell * 0.5; }
+      } else {
+        FOL.quiet += dt;
+        if (FOL.quiet > 7 / sp) { const [bx, by, bd] = baseline(ST.year), b = { x: bx, y: by, d: bd, t: ST.year }; if (worthMoving(b)) startMove(b, now); FOL.quiet = 0; }
+      }
+      FOL.force = false;
+    }
     const tgt = controls.target, off = camera.position.clone().sub(tgt), dist = off.length();
-    const [gx, gyy, gd] = FOL.goal;
-    const sp = ST.camSpeed || 1, k = 1 - Math.exp(-dt * sp / 1.1), kd = 1 - Math.exp(-dt * sp / 1.6);
-    const nx = tgt.x + (gx - tgt.x) * k, nz = tgt.z + (-gyy - tgt.z) * k;
-    const ny = tgt.y + (Math.max(0, gy(gx, gyy)) - tgt.y) * k;
-    const nd = Math.exp(Math.log(dist) + (Math.log(gd) - Math.log(dist)) * kd);
+    let x, y, d;
+    if (FOL.move) {
+      const m = FOL.move; m.t = Math.min(1, m.t + dt / m.dur); const e = easeIO(m.t);
+      x = m.x0 + (m.x1 - m.x0) * e; y = m.y0 + (m.y1 - m.y0) * e;
+      d = Math.exp(m.l0 + (m.l1 - m.l0) * e + m.hop * Math.sin(Math.PI * e));
+      if (m.t >= 1) { FOL.move = null; FOL.holdUntil = now + dwell; }
+    } else if (FOL.shot) { x = FOL.shot.x; y = FOL.shot.y; d = FOL.shot.d; }
+    else return;
     if (ST.cam === 'cine' && !ST.flat && ST.playing) {   // low angle, slow circling
       let az = Math.atan2(off.x, -off.z), el = Math.asin(Math.min(1, off.y / dist));
       az += dt * sp * 0.045; el += (0.47 - el) * (1 - Math.exp(-dt * sp / 2.5));
       off.set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).multiplyScalar(dist);
     }
-    tgt.set(nx, ny, nz); camera.position.copy(tgt).add(off.multiplyScalar(nd / dist));
+    const gyNow = Math.max(0, gy(x, y)), ty = FOL.move ? gyNow : tgt.y + (gyNow - tgt.y) * Math.min(1, dt * 3);
+    tgt.set(x, ty, -y); camera.position.copy(tgt).add(off.multiplyScalar(d / dist));
   }
   function stepYear(d) {
     stopTour(); setPlaying(false);
     setYear(d > 0 ? Math.floor(ST.year) + 1.95 : Math.floor(ST.year) - 0.05);
-    FOL.stepUntil = performance.now() + 2600; FOL.pausedUntil = 0; FOL.hold = 0;
+    FOL.stepUntil = performance.now() + 3600; FOL.pausedUntil = 0; FOL.move = null; FOL.force = true;
   }
 
   // ---------- miniature (tilt-shift) blur: sharp band where you're looking, soft above and below ----------
@@ -1763,6 +1809,6 @@ void main(){
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__npt = { paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }
