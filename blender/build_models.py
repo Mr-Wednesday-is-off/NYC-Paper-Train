@@ -526,6 +526,119 @@ def m_liberty():
     b.done()
 
 
+# ------------------------------------------------------------------ skyscrapers (close-up versions of landmark massings)
+def facade_windows(b, poly, z0, z1, floor_h, bay, m='glass', depth=0.06, wfrac=0.5, hfrac=0.55, skip_short=6.0):
+    """Dark window panes on every edge of a closed footprint polygon (counter-clockwise)."""
+    n = len(poly)
+    for i in range(n):
+        (ax, ay), (bx, by) = poly[i], poly[(i + 1) % n]
+        L = math.hypot(bx - ax, by - ay)
+        if L < skip_short:
+            continue
+        ux, uy = (bx - ax) / L, (by - ay) / L
+        nx, ny = uy, -ux   # outward for a counter-clockwise polygon
+        cols = max(1, int(L / bay))
+        rows = int((z1 - z0) / floor_h)
+        ang = math.atan2(uy, ux)
+        for c in range(cols):
+            t = (c + 0.5) / cols * L
+            cx, cy = ax + ux * t + nx * depth / 2, ay + uy * t + ny * depth / 2
+            for r in range(rows):
+                z = z0 + (r + 0.5) * floor_h
+                b.box(m, cx, cy, z, L / cols * wfrac, depth, floor_h * hfrac, ang)
+
+
+def offset_poly(poly, d):
+    """Move each edge of a counter-clockwise polygon outward by d (for cornices and bands)."""
+    n = len(poly); out = []
+    for i in range(n):
+        p0, p1, p2 = Vector((*poly[i - 1], 0)), Vector((*poly[i], 0)), Vector((*poly[(i + 1) % n], 0))
+        e1 = (p1 - p0).normalized(); e2 = (p2 - p1).normalized()
+        n1 = Vector((e1.y, -e1.x, 0)); n2 = Vector((e2.y, -e2.x, 0))
+        bis = (n1 + n2).normalized()
+        k = d / max(0.2, bis.dot(n1))
+        out.append((p1.x + bis.x * k, p1.y + bis.y * k))
+    return out
+
+
+@model('lm_flatiron')
+def m_flatiron():   # Burnham's Fuller Building, 1902: a 22-storey triangle with a rounded prow, 87 m
+    tip = [(31 + 1.0 * math.cos(a), 1.0 * math.sin(a)) for a in [math.radians(d) for d in range(-80, 81, 20)]]
+    poly = [(-30, -14)] + tip + [(-30, 14)]
+    poly = poly[::-1] if sum((poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]) for i in range(len(poly))) < 0 else poly
+    b = B('building')
+    b.prism('stone', offset_poly(poly, 0.35), 0, 13.5, axes='xyz')          # rusticated base
+    b.prism('stone', poly, 13.5, 83.5, axes='xyz')
+    b.prism('stone', offset_poly(poly, 0.6), 69.5, 71.0, axes='xyz')        # belt course
+    b.prism('stone', offset_poly(poly, 1.3), 83.5, 85.6, axes='xyz')        # the heavy cornice
+    b.prism('stone', offset_poly(poly, -0.4), 85.6, 87.0, axes='xyz')
+    facade_windows(b, poly, 14.5, 83.0, 3.75, 2.9)
+    facade_windows(b, offset_poly(poly, 0.35), 3.0, 13.0, 3.4, 4.2, wfrac=0.6, hfrac=0.65)
+    b.done()
+
+
+@model('lm_esb')
+def m_esb():   # Empire State Building, 1931: limestone with steel mullions, setbacks, mooring mast
+    b = B('building')
+    def sq(w, d): return [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
+    b.prism('stone', sq(130, 57), 0, 25, axes='xyz')
+    b.prism('stone', sq(82, 46), 25, 80, axes='xyz')
+    b.prism('stone', sq(70, 44), 80, 110, axes='xyz')
+    b.prism('stone', sq(60, 40), 110, 320, axes='xyz')
+    b.prism('stone', sq(46, 30), 320, 350, axes='xyz')
+    b.prism('stone', sq(28, 22), 350, 373, axes='xyz')
+    # the signature vertical stripes: dark window columns between pale piers
+    for (w, d, z0, z1) in ((60, 40, 112, 318), (70, 44, 82, 108), (82, 46, 27, 78), (46, 30, 322, 348)):
+        for sgn in (-1, 1):
+            for i in range(int(w / 3.1)):
+                x = -w / 2 + (i + 0.5) * w / int(w / 3.1)
+                b.boxz('glass', x - 0.55, x + 0.55, sgn * d / 2 - 0.05, sgn * d / 2 + 0.05, z0, z1)
+            for i in range(int(d / 3.1)):
+                y = -d / 2 + (i + 0.5) * d / int(d / 3.1)
+                b.boxz('glass', sgn * w / 2 - 0.05, sgn * w / 2 + 0.05, y - 0.55, y + 0.55, z0, z1)
+    facade_windows(b, sq(130, 57), 3, 24, 3.7, 4.5)
+    b.lathe('steel', [(7.2, 373), (6.4, 374), (6.4, 378), (5.0, 379.5), (4.2, 381), (3.2, 383.5), (1.6, 386), (1.0, 388)], 16)
+    b.cyl('steel', (0, 0, 388), (0, 0, 443), 0.9, 0.25, 8)
+    b.done()
+
+
+@model('lm_chrysler')
+def m_chrysler():   # Chrysler Building, 1930: terraced stainless-steel crown and the secret spire
+    def sq(w): return [(-w / 2, -w / 2), (w / 2, -w / 2), (w / 2, w / 2), (-w / 2, w / 2)]
+    b = B('building')
+    b.prism('stone', sq(60), 0, 60, axes='xyz')
+    b.prism('stone', sq(42), 60, 200, axes='xyz')
+    b.prism('stone', sq(30), 200, 245, axes='xyz')
+    facade_windows(b, sq(42), 62, 198, 7.2, 3.4, hfrac=0.72)
+    facade_windows(b, sq(30), 202, 243, 7.2, 3.4, hfrac=0.72)
+    facade_windows(b, sq(60), 4, 58, 7.2, 3.6, hfrac=0.72)
+    for sx in (-1, 1):   # the steel eagles at the 61st-floor corners
+        for sy in (-1, 1):
+            b.cyl('steel', (sx * 21, sy * 21, 200), (sx * 25.5, sy * 25.5, 199), 0.9, 0.3, 6)
+            b.cyl('steel', (sx * 21, sy * 21, 61), (sx * 24.5, sy * 24.5, 60.5), 0.9, 0.3, 6)
+    # seven terraces of sunburst arches, each a little smaller and higher
+    for k in range(7):
+        w = 30 - k * 3.7; z = 245 + k * 7.2; r = w / 2
+        b.prism('steel', sq(w), z, z + 4.0, axes='xyz')
+        for face in range(4):
+            ang = face * math.pi / 2
+            ca, sa = math.cos(ang), math.sin(ang)
+            pts = []
+            for j in range(13):
+                t = math.pi * j / 12
+                u = -r * 0.92 * math.cos(t); v = z + 4.0 + r * 0.55 * math.sin(t)
+                pts.append((ca * u - sa * (r + 0.1), sa * u + ca * (r + 0.1), v))
+            b.tube('steel', pts, 0.35, 4)
+            for j in range(1, 12, 2):   # triangular windows under each arch
+                t = math.pi * j / 12
+                u = -r * 0.6 * math.cos(t)
+                b.box('win', ca * u - sa * (r + 0.15), sa * u + ca * (r + 0.15), z + 4.0 + r * 0.25 * math.sin(t), 0.9, 0.12, 1.6, ang)
+    b.done()
+    s = B('spire')
+    s.cyl('steel', (0, 0, 295.4), (0, 0, 319), 1.6, 0.05, 8)
+    s.done()
+
+
 # ------------------------------------------------------------------ bridges
 def cable_pts(x0, z0, x1, z1, sag, n=24):
     """A parabolic cable from (x0, z0) to (x1, z1) whose lowest point dips `sag` below the chord."""

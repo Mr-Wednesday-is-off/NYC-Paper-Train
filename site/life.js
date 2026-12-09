@@ -11,7 +11,7 @@ const COLORS = {
   horse: 0x6b4428, mane: 0x2a1c12, skin: 0xd9ae8c, hat: 0x222020, legs: 0x34343a, flag: 0xc8231b, pole: 0x6b5638,
   roofd: 0x5a4c44, trunk: 0x6a4a2e, cabin: 0xf3efe4, stack: 0x2a2a2a, sail: 0xf6f2e6, hull: 0x5a4030,
   stone: 0xece5d6, granite: 0xe6dccb, struct: 0xd2d6d9, cable: 0x55575a, deck: 0xa39c90, flame: 0xf2c14e,
-  copper: 0x7fbfa6, glass: 0x3a4550, wall: 0xf0ebe0, tint: 0xffffff, tint2: 0xffffff, leaf: 0xffffff,
+  copper: 0x7fbfa6, glass: 0x6a737c, wall: 0xf0ebe0, tint: 0xffffff, tint2: 0xffffff, leaf: 0xffffff,
 };
 const THIN = /cable|susp|stay/;
 const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -393,13 +393,22 @@ export function initLife(C) {
   }
 
   // ---------------- landmark models ----------------
-  const LM_MODELS = { liberty: { model: 'liberty', rot: -45 } };
+  // Statue of Liberty (built in stages) and close-up skyscrapers that rise floor by floor
+  const LM_MODELS = { liberty: { model: 'liberty', rot: -45 }, flatiron: { model: 'lm_flatiron' }, esb: { model: 'lm_esb' }, chrysler: { model: 'lm_chrysler' } };
   const libStage = { p: null };
   for (const [id, cfg] of Object.entries(LM_MODELS)) {
     const l = C.lmById[id]; if (!l) continue;
     load(cfg.model).then(root => {
       root = root.clone(true); dress(root);
       const parts = {}; for (const ch of root.children) parts[ch.name] = ch;
+      if (id !== 'liberty') {   // rises with construction; the Chrysler spire appears all at once, as it did on October 23, 1929
+        C.attachLandmark(id, root, (y, L) => {
+          const k = Math.max(0.02, L.forceK ?? L.k ?? 1);
+          for (const ch of root.children) ch.scale.y = k;
+          if (parts.spire) parts.spire.visible = L.forceK != null ? L.forceK > 0.97 : y >= 1929.81;
+        }, cfg.rot);
+        return;
+      }
       const copperM = paper('copper').clone(); root.traverse(m => { if (m.isMesh && m.userData.matName === 'copper') m.material = copperM; });
       const A = new THREE.Color(0xb06a3c), B = new THREE.Color(0x7fbfa6);
       C.attachLandmark(id, root, y => {
@@ -468,7 +477,8 @@ export function initLife(C) {
       const n = Math.min(200, Math.floor(P.len / (0.0032 * vs * 0.6)));
       return t => {
         const k = Math.min(n, Math.floor(n * smooth(0.5, 8.5, t)));
-        for (let i = 0; i < k; i++) { const a = P.at(P.len * i / n); M4.compose(V.set(a.x, ground(a.x, a.y), -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(0.0019 * vs * 0.6, 0.0042 * vs * (0.92 + (i % 3) * 0.05), 0.0009 * vs)); pm.setMatrixAt(i, M4); }
+        C.setWallVisible(t > 9.5);
+        for (let i = 0; i < k; i++) { const a = P.at(P.len * i / n); M4.compose(V.set(a.x, ground(a.x, a.y), -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(0.0019 * vs * 0.6, 0.0021 * vs * (0.92 + (i % 3) * 0.05), 0.0009 * vs)); pm.setMatrixAt(i, M4); }
         pm.count = k; pm.instanceMatrix.needsUpdate = true;
         walkers(ppl, Array.from({ length: 10 }, (_, i) => { const a = P.at(Math.max(0, P.len * k / n - (i % 5) * 0.012 * vs * 0.4)); return [a.x + (i < 5 ? 0.004 : -0.004) * vs, a.y + (i < 5 ? -0.003 : 0.003) * vs]; }), t, vs, { colors: ['#6b5a45', '#4a3b2a', '#5a4a3a', '#3a3530'], r: 0.003 * vs });
       };
@@ -476,14 +486,15 @@ export function initLife(C) {
     async grid(m, vs) {
       const ax = [Math.sin(29 * Math.PI / 180), Math.cos(29 * Math.PI / 180)], px = [ax[1], -ax[0]];
       const [sx, sy] = ll(-73.997, 40.7245), L = 12.6;
-      const beam = vmesh(new THREE.PlaneGeometry(5.2, 0.5), new THREE.MeshBasicMaterial({ color: 0xffe7a8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const bg = new THREE.PlaneGeometry(5.2, 0.35); bg.rotateX(-Math.PI / 2);
+      const beam = vmesh(bg, new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.55, depthWrite: false }));
       const postG = new THREE.CylinderGeometry(0.5, 0.5, 1, 6); postG.translate(0, 0.5, 0);
       const posts = new THREE.InstancedMesh(postG, paper('stone'), 400); posts.count = 0; scene.add(posts); VIG.objs.push(posts);
       const grid = []; for (let j = 0; j < 32; j++) for (let i = -5; i <= 6; i++) { const d = j * L / 31, o = i * 0.27 - 0.2; const x = sx + ax[0] * d + px[0] * o, y = sy + ax[1] * d + px[1] * o; if (HG(x, y) > 0.5) grid.push([x, y, d]); }
       return t => {
         const d = L * smooth(0.6, 9, t), cx = sx + ax[0] * d, cy = sy + ax[1] * d;
-        beam.position.set(cx, ground(cx, cy) + 0.25, -cy); beam.rotation.y = Math.atan2(px[1], px[0]); beam.material.opacity = 0.5 * (1 - smooth(9, 10.5, t));
-        let k = 0; for (const [x, y, dd] of grid) { if (dd > d) continue; const g = smooth(0, 0.8, d - dd); M4.compose(V.set(x, ground(x, y), -y), Q.identity(), S3.set(0.012, 0.09 * g, 0.012)); posts.setMatrixAt(k++, M4); }
+        beam.position.set(cx, ground(cx, cy) + 0.03, -cy); beam.rotation.y = Math.atan2(px[1], px[0]); beam.material.opacity = 0.5 * (1 - smooth(9, 10.5, t));
+        let k = 0; for (const [x, y, dd] of grid) { if (dd > d) continue; const g = smooth(0, 0.8, d - dd); M4.compose(V.set(x, ground(x, y), -y), Q.identity(), S3.set(0.045, 0.22 * g + 0.001, 0.045)); posts.setMatrixAt(k++, M4); }
         posts.count = k; posts.instanceMatrix.needsUpdate = true;
       };
     },
@@ -505,9 +516,9 @@ export function initLife(C) {
       const HC = ['#efe6d2', '#d9c8a8', '#e8dcc4', '#cbb89a', '#f1ece0', '#d6c4a0'];
       return t => {
         const gone = i => smooth(4.5 + i * 0.32, 5.4 + i * 0.32, t);
-        spots.slice(0, 12).forEach((p, i) => { const g = 1 - gone(i); setInst(houses, i, p[0], ground(p[0], p[1]), p[1], ax + p[2] * 0.5, 0.001 * vs * 0.7, 0.001 * vs * 0.7 * Math.max(0.001, g), HC[i % HC.length]); });
+        spots.slice(0, 12).forEach((p, i) => { const g = Math.max(0.0001, 1 - gone(i)); setInst(houses, i, p[0], ground(p[0], p[1]), p[1], ax + p[2] * 0.5, 0.001 * vs * 0.7 * Math.sqrt(g), 0.001 * vs * 0.7 * g, HC[i % HC.length]); });
         houses.count = 12; flush(houses);
-        spots.slice(12, 14).forEach((p, i) => { const g = 1 - gone(5 + i * 3); setInst(church, i, p[0], ground(p[0], p[1]), p[1], ax, 0.001 * vs * 0.7, 0.001 * vs * 0.7 * Math.max(0.001, g), '#f4efe4'); });
+        spots.slice(12, 14).forEach((p, i) => { const g = Math.max(0.0001, 1 - gone(5 + i * 3)); setInst(church, i, p[0], ground(p[0], p[1]), p[1], ax, 0.001 * vs * 0.7 * Math.sqrt(g), 0.001 * vs * 0.7 * g, '#f4efe4'); });
         church.count = 2; flush(church);
         const leave = smooth(5, 11, t);
         walkers(ppl, Array.from({ length: 18 }, (_, i) => { const p = spots[i % 14], dir = i * 2.4; return [p[0] + Math.cos(dir) * (0.02 + leave * 0.5), p[1] + Math.sin(dir) * (0.02 + leave * 0.5), 1 - leave * 0.6]; }), t, vs, { colors: CLOTHES });
@@ -518,8 +529,14 @@ export function initLife(C) {
     async eltrain(m, vs) {
       const s = SEGS.find(q => q.id === 'n9-1') || nearSeg(...ll(-74.0125, 40.709), 1868.6, 1);
       const car = await crowd('car_el', 1), ppl = await crowd('person', 16);
+      const via = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), paper('iron'), 80); scene.add(via); VIG.objs.push(via); via.count = 0;
       const P = s.path, spots = Array.from({ length: 16 }, (_, i) => { const a = P.at(P.len * (i + 0.5) / 16), o = (i % 2 ? 1 : -1) * 0.006 * vs; return [a.x + Math.cos(a.h + Math.PI / 2) * o, a.y + Math.sin(a.h + Math.PI / 2) * o]; });
       return t => {
+        let n = 0; const N = 24;   // Harvey's single-track structure: a girder on one row of columns
+        for (let i = 0; i <= N; i++) { const b = P.at(P.len * i / N), top = trackY(s, b.x, b.y, b.i), g0 = ground(b.x, b.y);
+          M4.compose(V.set(b.x, top - 0.0006 * vs, -b.y), Q.setFromAxisAngle(UP, b.h), S3.set(P.len / N * 1.05, 0.0012 * vs, 0.0016 * vs)); via.setMatrixAt(n++, M4);
+          if (i % 2 === 0) { M4.compose(V.set(b.x, (g0 + top) / 2, -b.y), Q.identity(), S3.set(0.0006 * vs, Math.max(0.0001, top - g0), 0.0006 * vs)); via.setMatrixAt(n++, M4); } }
+        via.count = n; via.instanceMatrix.needsUpdate = true;
         const ph = (t * 0.09) % 2, d = P.len * (ph < 1 ? ph : 2 - ph) * 0.8 + P.len * 0.1, a = P.at(d);
         setInst(car, 0, a.x, trackY(s, a.x, a.y, a.i), a.y, a.h, 0.001 * vs * 0.8, null, '#5b4632'); car.count = 1; flush(car);
         walkers(ppl, spots, t, vs * 0.8, { colors: CLOTHES, still: true });
@@ -597,7 +614,7 @@ export function initLife(C) {
       const street = pathFrom([[-74.0075, 40.7465], [-74.0046, 40.7506], [-74.0018, 40.7545], [-73.9991, 40.7584]]);
       const high = pathFrom([[-74.0089, 40.7397], [-74.0071, 40.7436], [-74.0052, 40.7476], [-74.0038, 40.7512], [-74.0024, 40.7537]]);
       const loco = await crowd('loco_freight', 2), box = await crowd('boxcar', 10), rider = await crowd('rider', 1), ppl = await crowd('person', 12);
-      const hl = 0.009 * vs;   // a quick elevated viaduct for the High Line
+      const hl = 0.0034 * vs;   // a quick elevated viaduct for the High Line
       const viaG = new THREE.BoxGeometry(1, 1, 1); const via = new THREE.InstancedMesh(viaG, paper('struct'), 40); scene.add(via); VIG.objs.push(via); via.count = 0;
       const spots = Array.from({ length: 12 }, (_, i) => { const a = street.at(street.len * (i + 0.5) / 12), o = (i % 2 ? 1 : -1) * 0.01 * vs * 0.5; return [a.x + Math.cos(a.h + Math.PI / 2) * o, a.y + Math.sin(a.h + Math.PI / 2) * o]; });
       const train = (P, d, h, idx, alpha) => {
@@ -609,7 +626,8 @@ export function initLife(C) {
         const d1 = street.len * 0.12 + Math.min(street.len * 0.8, t * 0.016 * vs * 0.6);
         train(street, d1, 0, 0, Math.max(0.001, k1));
         const ar = street.at(d1 + 0.02 * vs * 0.8); setInst(rider, 0, ar.x, ground(ar.x, ar.y), ar.y, ar.h, 0.001 * vs * 0.8 * Math.max(0.001, k1), null, '#4a3b2a'); rider.count = 1; flush(rider);
-        let n = 0; for (let i = 0; i <= 30; i++) { const a = high.at(high.len * i / 30); M4.compose(V.set(a.x, ground(a.x, a.y) + hl * k2 * 0.5, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(high.len / 30 * 1.05, hl * k2 + 0.0001, 0.006 * vs * 0.5)); via.setMatrixAt(n++, M4); }
+        let n = 0; for (let i = 0; i <= 18; i++) { const a = high.at(high.len * i / 18), g0 = ground(a.x, a.y); M4.compose(V.set(a.x, g0 + hl * k2 - 0.0012 * vs * 0.5, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(high.len / 18 * 1.04, 0.0012 * vs * Math.max(0.01, k2), 0.0055 * vs * 0.5)); via.setMatrixAt(n++, M4);
+          M4.compose(V.set(a.x, g0 + hl * k2 * 0.5, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(0.0012 * vs, Math.max(0.0001, hl * k2), 0.0012 * vs)); via.setMatrixAt(n++, M4); }
         via.count = n; via.instanceMatrix.needsUpdate = true;
         train(high, high.len * 0.15 + Math.max(0, t - 8) * 0.014 * vs * 0.6, hl * k2, 1, Math.max(0.001, k2));
         loco.count = 2; box.count = 10; flush(loco); flush(box);
@@ -617,7 +635,14 @@ export function initLife(C) {
       };
     },
     async highway(m, vs) {
-      const P = pathFrom([[-73.9282, 40.8466], [-73.917, 40.8458], [-73.906, 40.8445], [-73.8975, 40.8428], [-73.8885, 40.8412], [-73.879, 40.8386], [-73.866, 40.8335], [-73.851, 40.8318], [-73.836, 40.8292]]);
+      let P = pathFrom([[-73.9282, 40.8466], [-73.917, 40.8458], [-73.906, 40.8445], [-73.8975, 40.8428], [-73.8885, 40.8412], [-73.879, 40.8386], [-73.866, 40.8335], [-73.851, 40.8318], [-73.836, 40.8292]]);
+      const cbx = C.HWJ && C.HWJ.roads.find(r => r.name === 'Cross Bronx Expressway');
+      if (cbx) {   // the real route: average both carriageways into one centre line, west to east
+        const bins = new Map();
+        for (const ln of cbx.lines) for (const [x, y] of ln) { const k = Math.round(x / 0.12); const b = bins.get(k) || [0, 0, 0]; b[0] += x; b[1] += y; b[2]++; bins.set(k, b); }
+        const pts = [...bins.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => [b[0] / b[2], b[1] / b[2]]);
+        if (pts.length > 8) P = makePath(pts);
+      }
       const N = 160, W2 = 0.035;
       const pos = new Float32Array((N + 1) * 2 * 3), idx = [];
       for (let i = 0; i <= N; i++) { const a = P.at(P.len * i / N), nx = -Math.sin(a.h), ny = Math.cos(a.h); for (const sd of [-1, 1]) { const x = a.x + nx * W2 * sd, y = a.y + ny * W2 * sd; pos.set([x, ground(x, y) + 0.02, -y], (i * 2 + (sd > 0 ? 1 : 0)) * 3); } if (i < N) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 2, q + 1, q + 3); } }
@@ -629,7 +654,7 @@ export function initLife(C) {
       return t => {
         const prog = smooth(0.5, 9, t);
         rg.setDrawRange(0, Math.floor(N * prog) * 6);
-        H.forEach(([x, y, u, h], i) => { const g = 1 - smooth(u - 0.04, u + 0.01, prog); setInst(houses, i, x, ground(x, y), y, h, 0.001 * vs * 0.9, 0.001 * vs * 0.9 * 1.6 * Math.max(0.001, g), HC[i % HC.length]); });
+        H.forEach(([x, y, u, h], i) => { const g = Math.max(0.0001, 1 - smooth(u - 0.04, u + 0.01, prog)); setInst(houses, i, x, ground(x, y), y, h, 0.001 * vs * 0.9 * Math.sqrt(g), 0.001 * vs * 0.9 * 1.6 * g, HC[i % HC.length]); });
         houses.count = 40; flush(houses);
         let k = 0; if (t > 8.5) for (let i = 0; i < 16; i++) { const u = ((i / 16) + (t - 8.5) * 0.02 * (i % 2 ? 1 : -1) + 1) % 1, a = P.at(P.len * u), o = (i % 2 ? 1 : -1) * W2 * 0.45; setInst(autos, k++, a.x - Math.sin(a.h) * o, ground(a.x, a.y) + 0.02, a.y + Math.cos(a.h) * o, a.h + (i % 2 ? Math.PI : 0), 0.001 * vs * 0.9, null, ['#b03a2e', '#2e5a8a', '#e0c050', '#3a7a5a', '#f0ece0'][i % 5]); }
         autos.count = k; flush(autos);
@@ -641,7 +666,7 @@ export function initLife(C) {
       if (!s) return () => {};
       const P = s.path, spots = []; for (let i = 0; i < 24; i++) { const a = P.at(P.len * ((i % 3) + 0.5) / 3 + (Math.floor(i / 3) - 4) * 0.004), o = 0.008 * (i % 2 ? 1 : -1); spots.push([a.x + Math.cos(a.h + Math.PI / 2) * o * vs * 0.4, a.y + Math.sin(a.h + Math.PI / 2) * o * vs * 0.4]); }
       return t => {
-        const d = P.len * 0.05 + ((t * 0.05 * vs * 0.25) % (P.len * 0.9));
+        const d = P.len * 0.3 + ((t * 0.05 * vs * 0.25) % (P.len * 0.65));
         for (let k = 0; k < 6; k++) { const a = P.at(d - k * 0.0162 * vs * 0.8); setInst(cars, k, a.x, trackY(s, a.x, a.y, a.i), a.y, a.h, 0.001 * vs * 0.8, null, '#FCCC0A'); }
         cars.count = 6; flush(cars);
         walkers(ppl, spots, t, vs * 0.8, { colors: CLOTHES });
@@ -741,6 +766,7 @@ export function initLife(C) {
     },
     nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, moments: ALL, momentById,
     bridgeProfile, bridges: BR, trains: TR, trees: TREES,
+    seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
     debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, objs: VIG.objs.length, labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
   };
 }

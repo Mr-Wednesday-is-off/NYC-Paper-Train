@@ -247,11 +247,12 @@ body.pclosed #sheetbtn{display:inline-flex}
 .evm.new{animation:evpop .6s cubic-bezier(.2,1.6,.4,1) both;border-color:#e08a2c;box-shadow:0 0 0 3px rgba(255,170,70,.45),0 2px 8px rgba(0,0,0,.25)}
 @keyframes evpop{0%{scale:.2;opacity:0}100%{scale:1.15;opacity:1}}
 /* the big-push chip under the year */
-#spotChip{pointer-events:auto;margin-top:8px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 8px;border-radius:999px;border:0;background:var(--glass);box-shadow:0 1px 6px rgba(0,0,0,.12);font-size:13px;text-align:left;max-width:min(420px,70vw)}
-#spotChip i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
-#spotChip span{color:var(--ink2);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
-#spotChip b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#spotChip em{font-style:normal;color:var(--ink2)}
+#spotChips{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px}
+.spotChip{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 8px;animation:cardin .4s both;border-radius:999px;border:0;background:var(--glass);box-shadow:0 1px 6px rgba(0,0,0,.12);font-size:13px;text-align:left;max-width:min(420px,70vw)}
+.spotChip i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
+.spotChip span{color:var(--ink2);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
+.spotChip b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spotChip em{font-style:normal;color:var(--ink2)}
 ul.pushes{list-style:none;padding:0;margin:4px 0 12px;display:grid;gap:2px}
 ul.pushes li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 ul.pushes .lnk{text-align:left}
@@ -269,7 +270,7 @@ ul.pushes .dot{margin-right:6px}
 #moment .moff{margin-left:auto;font-size:12.5px;color:rgba(255,255,255,.7);display:flex;gap:6px;align-items:center}
 #moment .mbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.1)}
 #moment .mbar b{display:block;height:100%;width:0;background:#ffc77a}
-.vlabel{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-weight:700;color:var(--ink);background:rgba(250,248,243,.92);padding:3px 9px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:13px}
+.vlabel{position:absolute;left:0;top:0;width:max-content;pointer-events:none;white-space:nowrap;font-weight:700;color:var(--ink);background:rgba(250,248,243,.92);padding:3px 9px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:13px}
 .vlabel.boro{font-size:15px;letter-spacing:.06em;scale:.4;opacity:0;transition:scale .5s cubic-bezier(.2,1.6,.4,1),opacity .3s}
 .vlabel.boro.pop{scale:1;opacity:1}
 .vlabel.big{font-size:22px;padding:4px 12px;background:#ffc77a}
@@ -288,7 +289,7 @@ ul.pushes .dot{margin-right:6px}
 <div id="title" class="hud"><div class="name">NYC Paper Train · five boroughs, 1609–2026</div><div class="year" id="yr">1904</div><div class="era" id="era"></div>
   <div class="stats" id="stats"><span><b id="stEl">0</b> km elevated</span><span><b id="stSub">0</b> km underground</span><span><b id="stStn">0</b> stations mapped</span><span>Subway fare <b id="stFare">—</b></span></div>
   <div class="stats" id="stats2" hidden></div><div class="mapsrc" id="mapsrc" hidden></div>
-  <button id="spotChip" hidden title="Read about this big push"></button></div>
+  <div id="spotChips"></div></div>
 <div id="tools" class="hud">
   <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-view="mta" aria-pressed="true">Transit</button><button data-view="paper" aria-pressed="false">Paper map</button></div>
   <button class="btn" id="tourBtn">Transit tour</button>

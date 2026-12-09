@@ -57,8 +57,8 @@ const hex = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const ST = {
   year: 1609, playing: false, speed: 1, exag: 14, autoExag: true, widthMul: 1, mode: 'auto', hi: -1, view: 'mta',
   lay: {
-    mta: { lines: true, pillars: true, stations: true, ghosts: true, rail: true, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: false, landmarks: true, scans: false, markers: true, trains: true, trees: true, btex: true },
-    paper: { lines: false, pillars: true, stations: false, ghosts: true, rail: false, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: true, landmarks: true, scans: true, markers: true, trains: true, trees: true, btex: true },
+    mta: { lines: true, pillars: true, stations: true, ghosts: true, rail: true, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: false, landmarks: true, scans: false, markers: true, trains: true, trees: true, btex: true, highways: true },
+    paper: { lines: false, pillars: true, stations: false, ghosts: true, rail: false, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: true, landmarks: true, scans: true, markers: true, trains: true, trees: true, btex: true, highways: true },
   },
 };
 try {
@@ -85,12 +85,12 @@ function getImg(src) { return new Promise((res, rej) => { const im = new Image()
 
 const optJSON = url => fetch(url, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
 Promise.all([getJSON('data/lines.json'), getJSON('data/world.json'), getImg('data/height.png'),
-  optJSON('data/maps/manifest.json'), optJSON('data/bldg/manifest.json'), optJSON('data/terrain.json'),
+  optJSON('data/maps/manifest.json'), optJSON('data/bldg/manifest.json'), optJSON('data/terrain.json'), optJSON('data/highways.json'),
   document.fonts.load('600 40px "Inter Tight"').catch(() => {}), document.fonts.load('italic 500 40px "EB Garamond"').catch(() => {})])
-  .then(([L, Wd, him, MM, BM, TM]) => start(L, Wd, him, MM, BM, TM))
+  .then(([L, Wd, him, MM, BM, TM, HWJ]) => start(L, Wd, him, MM, BM, TM, HWJ))
   .catch(err => { lmsg.textContent = 'Could not load the map data: ' + err.message; console.error(err); });
 
-function start(L, WD, him, MM, BM, TM) {
+function start(L, WD, him, MM, BM, TM, HWJ) {
   let life = null;   // the living layer (trains, boats, trees, models, moments), set up once the scene exists
   // ---------- height field ----------
   const hc = document.createElement('canvas'); hc.width = him.width; hc.height = him.height;
@@ -198,6 +198,18 @@ function start(L, WD, him, MM, BM, TM) {
   const REGS = [['Manhattan', P.bor.Manhattan], ['bxW', P.bxW], ['bxE', P.bxE], ['Brooklyn', P.bor.Brooklyn], ['Queens', P.bor.Queens], ['Staten Island', P.bor['Staten Island']]];
   const wallP = P.places.find(p => p.id === 'wall');
   const BW_KM = typeof BROADWAY_KM !== 'undefined' ? BROADWAY_KM : [];
+  // today's expressways (OpenStreetMap), each drawn from its (approximate) opening year
+  const HW = [];
+  if (HWJ && typeof HIGHWAYS !== 'undefined') for (const r of HWJ.roads) {
+    const rule = HIGHWAYS.find(h => h.re.test(r.name)); if (!rule) continue;
+    const byYear = new Map();
+    for (const line of r.lines) {
+      let periods = rule.periods || [[rule.open, 9999]];
+      if (rule.byLon) { const mid = line[Math.floor(line.length / 2)][0] / KX + LON0; periods = [[rule.byLon.find(([lon]) => mid >= lon)[1], 9999]]; }
+      for (const [o, c] of periods) { const k = o + '|' + c; if (!byYear.has(k)) byYear.set(k, { name: r.name, o, c, moses: !!rule.moses, kind: r.kind, lines: [] }); byYear.get(k).lines.push(line); }
+    }
+    for (const h of byYear.values()) { const p = new Path2D(); for (const ln of h.lines) ln.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); h.p = p; HW.push(h); }
+  }
   function drawSheet(sh, y) {
     const m = sh.ctx, s = sh.s, lk = sh.lk;
     m.setTransform(1, 0, 0, 1, 0, 0);
@@ -237,6 +249,16 @@ function start(L, WD, him, MM, BM, TM) {
       m.setLineDash([]);
     }
     for (const r of P.roads) if (y >= r.since && !(y >= 1811 && /^(Broadway|Bloomingdale)/.test(r.name))) { m.strokeStyle = 'rgba(120,80,40,.75)'; m.lineWidth = lw(2.4); m.stroke(r.p); }
+    if (ST.layers.highways && HW.length && y >= 1925) {
+      const ms = spotById.moses, moses = ST.spotlights !== false && ms && y >= ms.years[0] && y < ms.years[1] + 1;
+      for (const pass of [0, 1]) for (const h of HW) {
+        if (y < h.o || y >= h.c) continue;
+        const wdt = h.kind === 'motorway' ? 3.4 : 2.7;
+        if (!pass) { m.strokeStyle = 'rgba(250,247,240,.85)'; m.lineWidth = lw(wdt + 2.2); }
+        else { m.strokeStyle = moses ? (h.moses ? 'rgba(196,84,30,.95)' : 'rgba(92,88,82,.45)') : (y - h.o < 2 ? 'rgba(206,120,50,.95)' : 'rgba(84,80,74,.8)'); m.lineWidth = lw(wdt); }
+        m.lineCap = 'round'; m.stroke(h.p); m.lineCap = 'butt';
+      }
+    }
     if (y >= 1811 && BW_KM.length) {   // Broadway keeps its old diagonal across the grid
       const n = broadwayN(y);
       m.strokeStyle = 'rgba(150,88,36,.92)'; m.lineWidth = lw(3.4); m.lineCap = 'round'; m.lineJoin = 'round';
@@ -801,7 +823,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
       g.position.set(l.x, Math.max(0, HG(l.x, l.y)) * ex, -l.y);
       g.scale.set(0.001, bs * (ghost || l.stage ? 1 : (l.forceK ?? k)), 0.001);
       g.traverse(m => { if (!m.isMesh) return; if (m.userData.baseMat === undefined) m.userData.baseMat = m.material; m.material = ghost ? lmGhost : m.userData.baseMat; m.castShadow = !ghost && (m.userData.baseMat === lmMat || !!m.userData.lmShadow); m.visible = !(m.userData.since && y < m.userData.since); });
-      if (l.stage && !ghost) l.stage(y);
+      if (l.stage && !ghost) l.stage(y, l);
     }
   }
   const lmTopY = l => Math.max(0, HG(l.x, l.y)) * ST.exag / 1000 + l.top * bScale() / 1000;
@@ -956,7 +978,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     tctx.fillStyle = 'rgba(28,27,25,.28)';
     for (const e of EVENTS) { const x = X(e[0] + 0.5); tctx.fillRect(x, base - 3, 1, 6); }
     // big pushes: coloured bands along the top edge
-    SPOT.forEach((sp, i) => { const x0 = X(sp.years[0]), x1 = X(sp.years[1] + 1); tctx.globalAlpha = sp === spotShown ? 1 : 0.7; tctx.fillStyle = sp.color; tctx.fillRect(x0, 1 + (i % 2) * 4, Math.max(2, x1 - x0), 3); });
+    SPOT.forEach((sp, i) => { const x0 = X(sp.years[0]), x1 = X(sp.years[1] + 1); tctx.globalAlpha = spotKey.split(',').includes(sp.id) ? 1 : 0.6; tctx.fillStyle = sp.color; tctx.fillRect(x0, 1 + (i % 2) * 4, Math.max(2, x1 - x0), 3); });
     tctx.globalAlpha = 1;
     // cursor
     const cx = X(ST.year);
@@ -1332,7 +1354,8 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       <h5>What's exact and what's approximate</h5>
       <p>Opening and closing dates for every subway and elevated segment come from each line's Wikipedia article and nycsubway.org (checked December 2026); 248 segments in all. Company, money and builder facts come from Wikipedia's articles on the IRT, BRT, BMT, IND, Dual Contracts, Hudson & Manhattan and LIRR, plus period sources. Station positions are the MTA's official coordinates. Vanished els are traced along their streets with a street-grid model fitted to those stations (accurate to roughly a block). Dates marked "c." are approximate.</p>
       <p>${TM ? `Terrain: ${esc(TM.source)}, downloaded ${esc(TM.built)}.` : 'Terrain: a hand-built relief from known high points such as Todt Hill (125 m); the real USGS elevation data replaces it once the data pipeline has run.'} ${ERAS_M.length ? `Survey maps: ${ERAS_M.length} USGS map sets from ${ERAS_M[0].from} to today, from the USGS Historical Topographic Map Collection.` : ''} ${BM ? `Buildings: ${BM.buildings.toLocaleString()} footprints from NYC Open Data, with construction years that are approximate before 2002.` : ''}</p>
-      <p>Approximate: historic shorelines and landfill, the built-up tint (a model), simplified commuter-rail routes, and the landmark models (simple massings at their official heights). Buildings and landmarks are drawn with a gentler vertical stretch than the land. Route lengths are measured along the drawn lines.</p>`;
+      <p>Approximate: historic shorelines and landfill, the built-up tint (a model), simplified commuter-rail routes, and the landmark models (simple massings at their official heights). Buildings and landmarks are drawn with a gentler vertical stretch than the land. Route lengths are measured along the drawn lines.</p>
+      <p>Models and moving things: the bridges, the Statue of Liberty and the close-up skyscrapers (Flatiron, Empire State, Chrysler) were built in Blender from published dimensions — main span, tower height, deck clearance, height to the roof. Trains, boats, people and houses are toy-sized and enlarged so you can see them; trains run on whatever lines were open that year, with era-style cars, not real schedules. The trees are decoration that gives way to the built-up model. Expressways come from OpenStreetMap; their opening years are approximate, since most opened in stages.</p>`;
   }
   function renderPanel() {
     pbody.innerHTML = tab === 'year' ? ledgerHTML() : tab === 'lines' ? linesHTML() : tab === 'cos' ? cosHTML() : tab === 'places' ? placesHTML() : storyHTML();
@@ -1375,15 +1398,15 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   });
   function highlight(i) { ST.hi = i == null ? -1 : i; ribbonU.uHi.value = ST.hi; }
   // ---------- spotlights and moments ----------
-  function activeSpot(y) { let best = null; for (const sp of SPOT) if (y >= sp.years[0] && y < sp.years[1] + 1 && (!best || sp.years[0] > best.years[0])) best = sp; return best; }
-  let spotShown = null;
+  function activeSpots(y) { return SPOT.filter(sp => y >= sp.years[0] && y < sp.years[1] + 1).sort((a, b) => b.years[0] - a.years[0]); }
+  let spotShown = null, spotKey = '';
   function updateSpot() {
-    const sp = ST.spotlights === false ? null : activeSpot(ST.year);
-    ribbonU.uSpot.value = sp && sp.match && ST.layers.lines ? sp.bit : 0;
-    if (sp === spotShown) return; spotShown = sp;
-    const chip = $('#spotChip');
-    if (!sp) { chip.hidden = true; return; }
-    chip.hidden = false; chip.style.setProperty('--c', sp.color); chip.innerHTML = `<i></i><span>Big push</span><b>${esc(sp.name)}</b><em>${sp.years[0]}–${sp.years[1]}</em>`; chip.dataset.id = sp.id;
+    const list = ST.spotlights === false ? [] : activeSpots(ST.year), sp = list[0] || null;
+    const lit = list.find(q => q.match);
+    ribbonU.uSpot.value = lit && ST.layers.lines ? lit.bit : 0;
+    const key = list.map(q => q.id).join(',');
+    spotShown = sp; if (key === spotKey) return; spotKey = key; mapDirty = true;
+    $('#spotChips').innerHTML = list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em></button>`).join('');
   }
   function playChapter(id) {
     const sp = spotById[id]; if (!sp) return;
@@ -1393,8 +1416,8 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
-  function watchMoment(id) { if (!life) return; const m = life.momentById[id]; if (!m) return; stopTour(); setPlaying(false); setYear(m.t - 0.002); if (sheetMode()) closePanel(); life.startMoment(m, { manual: true }); }
-  function momentEnded(m, manual) { FOL.force = true; FOL.pausedUntil = 0; FOL.shot = null; if (!manual && ST.playing) setYear(m.t + 0.003, true); }
+  function watchMoment(id) { if (!life) return; const m = life.momentById[id]; if (!m) return; stopTour(); setPlaying(false); setYear(m.t + 0.002); if (sheetMode()) closePanel(); life.startMoment(m, { manual: true }); }
+  function momentEnded(m, manual) { wallMesh.visible = ST.year >= 1653 && ST.year < 1699; FOL.force = true; FOL.pausedUntil = 0; FOL.shot = null; if (!manual && ST.playing) setYear(m.t + 0.003, true); }
   function fmtYear(t) { const y = Math.floor(t), mo = Math.min(11, Math.floor((t - y) * 12)); return t - y < 0.01 ? String(y) : `${MONTHS[mo]} ${y}`; }
   function builtAt(x, y) {
     if (!builtVals) return undefined;
@@ -1475,7 +1498,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   // ---------- popovers ----------
   const popL = $('#popLayers'), popV = $('#popViews');
   function placePop(pop, btn) { const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(16, innerWidth - r.right) + 'px'; }
-  const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines'], ['scans', 'Scanned USGS survey maps'], ['buildings', "Buildings (today's, rising the year they were finished)"], ['btex', 'Building windows & colour'], ['landmarks', 'Landmark & bridge models'], ['markers', 'Event markers'], ['trains', 'Moving trains & boats'], ['trees', 'Trees']];
+  const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines'], ['scans', 'Scanned USGS survey maps'], ['buildings', "Buildings (today's, rising the year they were finished)"], ['btex', 'Building windows & colour'], ['landmarks', 'Landmark & bridge models'], ['highways', 'Expressways & parkways (opening years approximate)'], ['markers', 'Event markers'], ['trains', 'Moving trains & boats'], ['trees', 'Trees']];
   function drawLegend() {
     const el = $('#legend'); if (!el) return;
     const y = ST.year; let items = [];
@@ -1589,7 +1612,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (k === 'speed') ST.speed = +b.dataset.v;
     else if (k === 'cam') { const was = ST.cam; ST.cam = b.dataset.v; FOL.pausedUntil = 0; if (ST.cam === 'cine' && was !== 'cine') ST.blur = true; if (was === 'cine' && ST.cam !== 'cine') ST.blur = false; }
     else ST[k] = b.dataset.v === '1';
-    if (k === 'spotlights') { spotShown = undefined; updateSpot(); }
+    if (k === 'spotlights') { spotKey = '-'; updateSpot(); }
     savePlay(); speedLabel(); renderSpeed();
   });
   popS.addEventListener('input', ev => { const r = ev.target.closest('[data-r]'); if (!r) return; ST[r.dataset.r] = +r.value; r.nextElementSibling.textContent = r.value + (r.dataset.r === 'hold' ? ' s' : '×'); savePlay(); });
@@ -2019,10 +2042,10 @@ void main(){
   $('#mapsrc').addEventListener('click', () => { if (scanInfo.era) openMapView(scanInfo.era.id); else if (ERAS_M.length) openMapView(ERAS_M[0].id); });
 
   life = initLife({ scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '2', pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
-    bridgesChanged: () => updateCrossings(), cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
+    MOBILE, b64: !!(BM && BM.b64), ver: '2', HWJ, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
+    bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
   updateSpot(); if (tab === 'story') renderPanel();
-  $('#spotChip').onclick = () => { const id = $('#spotChip').dataset.id; if (id) openStory({ kind: 'spotlight', id }); };
+  $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
   let last = performance.now(), lastExT = 0;
   function frame(now) {
     const dt = Math.min(ST.dtMax || 0.1, (now - last) / 1000); last = now;
