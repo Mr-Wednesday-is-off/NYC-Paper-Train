@@ -1176,7 +1176,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (gone.length) h += `<h5>Gone by ${fy}</h5>${gone.map(row).join('')}`;
     if (later.length) h += `<h5>Still to come</h5>${later.map(row).join('')}`;
     h += `</div>`;
-    if (ERAS_M.length) h += `<h5>Survey maps (Paper map view)</h5><div class="stl">${ERAS_M.map(e => `<button class="lnk" data-act="year" data-y="${e.from + 2.5}">${esc(e.label)}</button><span class="yr">${e.from}</span>`).join('')}</div><p class="kbd">The map fades from one survey to the next. Before ${ERAS_M[0].from} the paper map is drawn from historical sources.</p>`;
+    if (ERAS_M.length) h += `<h5>Survey maps</h5><p class="kbd">Open any of them flat and full-screen, then zoom to street level. They are made from ${ERAS_M.reduce((a, e) => a + (e.names || []).length, 0)} USGS map sheets.</p><div class="mvlist">${ERAS_M.map(e => `<button class="mvrow" data-act="mapview" data-id="${e.id}"><b>${e.id === 'ustopo' ? 'Today' : e.date}</b><span>${esc(e.label)}</span><i>Open map ›</i></button>`).join('')}</div><p class="kbd">On the 3D model the map fades from one survey to the next. Before ${ERAS_M[0].from} the paper map is drawn from historical sources.</p>`;
     return h;
   }
   function lmCard(id) {
@@ -1252,6 +1252,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     else if (act === 'spotgo') showSpot(b.dataset.id);
     else if (act === 'crossgo') { const c = CR.find(q => q.name === b.dataset.id); if (c) openStory({ kind: 'cross', c }); }
     else if (act === 'view') setView(b.dataset.v);
+    else if (act === 'mapview') openMapView(b.dataset.id);
     else if (act === 'tprev') tourGo(tourI - 1); else if (act === 'tnext') tourGo(tourI + 1); else if (act === 'tstop') { stopTour(); story = { kind: 'intro' }; renderPanel(); }
     else if (act === 'tauto') { tourAuto = !tourAuto; tourTimer = 0; renderPanel(); }
   });
@@ -1392,7 +1393,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     let t;
     if (!ST.layers.scans) t = 'Scanned maps are switched off in Layers';
     else if (!ERAS_M.length) t = 'Scanned USGS maps: not downloaded yet';
-    else if (scanInfo.era) t = 'Map: ' + scanInfo.label + (scanInfo.loading ? ' · loading…' : '');
+    else if (scanInfo.era) t = 'Map: ' + scanInfo.label + (scanInfo.loading ? ' · loading…' : ' · open ›');
     else if (scanInfo.loading) t = 'Loading ' + scanInfo.label + '…';
     else t = `Map: drawn from period sources · USGS surveys begin in ${ERAS_M[0].from}`;
     if (t !== lastMapSrc) { $('#mapsrc').textContent = t; lastMapSrc = t; }
@@ -1788,6 +1789,82 @@ void main(){
 
   const saveYear = () => { try { localStorage.setItem('npt-year', ST.year.toFixed(2)); } catch (e) {} };
   setInterval(saveYear, 4000); addEventListener('pagehide', saveYear); document.addEventListener('visibilitychange', () => { if (document.hidden) saveYear(); });
+  // ---------- map viewer: open any survey map flat and full-screen ----------
+  const MV = { el: $('#mapview'), era: null, s: 1, tx: 0, ty: 0, cw: 1, ch: 1, ptrs: new Map(), tiles: new Map() };
+  const mvStage = $('#mvStage'), mvBox = $('#mvBox'), mvImg = $('#mvImg');
+  const mvFull = e => MOBILE ? e.files.half : e.files.full;
+  function mvLayout(keep) {
+    const r = mvStage.getBoundingClientRect(), [iw, ih] = (MM && MM.size) || [4096, 3992];
+    const cw = Math.min(r.width, r.height * iw / ih), ch = cw * ih / iw;
+    if (!keep) { MV.s = 1; MV.tx = (r.width - cw) / 2; MV.ty = (r.height - ch) / 2; }
+    MV.cw = cw; MV.ch = ch; mvBox.style.width = cw + 'px'; mvBox.style.height = ch + 'px'; mvApply();
+  }
+  function mvApply() {
+    const r = mvStage.getBoundingClientRect();
+    MV.s = Math.min(14, Math.max(1, MV.s));
+    const w = MV.cw * MV.s, h = MV.ch * MV.s;   // keep the map on screen
+    MV.tx = w <= r.width ? (r.width - w) / 2 : Math.min(0, Math.max(r.width - w, MV.tx));
+    MV.ty = h <= r.height ? (r.height - h) / 2 : Math.min(0, Math.max(r.height - h, MV.ty));
+    mvBox.style.transform = `translate(${MV.tx}px,${MV.ty}px) scale(${MV.s})`;
+    mvTiles();
+  }
+  function mvTiles() {   // sharp tiles for the part you're looking at, once zoomed in
+    const G = MM && MM.grid, list = G && MV.era && G.tiles[MV.era.id];
+    if (!list || MV.s < 1.8) { for (const t of MV.tiles.values()) t.style.display = 'none'; return; }
+    const r = mvStage.getBoundingClientRect(), n = G.n;
+    const u0 = -MV.tx / (MV.cw * MV.s), u1 = (r.width - MV.tx) / (MV.cw * MV.s), v0 = -MV.ty / (MV.ch * MV.s), v1 = (r.height - MV.ty) / (MV.ch * MV.s);
+    for (const [k, t] of MV.tiles) if (!k.startsWith(MV.era.id + ':')) { t.remove(); MV.tiles.delete(k); }
+    for (const key of list) {
+      const [i, j] = key.split('_').map(Number), vis = (i + 1) / n > u0 && i / n < u1 && (j + 1) / n > v0 && j / n < v1;
+      const k = MV.era.id + ':' + key; let t = MV.tiles.get(k);
+      if (!vis) { if (t) t.style.display = 'none'; continue; }
+      if (!t) { t = document.createElement('img'); t.className = 'mvt'; t.alt = ''; t.decoding = 'async'; Object.assign(t.style, { left: i * 100 / n + '%', top: j * 100 / n + '%', width: 100 / n + 0.15 + '%', height: 100 / n + 0.15 + '%' }); t.src = `data/maps/${MV.era.id}_g${key}.webp?v=${G.built || ''}`; mvBox.appendChild(t); MV.tiles.set(k, t); }
+      t.style.display = '';
+    }
+  }
+  function mvRender() {
+    const e = MV.era;
+    $('#mvTitle').textContent = e.label;
+    const yrs = e.years ? (e.years[0] === e.years[1] ? e.years[0] : `${e.years[0]}–${e.years[1]}`) : 'current';
+    const names = e.names || [];
+    $('#mvMeta').innerHTML = `Surveyed ${esc(String(yrs))} · scale 1:${e.scale.toLocaleString()} · ${names.length ? names.length + ' map sheets' : 'one seamless modern map'} · USGS, public domain` +
+      (names.length ? ` <details><summary>Which sheets?</summary>${names.map(esc).join(', ')}</details>` : '');
+    $('#mvEras').innerHTML = ERAS_M.map(x => `<button data-mv="${x.id}" aria-pressed="${x.id === e.id}">${x.id === 'ustopo' ? 'Today' : x.date}</button>`).join('');
+    $('#mvSave').href = `data/maps/${e.files.full}`; $('#mvSave').download = `NYC-USGS-${e.id === 'ustopo' ? 'today' : e.date}.webp`;
+    mvImg.src = `data/maps/${mvFull(e)}?v=${MM.built || ''}`;
+    mvTiles();
+  }
+  function openMapView(id) {
+    const e = ERAS_M.find(x => x.id === id) || ERAS_M[ERAS_M.length - 1]; if (!e) return;
+    const fresh = MV.el.hidden; MV.era = e; MV.el.hidden = false; setPlaying(false);
+    mvRender(); requestAnimationFrame(() => mvLayout(!fresh));
+  }
+  const closeMapView = () => { MV.el.hidden = true; };
+  $('#mvClose').onclick = closeMapView;
+  $('#mvEras').addEventListener('click', ev => { const b = ev.target.closest('[data-mv]'); if (b) openMapView(b.dataset.mv); });   // keeps your zoom, so you can compare eras
+  $('#mvGo').onclick = () => { const e = MV.era; closeMapView(); if (ST.view !== 'paper') setView('paper'); setYear(e.id === 'ustopo' ? 2026.5 : e.from + 2.5); };
+  const mvZoomAt = (f, x, y) => { const s0 = MV.s; MV.s = Math.min(14, Math.max(1, MV.s * f)); const k = MV.s / s0; MV.tx = x - (x - MV.tx) * k; MV.ty = y - (y - MV.ty) * k; mvApply(); };
+  const mvCenter = () => { const r = mvStage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+  $('#mvIn').onclick = () => mvZoomAt(1.8, ...mvCenter()); $('#mvOut').onclick = () => mvZoomAt(1 / 1.8, ...mvCenter());
+  mvStage.addEventListener('wheel', ev => { ev.preventDefault(); const r = mvStage.getBoundingClientRect(); mvZoomAt(Math.exp(-ev.deltaY * 0.0022), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+  mvStage.addEventListener('dblclick', ev => { const r = mvStage.getBoundingClientRect(); mvZoomAt(2, ev.clientX - r.left, ev.clientY - r.top); });
+  let mvPinch = null;
+  mvStage.addEventListener('pointerdown', ev => { mvStage.setPointerCapture(ev.pointerId); MV.ptrs.set(ev.pointerId, [ev.clientX, ev.clientY]); mvPinch = null; });
+  mvStage.addEventListener('pointermove', ev => {
+    const p = MV.ptrs.get(ev.pointerId); if (!p) return;
+    const r = mvStage.getBoundingClientRect();
+    if (MV.ptrs.size === 1) { MV.tx += ev.clientX - p[0]; MV.ty += ev.clientY - p[1]; MV.ptrs.set(ev.pointerId, [ev.clientX, ev.clientY]); mvApply(); return; }
+    MV.ptrs.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    const [a, b] = [...MV.ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top;
+    if (mvPinch) { MV.tx += mx - mvPinch.mx; MV.ty += my - mvPinch.my; mvZoomAt(d / mvPinch.d, mx, my); }
+    mvPinch = { d, mx, my };
+  });
+  const mvUp = ev => { MV.ptrs.delete(ev.pointerId); mvPinch = null; };
+  mvStage.addEventListener('pointerup', mvUp); mvStage.addEventListener('pointercancel', mvUp);
+  addEventListener('resize', () => { if (!MV.el.hidden) mvLayout(true); });
+  addEventListener('keydown', ev => { if (!MV.el.hidden && ev.key === 'Escape') { ev.stopImmediatePropagation(); closeMapView(); } }, true);
+  $('#mapsrc').addEventListener('click', () => { if (scanInfo.era) openMapView(scanInfo.era.id); else if (ERAS_M.length) openMapView(ERAS_M[0].id); });
+
   let last = performance.now(), lastExT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -1812,6 +1889,6 @@ void main(){
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__npt = { simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }
