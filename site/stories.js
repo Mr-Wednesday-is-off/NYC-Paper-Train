@@ -1,0 +1,122 @@
+// Stories, spotlights ("big pushes") and moments. Loaded after content.js; extends it.
+// Facts checked against Wikipedia (Broadway, Commissioners' Plan, Seneca Village, Central Park,
+// Robert Moses, Cross Bronx Expressway, Death Avenue) and the app's existing sourced text.
+
+// Broadway's whole length in the model's km grid (from the stations under it), south to north.
+const BROADWAY_KM = [[-2.875, -0.02], [-2.689, 0.284], [-2.49, 0.596], [-2.277, 0.919], [-1.838, 1.612], [-1.494, 2.145],
+  [-1.054, 2.81], [-0.953, 3.019], [-0.877, 3.419], [-0.788, 4.029], [-0.733, 4.494], [-0.658, 4.95], [-0.565, 5.672],
+  [-0.422, 5.993], [-0.16, 7.003], [-0.194, 7.603], [-0.166, 8.152], [0.007, 8.761], [0.319, 9.284], [0.648, 9.869],
+  [0.981, 10.483], [1.333, 11.09], [1.325, 11.41], [1.825, 12.273], [2.501, 13.491], [2.963, 14.322], [3.916, 16.039],
+  [4.269, 16.674], [4.596, 17.262], [5.163, 17.716], [5.462, 18.252], [5.99, 18.82], [6.343, 19.296], [6.678, 19.941],
+  [6.86, 20.43], [7.09, 22.09]];
+
+Object.assign(SPOTS, {
+  broadway: {
+    title: 'Broadway: the road older than the grid', lon: -73.9897, lat: 40.7411,
+    body: [
+      'Broadway began as the Wickquasgeck trail, a path the Lenape used to travel the length of the island. The Dutch made it their main road; in 1642 David de Vries wrote of "the Wickquasgeck Road over which the Indians passed daily." The Dutch called it the Heeren Wegh, the Gentlemen\'s Way. The English renamed it Broadway because it was unusually wide.',
+      'When the Commissioners\' Plan of 1811 laid its grid over the island, Broadway wasn\'t part of it. It was already there, so it stayed, and it still runs on its old diagonal across the straight streets. Farther north it followed Bloomingdale Road (opened 1703), which was widened into "The Boulevard" in 1868. On February 14, 1899, the name Broadway was given to the whole route.',
+      'Everywhere Broadway slices across an avenue it leaves an odd-shaped open space, and New York turned them into its famous squares: Union Square (14th St), Madison Square with the Flatiron Building (23rd), Herald Square (34th), Times Square (42nd–47th) and Columbus Circle (59th).',
+      'It runs about 13 miles through Manhattan, 2 through the Bronx and 18 more through Westchester. By the 1890s electric lights lined it from 23rd to 34th Street, and by 1902 people were calling it the "Great White Way." The stretch from Bowling Green to City Hall is the Canyon of Heroes, the ticker-tape parade route. Subways run beneath long stretches of it.',
+    ],
+    timeline: [[1642, 'Wickquasgeck Road recorded'], [1703, 'Bloomingdale Road opens'], [1811, 'Grid ignores Broadway'], [1868, 'The Boulevard'], [1899, 'One name: Broadway'], [1904, 'Subway opens under it']],
+  },
+  cp: {
+    title: 'Central Park, and the village it replaced', lon: -73.9665, lat: 40.782,
+    body: [
+      'On September 27, 1825, Andrew Williams, a 25-year-old African American shoe shiner, bought three lots near today\'s 85th Street and Central Park West for $125. Epiphany Davis, a trustee of the AME Zion church, bought twelve more for $578. It was the beginning of Seneca Village, Manhattan\'s first prominent community of Black property owners.',
+      'By 1855 about 225 people lived there in 52 houses, with three churches, a school (Colored School No. 3) and three cemeteries. About a third of residents were Irish immigrants by then. In 1850 more than half of Black residents owned property, five times the rate for the city as a whole. That mattered: New York only let Black men vote if they owned $250 in property. Of about 100 Black voters in the whole city in 1845, 10 lived here.',
+      'The Central Park Act passed in July 1853. The city took the land by eminent domain, and on October 1, 1857, officials reported the last holdouts removed. Owners got about $700 on average; Andrew Williams received $2,335 for his house and lots (he had asked for $3,500). Hundreds of other people lived on the land too, many of them poor Irish and German immigrants with small farms and pigs. Renters and squatters got nothing. About 1,600 people in all were evicted. Few records say where they went.',
+      'Frederick Law Olmsted and Calvert Vaux\'s Greensward Plan beat 32 other entries in 1858. More than 20,000 people worked on the park. They hauled out about five million cubic feet of soil and rock, and blasting used more gunpowder than the Battle of Gettysburg. The Lake opened to ice skaters in December 1858, the park reached 110th Street in 1863, and it was finished in 1876.',
+      'The park pulled the city north: mansions rose on Fifth Avenue, and apartment houses like the Dakota (1884) appeared on Central Park West, soon followed by the els on Ninth (Columbus) and Third Avenues. The old rectangular reservoir inside the park was drained in the 1930s and became the Great Lawn (1936).',
+      'Archaeologists dug up the site of one Seneca Village family\'s home in 2011. Today signs in the park, near 85th Street and Central Park West, tell the village\'s story.',
+    ],
+    timeline: [[1825, 'Seneca Village founded'], [1853, 'Central Park Act'], [1857, 'Residents removed; construction begins'], [1858, 'Greensward Plan chosen; skaters on the Lake'], [1863, 'Park reaches 110th Street'], [1876, 'Park finished'], [1936, 'Great Lawn opens on the old reservoir'], [2011, 'Archaeological dig at Seneca Village']],
+  },
+  moses: {
+    title: 'Robert Moses and the Bronx', lon: -73.885, lat: 40.842,
+    body: [
+      'Robert Moses was never elected to anything, yet from 1934 to 1968 he shaped New York more than any mayor. He held as many as 12 official titles at once. His power base was the Triborough Bridge Authority, whose tolls paid for more bridges and highways. He built 13 bridges, 416 miles of parkways and 658 playgrounds.',
+      'He built for cars. Critics say his expressways took the place of planned subway lines and starved transit for decades. Robert Caro estimated that his projects displaced around 250,000 people.',
+      'The Cross Bronx Expressway was his. Built from 1948 to 1963 at a cost of about $128 million, it cut across the borough through Tremont, West Farms and the Grand Concourse area. In East Tremont, Caro reported, about 1,530 families lost their homes in a single mile. Residents found an alternative route two blocks south, along the edge of Crotona Park, that would have taken park land instead of apartment buildings. Moses kept his route.',
+      'Neighborhoods along the expressway declined in the decades that followed. Today nearly 180,000 vehicles a day use it, and the Bronx\'s asthma rate is about three times the national average. Since 2024 the city and state have been meeting with residents about reconnecting the neighborhoods it split.',
+      'Moses\'s power ended on March 1, 1968, when the Triborough Authority was folded into the new MTA.',
+    ],
+    timeline: [[1934, 'Becomes Parks Commissioner'], [1936, 'Triborough Bridge'], [1948, 'Cross Bronx construction begins'], [1955, 'First long section opens'], [1963, 'Cross Bronx completed'], [1968, 'Out of power']],
+  },
+  deathave: {
+    title: 'Death Avenue and the West Side cowboys', lon: -74.0045, lat: 40.752,
+    body: [
+      'In 1847 the city let the New York Central Railroad lay freight tracks right down Tenth and Eleventh Avenues, at street level. Trains hauling coal, milk and beef rolled through Chelsea and Hell\'s Kitchen past children, wagons and people on foot.',
+      'People called it "Death Avenue." One group counted 548 deaths and 1,574 injuries along Eleventh Avenue by 1910.',
+      'To make it safer, the railroad hired the "West Side cowboys": men on horseback who rode ahead of each train waving a red flag to clear the street.',
+      'In 1929 the city, the state and the railroad agreed on the West Side Improvement, a $150 million project that removed 105 street crossings. Its centerpiece was an elevated freight line that ran right through buildings: the High Line, opened in 1934. The last street-level track came off Eleventh Avenue in 1941. The trains stopped in 1980, and the old viaduct became the High Line park in 2009.',
+    ],
+    timeline: [[1847, 'Street tracks allowed'], [1929, 'West Side Improvement agreed'], [1934, 'High Line opens'], [1941, 'Last street track removed'], [2009, 'High Line park']],
+  },
+});
+
+EVENTS.push(
+  [1642, '', 'city', 'The Wickquasgeck Road', 'David de Vries writes of "the Wickquasgeck Road over which the Indians passed daily." It will become Broadway.', -74.0112, 40.7074],
+  [1703, '', 'city', 'Bloomingdale Road opens', 'A country road up the West Side; much of it later becomes Broadway.', -73.982, 40.775],
+  [1847, '', 'transit', 'Freight trains on Tenth and Eleventh Avenues', 'The New York Central gets permission to run street-level freight down the West Side, soon nicknamed "Death Avenue."', -74.0045, 40.752],
+  [1858, '1858-12', 'park', 'Skaters on the Lake', 'The Lake is the first part of Central Park to open, to ice skaters in December 1858.', -73.971, 40.776],
+  [1899, '1899-02-14', 'city', 'All of it is Broadway', 'The name Broadway is given to the whole route, including Bloomingdale Road and the Boulevard.', -73.9817, 40.7784],
+  [1902, '1902-02-03', 'city', 'The Great White Way', 'A newspaper headline names Broadway\'s blaze of electric signs "the Great White Way."', -73.9878, 40.7496],
+  [1948, '', 'city', 'Cross Bronx Expressway begins', 'Robert Moses\'s expressway starts cutting across the Bronx; it takes until 1963 to finish.', -73.89, 40.84],
+  [1934, '', 'transit', 'The High Line opens', 'An elevated freight line lifts trains off the West Side\'s streets.', -74.0048, 40.748],
+  [1963, '', 'city', 'Cross Bronx Expressway completed', 'The final piece opens with the Alexander Hamilton Bridge over the Harlem River.', -73.93, 40.846],
+);
+EVENTS.sort((a, b) => a[0] - b[0] || String(a[1]).localeCompare(String(b[1])));
+
+// Named pushes: periods when a lot of effort went into one thing. They get a band on the
+// timeline, a card, and highlight what they built while playing through them.
+const SPOTLIGHTS = [
+  { id: 'grid', name: 'The Commissioners\' Plan', years: [1807, 1811], color: '#8a6d3b', spot: 'grid',
+    body: ['In 1807 the state named three commissioners — Gouverneur Morris, John Rutherfurd and Simeon De Witt — to plan Manhattan\'s streets. Their surveyor, John Randel Jr., was a 20-year-old hired in 1808.', 'The 1811 plan: 12 avenues 100 feet wide, 155 cross streets, about 2,000 long narrow blocks — laid over hills, ponds and farms alike. "Straight-sided and right-angled houses are the most cheap to build and the most convenient to live in," they wrote.'],
+    view: { ll: [-73.975, 40.77], dist: 16 } },
+  { id: 'cp', name: 'Building Central Park', years: [1853, 1876], color: '#4f7d3a', spot: 'cp',
+    body: ['The Central Park Act passed in 1853. About 1,600 people were evicted from the site, including the whole of Seneca Village.', 'Olmsted and Vaux\'s Greensward Plan beat 32 other entries in 1858. More than 20,000 people worked on it; about five million cubic feet of soil and rock were hauled out, and more gunpowder was used than at the Battle of Gettysburg. The Lake opened to skaters in December 1858; the park was finished in 1876.'],
+    view: { ll: [-73.966, 40.782], dist: 8 } },
+  { id: 'els', name: 'The elevated era', years: [1868, 1893], color: '#8b2a22', spot: 'els', match: { struct: 'el', opened: [1868, 1893] },
+    body: ['From 1868 to 1880 four els were built over Ninth, Sixth, Third and Second Avenues, mostly pulled by small steam engines (the very first was pulled by a cable). Brooklyn built its own from 1885.', 'For the first time, people could live far uptown or out in Brooklyn and still get downtown to work quickly.'],
+    view: { ll: [-73.98, 40.74], dist: 18 } },
+  { id: 'contract1', name: 'The first subway', years: [1900, 1908], color: '#b3261e', match: { ops: ['irt'], opened: [1904, 1908], struct: 'sub' },
+    body: ['Ground was broken at City Hall on March 24, 1900. Contractor John B. McDonald won Contract 1 for $35 million, backed by banker August Belmont Jr., who formed the Interborough Rapid Transit Company in 1902; William Barclay Parsons was chief engineer.', 'The first line opened on October 27, 1904, from City Hall to 145th Street, for five cents. Extensions reached the Bronx and, by 1908, Brooklyn.'],
+    view: { ll: [-73.98, 40.76], dist: 14 } },
+  { id: 'dual', name: 'The Dual Contracts', years: [1913, 1931], color: '#c26a00', match: { ops: ['irt', 'brt', 'bmt'], opened: [1913, 1931] },
+    body: ['On March 19, 1913, the city signed contracts with both the IRT and the BRT to build and rebuild hundreds of miles of lines — the biggest transit expansion in the city\'s history.', 'Watch the network explode between 1915 and 1920: new subways and els reached deep into the Bronx, Brooklyn and Queens, and the open land along them filled with apartment buildings within a few years.'],
+    view: { ll: [-73.93, 40.73], dist: 40 } },
+  { id: 'ind', name: 'The city builds its own: the IND', years: [1925, 1940], color: '#1f5fbf', match: { ops: ['ind'], opened: [1932, 1940] },
+    body: ['Mayor John Hylan wanted a subway owned and run by the city. Ground was broken on March 14, 1925; the IND opened under Eighth Avenue on September 10, 1932.', 'Many IND lines were built next to IRT and BMT lines on purpose — to compete with them and replace the old els.'],
+    view: { ll: [-73.95, 40.74], dist: 30 } },
+  { id: 'moses', name: 'Robert Moses builds for the car', years: [1934, 1968], color: '#5a5a5a', spot: 'moses', highways: true,
+    body: ['From 1934 to 1968 Robert Moses — never elected — built 13 bridges, 416 miles of parkways, expressways, parks and pools, paid for largely by bridge tolls.', 'His Cross Bronx Expressway (1948–1963) split the Bronx. Robert Caro estimated his projects displaced around 250,000 people. Critics say his highways took the place of new subway lines.'],
+    view: { ll: [-73.89, 40.835], dist: 14 } },
+  { id: 'unify', name: 'Unification, and the els come down', years: [1938, 1956], color: '#6d5d4b', match: { closed: [1938, 1956] },
+    body: ['The city bought the BMT and IRT in June 1940; for the first time one owner ran every line.', 'The new owner closed most of the els within 15 years: Sixth Avenue (1938), Ninth Avenue (1940), Second Avenue (1942), Third Avenue in Manhattan (1955). Watch them turn into ghosts.'],
+    view: { ll: [-73.98, 40.76], dist: 16 } },
+  { id: 'landmarks', name: 'Losing Penn Station, saving Grand Central', years: [1963, 1978], color: '#7a4f8a',
+    body: ['Demolition of the original Penn Station began on October 28, 1963. The outcry led to the city\'s landmarks law and the Landmarks Preservation Commission in 1965.', 'In 1978 the U.S. Supreme Court upheld the city\'s right to protect Grand Central Terminal — a decision that protects historic buildings across the country.'],
+    view: { ll: [-73.985, 40.751], dist: 3.5 } },
+  { id: 'sas', name: 'The Second Avenue Subway', years: [2007, 2017], color: '#00a6a6', spot: 'sas', match: { names: ['Second Av'] },
+    body: ['Planned in 1929, started in 1972 and stopped by the 1975 fiscal crisis, it was finally built: Phase 1 opened on January 1, 2017, with stations at 72nd, 86th and 96th Streets.'],
+    view: { ll: [-73.955, 40.776], dist: 5 } },
+];
+
+// Moments worth stopping for. During play the timeline pauses, the camera moves in, and a
+// short animation plays. `vig` picks the animation.
+const MOMENTS = [
+  { t: 1653.5, id: 'wall', title: 'New Amsterdam builds a wall', text: 'A wall of timber planks and earth goes up across the island. Enslaved Africans owned by the Dutch West India Company were among those forced to build it. The street along it will be called Wall Street.', ll: [-74.0095, 40.7066], dist: 1.6, elev: 32, azim: 160, vig: 'wall' },
+  { t: 1811.25, id: 'grid', title: 'The grid is drawn', text: 'The Commissioners\' Plan lays 12 avenues and 155 streets over hills, ponds and farms. Broadway, already there, keeps its old diagonal.', ll: [-73.975, 40.77], dist: 15, elev: 50, azim: 200, vig: 'grid' },
+  { t: 1832.9, id: 'horsecar', title: 'The first street railway', text: 'The New York and Harlem Railroad starts running horse-drawn cars on rails up the Bowery — among the first street railways in the world.', ll: [-73.993, 40.722], dist: 1.4, elev: 28, azim: 200, vig: 'horsecar', fam: /Harlem/ },
+  { t: 1857.75, id: 'seneca', title: 'Seneca Village is gone', text: 'About 225 people lived here in 52 houses, with three churches and a school. The city took the land for Central Park; about 1,600 people in all were evicted from the park site.', ll: [-73.9697, 40.7843], dist: 1.3, elev: 34, azim: 210, vig: 'seneca' },
+  { t: 1868.5, id: 'firstel', title: 'The first elevated railway', text: 'A cable-pulled car runs on stilts above Greenwich Street — the beginning of the el.', ll: [-74.0125, 40.709], dist: 1.4, elev: 26, azim: 220, vig: 'eltrain', fam: /Ninth|9th|Greenwich/ },
+  { t: 1883.4, id: 'bbridge', title: 'The Brooklyn Bridge opens', text: 'May 24, 1883: the longest suspension bridge in the world joins New York and Brooklyn. Fireworks light up the river.', ll: [-73.9967, 40.7057], dist: 1.9, elev: 22, azim: 250, vig: 'fireworks' },
+  { t: 1886.82, id: 'liberty', title: 'Liberty Enlightening the World', text: 'October 28, 1886: the Statue of Liberty is dedicated, standing 305 feet from the ground to the tip of her torch.', ll: [-74.0445, 40.6892], dist: 0.9, elev: 18, azim: 240, vig: 'liberty' },
+  { t: 1898.0, id: 'greater', title: 'Greater New York', text: 'January 1, 1898: Manhattan, Brooklyn, the Bronx, Queens and Staten Island become one city of more than three million people.', ll: [-73.95, 40.7], dist: 60, elev: 55, azim: 180, vig: 'boroughs' },
+  { t: 1904.82, id: 'subway', title: 'The subway opens!', text: 'October 27, 1904: the first subway runs from City Hall to 145th Street. The fare is five cents. More than 100,000 people rode it that first night.', ll: [-74.0069, 40.7134], dist: 0.9, elev: 26, azim: 200, vig: 'subway' },
+  { t: 1934.5, id: 'highline', title: 'The High Line lifts the trains', text: 'For decades, men on horseback rode ahead of freight trains on Tenth and Eleventh Avenues waving red flags. Now an elevated line carries the freight above the streets.', ll: [-74.0045, 40.749], dist: 1.2, elev: 28, azim: 210, vig: 'cowboy' },
+  { t: 1955.85, id: 'crossbronx', title: 'The Cross Bronx Expressway', text: 'Robert Moses\'s expressway cuts across the Bronx. In East Tremont, about 1,530 families lost their homes in a single mile, Robert Caro reported.', ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200, vig: 'highway' },
+  { t: 2017.0, id: 'sas', title: 'The Second Avenue Subway, at last', text: 'January 1, 2017: 88 years after it was first planned, the Second Avenue Subway opens with three new stations.', ll: [-73.955, 40.776], dist: 2.2, elev: 32, azim: 200, vig: 'subway2' },
+];

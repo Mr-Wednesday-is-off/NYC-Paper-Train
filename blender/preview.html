@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model Shelf</title>
+<style>
+  :root { --bg: #e9e5dc; --ink: #1c1b19; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+  header { padding: 12px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  select, button { font: inherit; padding: 6px 10px; }
+  canvas { display: block; width: 100vw; height: calc(100vh - 56px); }
+</style></head>
+<body>
+<header><b>NYC Paper Train · model shelf</b>
+  <select id="pick"></select><button id="all">Show everything</button><span id="info"></span></header>
+<canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"../site/vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '../site/vendor/OrbitControls.js';
+import { GLTFLoader } from '../site/vendor/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '../site/vendor/libs/meshopt_decoder.module.js';
+const NAMES = ['car_el', 'car_sub', 'car_modern', 'loco_dummy', 'loco_freight', 'boxcar', 'person', 'rider', 'horsecar', 'auto', 'house', 'church', 'tree', 'pine', 'ferry', 'sloop', 'liberty',
+  'br_brooklyn', 'br_manhattan', 'br_williamsburg', 'br_queensboro', 'br_hellgate', 'br_gwb', 'br_verrazzano', 'br_whitestone', 'br_throgs', 'br_triborough', 'br_bayonne', 'br_goethals', 'br_outerbridge', 'br_henryhudson', 'br_washington', 'br_hamilton', 'br_highbridge', 'br_highbridge1928'];
+const COL = { tint: 0xb04a32, tint2: 0x2a5d9f, leaf: 0x6f9a4a, copper: 0x7fbfa6, granite: 0xe6dccb, stone: 0xe9e2d4, struct: 0xc9ced3, cable: 0x47494b, deck: 0x8d877c };
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setPixelRatio(Math.min(2, devicePixelRatio)); r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe9e5dc);
+const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 20000);
+const ctl = new OrbitControls(cam, r.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-300, 600, 400); scene.add(sun);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const shelf = new THREE.Group(); scene.add(shelf);
+const pick = document.getElementById('pick');
+pick.innerHTML = NAMES.map(n => `<option>${n}</option>`).join('');
+async function load(n) {
+  const g = await loader.loadAsync(`../site/data/models/${n}.glb`);
+  g.scene.traverse(m => { if (m.isMesh) { const nm = m.material.name; m.material = new THREE.MeshStandardMaterial({ color: COL[nm] ?? m.material.color, roughness: .85 }); } });
+  return g.scene;
+}
+function frame(obj) {
+  const b = new THREE.Box3().setFromObject(obj), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+  const d = Math.max(s.x, s.y, s.z) * 1.25;
+  cam.position.set(c.x + d * 0.6, c.y + d * 0.45, c.z + d * 0.8); ctl.target.copy(c); cam.near = d / 500; cam.far = d * 20; cam.updateProjectionMatrix();
+  document.getElementById('info').textContent = `${s.x.toFixed(1)} × ${s.z.toFixed(1)} m, ${s.y.toFixed(1)} m tall`;
+}
+async function show(n) { shelf.clear(); const o = await load(n); shelf.add(o); frame(o); }
+pick.onchange = () => show(pick.value);
+document.getElementById('all').onclick = async () => {
+  shelf.clear(); let x = 0;
+  for (const n of NAMES.filter(n => !n.startsWith('br_') && n !== 'liberty')) { const o = await load(n); const b = new THREE.Box3().setFromObject(o); o.position.x = x - b.min.x; x += b.max.x - b.min.x + 3; shelf.add(o); }
+  frame(shelf);
+};
+const q = new URLSearchParams(location.search).get('m'); show(q || NAMES[0]); if (q) pick.value = q;
+window.__show = show; window.__all = () => document.getElementById('all').click();
+function size() { const w = innerWidth, h = innerHeight - 56; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+addEventListener('resize', size); size();
+r.setAnimationLoop(() => { ctl.update(); r.render(scene, cam); });
+</script>
+</body></html>

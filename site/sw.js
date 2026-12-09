@@ -1,11 +1,11 @@
 // NYC Paper Train service worker: works offline after the first visit.
 // App files: network first (so updates arrive), cache as fallback.
 // Map sheets and building tiles: cache first (their URLs carry a version).
-const SHELL = 'npt-shell-v1';
+const SHELL = 'npt-shell-v2';
 const DATA = 'npt-data-v1';
 const FONTS = 'npt-fonts-v1';
-const CORE = ['./', 'index.html', 'app.js', 'content.js', 'facts.js', 'landmarks.js', 'manifest.webmanifest',
-  'vendor/three.module.min.js', 'vendor/OrbitControls.js', 'data/lines.json', 'data/world.json', 'data/height.png',
+const CORE = ['./', 'index.html', 'app.js', 'life.js', 'content.js', 'facts.js', 'landmarks.js', 'stories.js', 'manifest.webmanifest',
+  'vendor/three.module.min.js', 'vendor/OrbitControls.js', 'vendor/loaders/GLTFLoader.js', 'vendor/utils/BufferGeometryUtils.js', 'vendor/libs/meshopt_decoder.module.js', 'data/lines.json', 'data/world.json', 'data/height.png',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -46,7 +46,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    if (/\/data\/(bldg|maps)\//.test(url.pathname) && !url.pathname.endsWith('manifest.json')) e.respondWith(cacheFirst(req, DATA, 700));
+    if (/\/data\/(bldg|maps|models)\//.test(url.pathname) && !url.pathname.endsWith('manifest.json')) e.respondWith(cacheFirst(req, DATA, 700));
     else e.respondWith(networkFirst(req));
   } else if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
     e.respondWith(cacheFirst(req, FONTS, 40));

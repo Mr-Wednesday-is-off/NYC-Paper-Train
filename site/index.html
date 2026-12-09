@@ -240,6 +240,43 @@ body.pclosed #sheetbtn{display:inline-flex}
 .mvrow{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 12px;font-size:13.5px}
 .mvrow b{font-size:16px}.mvrow i{font-style:normal;font-weight:600;color:var(--ink2);white-space:nowrap}
 @media (max-width:600px){#mapview .mvhead{flex-direction:column}#mapview h2{font-size:17px}.mvhint{display:none}}
+
+/* event markers */
+.evm{position:absolute;left:0;top:0;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border-radius:50%;border:1.5px solid rgba(28,27,25,.55);background:rgba(250,248,243,.94);font-size:13px;line-height:1;display:grid;place-items:center;pointer-events:auto;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.18);transition:opacity .3s}
+.evm:hover{transform-origin:center;z-index:3;border-color:var(--ink)}
+.evm.new{animation:evpop .6s cubic-bezier(.2,1.6,.4,1) both;border-color:#e08a2c;box-shadow:0 0 0 3px rgba(255,170,70,.45),0 2px 8px rgba(0,0,0,.25)}
+@keyframes evpop{0%{scale:.2;opacity:0}100%{scale:1.15;opacity:1}}
+/* the big-push chip under the year */
+#spotChip{pointer-events:auto;margin-top:8px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 8px;border-radius:999px;border:0;background:var(--glass);box-shadow:0 1px 6px rgba(0,0,0,.12);font-size:13px;text-align:left;max-width:min(420px,70vw)}
+#spotChip i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent)}
+#spotChip span{color:var(--ink2);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
+#spotChip b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#spotChip em{font-style:normal;color:var(--ink2)}
+ul.pushes{list-style:none;padding:0;margin:4px 0 12px;display:grid;gap:2px}
+ul.pushes li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+ul.pushes .lnk{text-align:left}
+ul.pushes .dot{margin-right:6px}
+#tlnote .k i.dash{width:14px;height:0;border-top:2.5px dashed rgba(150,40,30,.75);border-radius:0;background:none}
+/* big moments */
+#moment{position:fixed;z-index:30;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 128px);transform:translate(-50%,16px);opacity:0;transition:opacity .35s,transform .35s;width:min(560px,calc(100vw - 32px));background:rgba(20,20,22,.86);color:#fff;border-radius:16px;padding:16px 18px 14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden}
+#moment.on{opacity:1;transform:translate(-50%,0)}
+#moment .mk{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#ffc77a}
+#moment h2{margin:4px 0 6px;font-size:22px;line-height:1.15;letter-spacing:-.01em}
+#moment p{margin:0 0 12px;font-size:14.5px;line-height:1.45;color:rgba(255,255,255,.88)}
+#moment .mbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#moment .btn{background:#fff;color:var(--ink);border:0;min-height:34px}
+#moment .btn.ghost{background:rgba(255,255,255,.14);color:#fff}
+#moment .moff{margin-left:auto;font-size:12.5px;color:rgba(255,255,255,.7);display:flex;gap:6px;align-items:center}
+#moment .mbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.1)}
+#moment .mbar b{display:block;height:100%;width:0;background:#ffc77a}
+.vlabel{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-weight:700;color:var(--ink);background:rgba(250,248,243,.92);padding:3px 9px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:13px}
+.vlabel.boro{font-size:15px;letter-spacing:.06em;scale:.4;opacity:0;transition:scale .5s cubic-bezier(.2,1.6,.4,1),opacity .3s}
+.vlabel.boro.pop{scale:1;opacity:1}
+.vlabel.big{font-size:22px;padding:4px 12px;background:#ffc77a}
+.vlabel.ruler{background:var(--ink);color:#fff;font-size:14px}
+.vlabel.old{font-weight:600;font-size:12px;background:rgba(250,248,243,.85)}
+@media (max-width:820px){#moment{bottom:calc(env(safe-area-inset-bottom,0px) + 150px);padding:13px 14px 12px}#moment h2{font-size:19px}#moment p{font-size:13.5px}#moment .moff{margin-left:0}}
+@media (prefers-reduced-motion:reduce){.evm.new{animation:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.pin .stem,.pin .base,.pin .base::after,.pin .card{animation:none!important}}
 </style>
 </head>
@@ -250,7 +287,8 @@ body.pclosed #sheetbtn{display:inline-flex}
 <div id="pins"></div>
 <div id="title" class="hud"><div class="name">NYC Paper Train · five boroughs, 1609–2026</div><div class="year" id="yr">1904</div><div class="era" id="era"></div>
   <div class="stats" id="stats"><span><b id="stEl">0</b> km elevated</span><span><b id="stSub">0</b> km underground</span><span><b id="stStn">0</b> stations mapped</span><span>Subway fare <b id="stFare">—</b></span></div>
-  <div class="stats" id="stats2" hidden></div><div class="mapsrc" id="mapsrc" hidden></div></div>
+  <div class="stats" id="stats2" hidden></div><div class="mapsrc" id="mapsrc" hidden></div>
+  <button id="spotChip" hidden title="Read about this big push"></button></div>
 <div id="tools" class="hud">
   <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-view="mta" aria-pressed="true">Transit</button><button data-view="paper" aria-pressed="false">Paper map</button></div>
   <button class="btn" id="tourBtn">Transit tour</button>
@@ -273,7 +311,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 <div id="dock" class="hud">
   <div id="ctl"><div class="prow"><button class="stepb" id="prevY" aria-label="Previous year" title="Previous year (←)">‹</button><button id="play" aria-label="Play"><svg viewBox="0 0 20 20"><path id="playIcon" d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button><button class="stepb" id="nextY" aria-label="Next year" title="Next year (→)">›</button></div><button id="speed" title="Speed, pace and camera" aria-haspopup="true">1× ▾</button></div>
   <div id="tl"><canvas id="tlc"></canvas></div>
-  <div id="tlnote"><span class="k"><i style="background:#8a2a22"></i>Elevated</span><span class="k"><i style="background:#2b62c8"></i>Underground</span><span class="k"><i style="background:#c9a25a"></i>Surface &amp; embankment</span><span class="k"><i style="background:#8b929a"></i>Commuter rail</span><span id="peak"></span><span class="kbd">Space play · ←/→ step a year · F follow · C cinematic · B blur · drag to orbit, right-drag to pan</span></div>
+  <div id="tlnote"><span class="k"><i style="background:#8a2a22"></i>Elevated</span><span class="k"><i style="background:#2b62c8"></i>Underground</span><span class="k"><i style="background:#c9a25a"></i>Surface &amp; embankment</span><span class="k"><i style="background:#8b929a"></i>Commuter rail</span><span class="k"><i class="dash"></i>City limits</span><span id="peak"></span><span class="kbd">Space play · ←/→ step a year · F follow · C cinematic · B blur · drag to orbit, right-drag to pan</span></div>
 </div>
 <div id="mapctl" class="hud" aria-label="Map controls">
   <button id="saveBtn" title="Save a picture of this view" aria-label="Save picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
@@ -296,6 +334,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 <script src="content.js"></script>
 <script src="facts.js"></script>
 <script src="landmarks.js"></script>
+<script src="stories.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}</script>
 <script type="module" src="app.js"></script>
 <script>
