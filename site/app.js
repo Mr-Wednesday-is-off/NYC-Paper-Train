@@ -292,7 +292,8 @@ function start(L, WD, him, MM, BM, TM) {
   slabGeo.setIndex(new THREE.BufferAttribute(idx, 1));
   const blankTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blankTex.needsUpdate = true;
   const scanU = { uScanA: { value: blankTex }, uScanB: { value: blankTex }, uScanDA: { value: blankTex }, uScanDB: { value: blankTex },
-    uScanM: { value: 0 }, uScanAmt: { value: 0 }, uScanDetOn: { value: 0 }, uHalf: { value: new THREE.Vector2(W / 2, H / 2) } };
+    uScanM: { value: 0 }, uScanAmt: { value: 0 }, uScanDetOn: { value: 0 }, uHalf: { value: new THREE.Vector2(W / 2, H / 2) },
+    uSDet: { value: new THREE.Vector4(sheetDet.x0, sheetDet.y0, sheetDet.x1, sheetDet.y1) } };
   const slabMat = new THREE.MeshStandardMaterial({ map: mapTex, roughness: 0.96, metalness: 0 });
   let slabShader = null;
   slabMat.onBeforeCompile = sh => {
@@ -304,7 +305,7 @@ function start(L, WD, him, MM, BM, TM) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aH; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform float uContour; uniform sampler2D uDetail; uniform vec4 uDet; varying float vH; varying vec2 vXZ;
-uniform sampler2D uScanA, uScanB, uScanDA, uScanDB; uniform float uScanM, uScanAmt, uScanDetOn; uniform vec2 uHalf;
+uniform sampler2D uScanA, uScanB, uScanDA, uScanDB; uniform float uScanM, uScanAmt, uScanDetOn; uniform vec2 uHalf; uniform vec4 uSDet;
 float hsh(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { float du=(vXZ.x-uDet.x)/(uDet.z-uDet.x); float dv=(-vXZ.y-uDet.y)/(uDet.w-uDet.y);
@@ -314,7 +315,7 @@ float scanCov = 0.0;
 if (uScanAmt > 0.001) {
   vec2 suv = vec2((vXZ.x + uHalf.x) / (2.0 * uHalf.x), (-vXZ.y + uHalf.y) / (2.0 * uHalf.y));
   vec4 sa = texture2D(uScanA, suv), sb = texture2D(uScanB, suv);
-  float du=(vXZ.x-uDet.x)/(uDet.z-uDet.x); float dv=(-vXZ.y-uDet.y)/(uDet.w-uDet.y);
+  float du=(vXZ.x-uSDet.x)/(uSDet.z-uSDet.x); float dv=(-vXZ.y-uSDet.y)/(uSDet.w-uSDet.y);
   float de=min(min(du,1.-du),min(dv,1.-dv));
   if (uScanDetOn > 0.5 && de > 0.) { float k = smoothstep(0., .015, de); sa = mix(sa, texture2D(uScanDA, vec2(du,dv)), k); sb = mix(sb, texture2D(uScanDB, vec2(du,dv)), k); }
   float wa = sa.a * (1. - uScanM), wb = sb.a * uScanM, ws = wa + wb;
@@ -614,11 +615,47 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     return e;
   }
   const scanFiles = era => era ? [MOBILE ? era.files.half : era.files.full, MOBILE ? era.files.det_half : era.files.det] : [];
+  // Sharper close-ups: the 2 x 2 block of grid tiles around the view, stitched into one texture per era.
+  const GRID = MM && MM.grid && MM.grid.n ? MM.grid : null;
+  const GTW = GRID ? (MOBILE ? GRID.size[0] / 2 : GRID.size[0]) : 0, GTH = GRID ? Math.round(MOBILE ? GRID.size[1] / 2 : GRID.size[1]) : 0;
+  const gImg = new Map();   // file -> {img, ok, failed, t}
+  const gComp = new Map();  // era id -> {canvas, tex, blk}
+  let gBlk = null;
+  function gridImg(file) {
+    let e = gImg.get(file); if (e) { e.t = performance.now(); return e; }
+    e = { img: new Image(), ok: false, failed: false, t: performance.now() }; gImg.set(file, e);
+    e.img.onload = () => { e.ok = true; scanDirty = true; }; e.img.onerror = () => { e.failed = true; scanDirty = true; };
+    e.img.src = `data/maps/${file}?v=${GRID.built || ''}`;
+    if (gImg.size > 20) { const old = [...gImg.entries()].sort((a, b) => a[1].t - b[1].t).slice(0, gImg.size - 20); for (const [f] of old) gImg.delete(f); }
+    return e;
+  }
+  function gridBlock() {
+    const n = GRID.n, tx = controls.target.x, ty = -controls.target.z;
+    const u = (tx + W / 2) / (W / n), v = (H / 2 - ty) / (H / n);
+    let i0 = Math.max(0, Math.min(n - 2, Math.floor(u - 0.5))), j0 = Math.max(0, Math.min(n - 2, Math.floor(v - 0.5)));
+    if (gBlk && Math.abs(u - (gBlk[0] + 1)) < 1.2 && Math.abs(v - (gBlk[1] + 1)) < 1.2) [i0, j0] = gBlk;   // hysteresis
+    gBlk = [i0, j0]; return gBlk;
+  }
+  function gridComp(era, blk) {
+    const list = GRID.tiles[era.id]; if (!list || !list.length) return null;
+    const key = blk.join('_');
+    let c = gComp.get(era.id);
+    if (c && c.blk === key) return c.tex;
+    const cells = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [blk[0] + a, blk[1] + b]).filter(([i, j]) => list.includes(`${i}_${j}`));
+    const imgs = cells.map(([i, j]) => [i, j, gridImg(`${era.id}_g${i}_${j}.webp`)]);
+    if (imgs.some(([, , e]) => !e.ok && !e.failed)) return c && c.blk === key ? c.tex : null;
+    if (!c) { const cv = document.createElement('canvas'); cv.width = GTW * 2; cv.height = GTH * 2; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso; c = { canvas: cv, tex, blk: '' }; gComp.set(era.id, c); }
+    const g2 = c.canvas.getContext('2d'); g2.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    for (const [i, j, e] of imgs) if (e.ok) g2.drawImage(e.img, (i - blk[0]) * GTW, (j - blk[1]) * GTH, GTW, GTH);
+    c.blk = key; c.tex.needsUpdate = true; return c.tex;
+  }
   function updateScans() {
     const on = ST.layers.scans && ERAS_M.length;
     const y = ST.year;
     let c = -1; ERAS_M.forEach((e, i) => { if (e.from - 2 <= y) c = i; });
-    const key = [on, c, Math.round(y * 20)].join('|');
+    const camD = camera.position.distanceTo(controls.target), useGrid = !!(GRID && camD < 30);
+    const blk = useGrid ? gridBlock() : null;
+    const key = [on, c, Math.round(y * 20), useGrid, blk && blk.join('_')].join('|');
     if (!scanDirty && key === scanKey) return; scanKey = key; scanDirty = false;
     if (!on || c < 0) { scanU.uScanAmt.value = 0; scanInfo = { label: '', loading: false, era: null, next: ERAS_M[0] }; return; }
     const cur = ERAS_M[c], prev = c > 0 ? ERAS_M[c - 1] : null;
@@ -635,6 +672,16 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     else if (prevOK) { A = B = pf.tex; DA = DB = pd && pd.tex; }
     else { scanU.uScanAmt.value = 0; scanInfo = { label: cur.label, loading: true, era: cur }; return; }
     scanU.uScanA.value = A; scanU.uScanB.value = B; scanU.uScanM.value = mix; scanU.uScanAmt.value = amt;
+    if (useGrid) {   // swap the old Manhattan inset for the stitched tiles around the view
+      const ea = A === B ? (curOK ? cur : prev) : prev, eb = A === B ? ea : cur;
+      const ta = gridComp(ea, blk), tb = eb === ea ? ta : gridComp(eb, blk);
+      if (ta && tb) {
+        DA = ta; DB = tb;
+        const n = GRID.n, x0 = -W / 2 + blk[0] * W / n, y1 = H / 2 - blk[1] * H / n;
+        scanU.uSDet.value.set(x0, y1 - 2 * H / n, x0 + 2 * W / n, y1);
+      } else { DA = DB = null; }
+      for (const [id, cc] of gComp) if (id !== ea.id && id !== eb.id) { cc.tex.dispose(); gComp.delete(id); }
+    } else scanU.uSDet.value.set(sheetDet.x0, sheetDet.y0, sheetDet.x1, sheetDet.y1);
     scanU.uScanDetOn.value = DA && DB ? 1 : 0; if (DA && DB) { scanU.uScanDA.value = DA; scanU.uScanDB.value = DB; }
     const shown = mix > 0.5 || !prev ? cur : prev;
     scanInfo = { label: shown.label, loading: !curOK, era: shown };
@@ -862,36 +909,55 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   }).sort((p, q) => q.pri - p.pri);
   const lmLabels = LMS.filter(l => l.id !== 'memorial').map(l => { const el = document.createElement('div'); el.className = 'mlabel lm'; el.textContent = l.name.replace(/ \(.*\)$/, ''); pinsEl.appendChild(el); return { el, l, w: el.textContent.length }; });
   let callouts = [];
+  let lastCallY = -1e9;
+  function clearCallouts() { for (const c of callouts) c.el.remove(); callouts = []; }
+  function restackCallouts() { callouts.sort((a, b) => a.born - b.born).forEach((c, k) => c.el.style.setProperty('--h', (34 + (callouts.length - 1 - k) * 40) + 'px')); }
   function updateCallouts() {
-    for (const c of callouts) c.el.remove(); callouts = [];
-    if (!ST.layers.callouts) return;
-    const y = Math.floor(ST.year), max = MOBILE ? 1 : 3;
+    if (!ST.layers.callouts) { clearCallouts(); return; }
+    const y = Math.floor(ST.year), max = MOBILE ? 1 : 3, now = performance.now();
+    if (y < lastCallY || y > lastCallY + 40) clearCallouts();   // scrubbed backwards or jumped far: start fresh
+    lastCallY = y;
     const seenF = new Set();
     const lms = ST.layers.landmarks ? LMS.filter(l => Math.floor(l.done) === y && l.done <= ST.year + 0.02 && l.id !== 'memorial') : [];
     const ops = !ST.layers.lines ? [] : SEGS.filter(s => Math.floor(s.o) === y && s.o <= ST.year + 0.02 && !(s.rail && !ST.layers.rail)).filter(s => { if (seenF.has(s.fam)) return false; seenF.add(s.fam); return true; }).slice(-2);
     const lmNames = lms.map(l => l.name.toLowerCase().replace(/ \(.*\)$/, ''));
     const evs = EVENTS.filter(e => e[0] <= y && e[0] >= y - (y < 1800 ? 12 : 1) && e[5] != null && !lmNames.some(n => e[3].toLowerCase().includes(n))).slice(-(max - Math.min(ops.length, max - 1)));
-    const items = [...lms.map(l => ({ l })), ...ops.map(s => ({ s })), ...evs.map(e => ({ e }))].slice(0, max);
-    items.forEach((it, k) => {
-      const el = document.createElement('div'); el.className = 'pin'; el.style.setProperty('--h', (34 + k * 40) + 'px');
+    const items = [...lms.map(l => ({ l, key: 'l' + l.id })), ...ops.map(s => ({ s, key: 's' + s.fam.i + s.open })), ...evs.map(e => ({ e, key: 'e' + e[0] + e[3] }))].slice(0, max);
+    const have = new Set(callouts.map(c => c.key));
+    for (const it of items) {
+      if (have.has(it.key)) { const c = callouts.find(q => q.key === it.key); c.yr = y; continue; }
+      const el = document.createElement('div'); el.className = 'pin';
+      let entry;
       if (it.l) {
         const l = it.l;
         el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:#8c7b62"><span>Finished ${esc(l.date.length < 24 ? l.date : String(Math.floor(l.done)))}</span><b>${esc(l.name)}</b><em>${esc([htTxt(l), l.record].filter(Boolean).join(' · ') || l.kind)}</em><i>Tap for the full card</i></div>`;
         el.addEventListener('click', () => openLm(l.id, false));
-        pinsEl.appendChild(el); callouts.push({ el, x: l.x, y: l.y, lm: l });
+        entry = { el, x: l.x, y: l.y, lm: l };
       } else if (it.s) {
         const s = it.s, f = s.fam, col = segColor(s, s.o + .01) || '#888';
         const fact = s.note || f.facts[0] || '';
         el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:${col}"><span>Opens ${esc(fmtD(s.open))}</span><b>${esc(f.name)}</b>${fact ? `<em>${esc(fact.length > 110 ? fact.slice(0, 107).replace(/\s\S*$/, '') + '…' : fact)}</em>` : ''}<i>Tap for the full card</i></div>`;
         el.addEventListener('click', () => openFam(f, false));
-        pinsEl.appendChild(el); callouts.push({ el, x: s.mid[0], y: s.mid[1] });
+        entry = { el, x: s.mid[0], y: s.mid[1] };
       } else {
         const e = it.e;
         el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card"><span>${e[1] ? fmtD(e[1]) : e[0]}</span><b>${esc(e[3])}</b></div>`;
         el.addEventListener('click', () => showEvent(e));
-        pinsEl.appendChild(el); const [x, yy] = ll(e[5], e[6]); callouts.push({ el, x, y: yy });
+        const [x, yy] = ll(e[5], e[6]); entry = { el, x, y: yy };
       }
-    });
+      el.addEventListener('pointerenter', () => { entry.hover = true; }); el.addEventListener('pointerleave', () => { entry.hover = false; entry.born = Math.max(entry.born, performance.now() - (ST.hold || 3) * 500); });
+      Object.assign(entry, { key: it.key, yr: y, born: now }); pinsEl.appendChild(el); callouts.push(entry);
+    }
+    while (callouts.length > max) {   // too many on screen: drop the oldest from an earlier year
+      const old = callouts.filter(c => c.yr < y).sort((a, b) => a.born - b.born)[0] || callouts.slice().sort((a, b) => a.born - b.born)[0];
+      old.el.remove(); callouts.splice(callouts.indexOf(old), 1);
+    }
+    restackCallouts();
+  }
+  function expireCallouts(now) {   // captions from past years fade after the chosen hold time
+    const y = Math.floor(ST.year), hold = (ST.hold || 3) * 1000; let changed = false;
+    for (const c of callouts.slice()) if (c.yr < y && !c.hover && now - c.born > hold) { c.el.classList.add('out'); if (now - c.born > hold + 400) { c.el.remove(); callouts.splice(callouts.indexOf(c), 1); changed = true; } }
+    if (changed) restackCallouts();
   }
   const PV = new THREE.Vector3();
   let hudRects = [], hudT = 0;
@@ -1340,36 +1406,48 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   function setPlaying(p) { ST.playing = p; playIcon.setAttribute('d', p ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M5 3l12 7-12 7z'); $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (!p) mapDirty = true; }
   $('#play').onclick = () => { stopTour(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(ST.smart ? Y0 : 1830); setPlaying(!ST.playing); };
   const SPEEDS = [0.5, 1, 2, 4];
-  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.follow = pp.follow !== false; } } catch (e) {}
-  if (ST.smart === undefined) ST.smart = true; if (ST.follow === undefined) ST.follow = true;
+  Object.assign(ST, { smart: true, cam: 'follow', blur: false, camSpeed: 1, hold: 3, flat: false });
+  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.cam = ['follow', 'cine', 'off'].includes(pp.cam) ? pp.cam : (pp.follow === false ? 'off' : 'follow'); ST.blur = !!pp.blur; if (pp.camSpeed) ST.camSpeed = pp.camSpeed; if (pp.hold) ST.hold = pp.hold; } } catch (e) {}
   const popS = $('#popSpeed');
-  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, follow: ST.follow })); } catch (e) {} };
+  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, cam: ST.cam, blur: ST.blur, camSpeed: ST.camSpeed, hold: ST.hold })); } catch (e) {} };
   const speedLabel = () => { $('#speed').textContent = (ST.speed === 0.5 ? '½' : ST.speed) + '× ▾'; };
   function renderSpeed() {
     const opt = (k, v, label, on) => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${v}">${label}</button>`;
     popS.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Speed</h4><div class="row">${SPEEDS.map(v => opt('speed', v, (v === 0.5 ? '½' : v) + '×', ST.speed === v)).join('')}</div>
       <h4>Pace</h4><div class="row">${opt('smart', 1, 'Smart', ST.smart)}${opt('smart', 0, 'Steady', !ST.smart)}</div>
       <p class="kbd">${ST.smart ? 'Zips through quiet years and slows down when a lot is happening.' : 'An even pace: fast before 1800, then about a year and a half per second.'}</p>
-      <h4>Camera</h4><div class="row">${opt('follow', 1, 'Follow the action', ST.follow)}${opt('follow', 0, 'Stay put', !ST.follow)}</div>
-      <p class="kbd">${ST.follow ? 'While playing, the camera glides to where things are happening. Drag or zoom anytime to take over; it picks up again a few seconds later.' : 'The camera only moves when you move it.'}</p>
-      <p class="kbd">Keys: Space play · ← → step a year · F camera follow</p>`;
+      <h4>Camera</h4><div class="row">${opt('cam', 'follow', 'Follow the action', ST.cam === 'follow')}${opt('cam', 'cine', 'Cinematic', ST.cam === 'cine')}${opt('cam', 'off', 'Stay put', ST.cam === 'off')}</div>
+      <p class="kbd">${ST.cam === 'cine' ? 'Follows the action from a low angle while slowly circling, like a film of a paper model.' : ST.cam === 'follow' ? 'While playing, the camera glides to where things are happening.' : 'The camera only moves when you move it.'} ${ST.cam !== 'off' ? 'Drag or zoom anytime to take over; it picks up again a few seconds later.' : ''}</p>
+      <label class="sl"><span>Camera speed</span><input type="range" min="0.5" max="2" step="0.25" value="${ST.camSpeed}" data-r="camSpeed"><b>${ST.camSpeed}×</b></label>
+      <h4>Look</h4><div class="row">${opt('blur', 1, 'Miniature blur', ST.blur)}${opt('blur', 0, 'Sharp everywhere', !ST.blur)}</div>
+      <p class="kbd">Miniature blur keeps the spot you're looking at sharp and softens the near and far edges, like a photo of a tabletop model. Strongest at low angles.</p>
+      <h4>Captions</h4>
+      <label class="sl"><span>Caption hold</span><input type="range" min="1" max="8" step="0.5" value="${ST.hold}" data-r="hold"><b>${ST.hold} s</b></label>
+      <p class="kbd">How long a caption stays on the map after its year has passed.</p>
+      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur</p>`;
   }
   $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = true; popV.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
   popS.addEventListener('click', ev => {
     ev.stopPropagation();
     if (ev.target.closest('.popx')) { popS.hidden = true; return; }
     const b = ev.target.closest('[data-k]'); if (!b) return;
-    if (b.dataset.k === 'speed') ST.speed = +b.dataset.v; else ST[b.dataset.k] = b.dataset.v === '1';
-    if (b.dataset.k === 'follow' && ST.follow) FOL.pausedUntil = 0;
+    const k = b.dataset.k;
+    if (k === 'speed') ST.speed = +b.dataset.v;
+    else if (k === 'cam') { const was = ST.cam; ST.cam = b.dataset.v; FOL.pausedUntil = 0; if (ST.cam === 'cine' && was !== 'cine') ST.blur = true; if (was === 'cine' && ST.cam !== 'cine') ST.blur = false; }
+    else ST[k] = b.dataset.v === '1';
     savePlay(); speedLabel(); renderSpeed();
   });
+  popS.addEventListener('input', ev => { const r = ev.target.closest('[data-r]'); if (!r) return; ST[r.dataset.r] = +r.value; r.nextElementSibling.textContent = r.value + (r.dataset.r === 'hold' ? ' s' : '×'); savePlay(); });
   addEventListener('click', ev => { if (!popS.hidden && !ev.target.closest('#popSpeed,#speed')) popS.hidden = true; });
   speedLabel();
   $('#prevY').onclick = () => stepYear(-1); $('#nextY').onclick = () => stepYear(1);
   addEventListener('keydown', ev => {
     if (ev.target.closest && ev.target.closest('input,textarea')) return;
     if (ev.key === 'Escape') { if (!popL.hidden || !popV.hidden || !popS.hidden) { popL.hidden = true; popV.hidden = true; popS.hidden = true; } else closePanel(); return; }
-    if (ev.key === 'f' || ev.key === 'F') { ST.follow = !ST.follow; if (ST.follow) FOL.pausedUntil = 0; savePlay(); if (!popS.hidden) renderSpeed(); banner.innerHTML = `<span>Camera</span><b>${ST.follow ? 'Following the action' : 'Staying put'}</b>`; banner.classList.add('on'); bannerT = performance.now(); return; }
+    const note = (a, b) => { savePlay(); if (!popS.hidden) renderSpeed(); banner.innerHTML = `<span>${a}</span><b>${b}</b>`; banner.classList.add('on'); bannerT = performance.now(); };
+    if (ev.key === 'f' || ev.key === 'F') { ST.cam = ST.cam === 'off' ? 'follow' : 'off'; FOL.pausedUntil = 0; return note('Camera', ST.cam === 'off' ? 'Staying put' : 'Following the action'); }
+    if (ev.key === 'c' || ev.key === 'C') { ST.cam = ST.cam === 'cine' ? 'follow' : 'cine'; ST.blur = ST.cam === 'cine'; FOL.pausedUntil = 0; return note('Camera', ST.cam === 'cine' ? 'Cinematic' : 'Following the action'); }
+    if (ev.key === 'b' || ev.key === 'B') { ST.blur = !ST.blur; return note('Look', ST.blur ? 'Miniature blur' : 'Sharp everywhere'); }
     if (ev.code === 'Space') { ev.preventDefault(); $('#play').click(); }
     if (ev.key === 'ArrowRight') { ev.preventDefault(); stepYear(1); }
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepYear(-1); }
@@ -1513,17 +1591,22 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   const FOL = { goal: null, cur: null, hold: 0, pausedUntil: 0, stepUntil: 0 };
   controls.addEventListener('start', () => { FOL.pausedUntil = performance.now() + 9000; fly = null; });
   function followCamera(now, dt) {
-    const active = ST.follow && tourI < 0 && !fly && (ST.playing || now < FOL.stepUntil) && now > FOL.pausedUntil;
+    const active = ST.cam !== 'off' && tourI < 0 && !fly && (ST.playing || now < FOL.stepUntil) && now > FOL.pausedUntil;
     if (!active) { FOL.cur = null; return; }
     const f = actionFocus(ST.year);
     if (f) { FOL.goal = f; FOL.hold = 2.2; }
     else { FOL.hold -= dt; if (FOL.hold <= 0 || !FOL.goal) FOL.goal = baseline(ST.year); }
     const tgt = controls.target, off = camera.position.clone().sub(tgt), dist = off.length();
     const [gx, gyy, gd] = FOL.goal;
-    const k = 1 - Math.exp(-dt / 1.1), kd = 1 - Math.exp(-dt / 1.6);
+    const sp = ST.camSpeed || 1, k = 1 - Math.exp(-dt * sp / 1.1), kd = 1 - Math.exp(-dt * sp / 1.6);
     const nx = tgt.x + (gx - tgt.x) * k, nz = tgt.z + (-gyy - tgt.z) * k;
     const ny = tgt.y + (Math.max(0, gy(gx, gyy)) - tgt.y) * k;
     const nd = Math.exp(Math.log(dist) + (Math.log(gd) - Math.log(dist)) * kd);
+    if (ST.cam === 'cine' && !ST.flat && ST.playing) {   // low angle, slow circling
+      let az = Math.atan2(off.x, -off.z), el = Math.asin(Math.min(1, off.y / dist));
+      az += dt * sp * 0.045; el += (0.47 - el) * (1 - Math.exp(-dt * sp / 2.5));
+      off.set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).multiplyScalar(dist);
+    }
     tgt.set(nx, ny, nz); camera.position.copy(tgt).add(off.multiplyScalar(nd / dist));
   }
   function stepYear(d) {
@@ -1532,13 +1615,137 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     FOL.stepUntil = performance.now() + 2600; FOL.pausedUntil = 0; FOL.hold = 0;
   }
 
+  // ---------- miniature (tilt-shift) blur: sharp band where you're looking, soft above and below ----------
+  const DBS = new THREE.Vector2();
+  let ftex = null;
+  const tsMat = new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: 0.5 }, uAmt: { value: 0 }, uBand: { value: 0.07 } },
+    defines: { TAPS: MOBILE ? 12 : 24 },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFocus, uAmt, uBand; varying vec2 vUv;
+void main(){
+  vec4 c = texture2D(tDiffuse, vUv);
+  float d = abs(vUv.y - uFocus);
+  float r = uAmt * smoothstep(uBand, uBand + 0.42, d) * (vUv.y > uFocus ? 1.15 : 0.9);
+  if (r < 0.35) { gl_FragColor = c; return; }
+  vec4 acc = c; float ws = 1.0;
+  for (int i = 0; i < TAPS; i++) {
+    float a = float(i) * 2.39996, rr = sqrt((float(i) + 0.5) / float(TAPS)) * r;
+    acc += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * rr / uRes); ws += 1.0;
+  }
+  gl_FragColor = acc / ws;
+}`,
+    depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+  });
+  const tsScene = new THREE.Scene(); tsScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), tsMat));
+  const tsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const ZERO2 = new THREE.Vector2(0, 0);
+  function blurAmount() {
+    if (!ST.blur || ST.flat) return 0;
+    const off = camera.position.clone().sub(controls.target), el = Math.asin(Math.min(1, off.y / off.length())) * 180 / Math.PI;
+    return Math.max(0, 1 - el / 80) ** 1.1 * (MOBILE ? 7 : 11) * renderer.getPixelRatio();
+  }
+  function renderFrame() {
+    renderer.render(scene, camera);
+    const amt = blurAmount();
+    if (amt < 0.5) return;
+    renderer.getDrawingBufferSize(DBS);
+    if (!ftex || ftex.image.width !== DBS.x || ftex.image.height !== DBS.y) { if (ftex) ftex.dispose(); ftex = new THREE.FramebufferTexture(DBS.x, DBS.y); }
+    renderer.copyFramebufferToTexture(ZERO2, ftex);
+    PV.copy(controls.target).project(camera);
+    tsMat.uniforms.tDiffuse.value = ftex; tsMat.uniforms.uRes.value.copy(DBS);
+    tsMat.uniforms.uFocus.value = Math.min(0.85, Math.max(0.15, PV.y * 0.5 + 0.5)); tsMat.uniforms.uAmt.value = amt;
+    renderer.render(tsScene, tsCam);
+  }
+
+  // ---------- map buttons: save picture, compass, 2D/3D, zoom ----------
+  const DEF_POLAR = controls.maxPolarAngle;
+  function setFlat(on) {
+    ST.flat = on; $('#dimBtn').textContent = on ? '3D' : '2D'; $('#dimBtn').setAttribute('aria-label', on ? 'Switch to 3D' : 'Switch to flat 2D map');
+    const off = camera.position.clone().sub(controls.target), d = off.length(), az = Math.atan2(off.x, -off.z) * 180 / Math.PI;
+    if (on) {
+      controls.mouseButtons.LEFT = THREE.MOUSE.PAN; controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE; controls.touches.ONE = THREE.TOUCH.PAN; controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+      fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, 89.95, az), t1: controls.target.clone(), done: () => { controls.maxPolarAngle = 0.0001; } };
+    } else {
+      controls.maxPolarAngle = DEF_POLAR;
+      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE; controls.mouseButtons.RIGHT = THREE.MOUSE.PAN; controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+      fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, 50, az), t1: controls.target.clone() };
+    }
+  }
+  $('#dimBtn').onclick = () => setFlat(!ST.flat);
+  $('#compass').onclick = () => {
+    const off = camera.position.clone().sub(controls.target), d = off.length(), el = Math.asin(Math.min(1, off.y / d)) * 180 / Math.PI;
+    fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, el, 180), t1: controls.target.clone() };
+  };
+  const zoomBy = f => { const off = camera.position.clone().sub(controls.target); const d = Math.min(controls.maxDistance, Math.max(controls.minDistance, off.length() * f)); FOL.pausedUntil = performance.now() + 9000; fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: controls.target.clone().add(off.setLength(d)), t1: controls.target.clone() }; };
+  $('#zin').onclick = () => zoomBy(0.62); $('#zout').onclick = () => zoomBy(1.6);
+  const needle = $('#compass svg');
+  let lastAz = 999;
+  function updateCompass() {
+    const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, -off.z) * 180 / Math.PI;
+    if (Math.abs(az - lastAz) > 0.5) { needle.style.transform = `rotate(${180 - az}deg)`; lastAz = az; }
+  }
+  async function savePicture() {
+    const btn = $('#saveBtn'); btn.disabled = true;
+    try {
+      renderFrame();
+      const src = renderer.domElement, dpr = renderer.getPixelRatio(), out = document.createElement('canvas');
+      out.width = src.width; out.height = src.height;
+      const g = out.getContext('2d');
+      g.fillStyle = getComputedStyle(document.body).backgroundColor || '#d4d1cb'; g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(src, 0, 0);
+      g.scale(dpr, dpr); g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const el of pinsEl.querySelectorAll('.mlabel')) {   // place and landmark labels
+        if (el.style.display === 'none' || !el.offsetParent) continue;
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if (r.width < 2) continue;
+        if (cs.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)) { g.fillStyle = cs.backgroundColor; g.beginPath(); g.roundRect ? g.roundRect(r.left, r.top, r.width, r.height, r.height / 2) : g.rect(r.left, r.top, r.width, r.height); g.fill(); }
+        g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; g.fillStyle = cs.color;
+        try { g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; } catch (e) {}
+        const t = cs.textTransform === 'uppercase' ? el.textContent.toUpperCase() : el.textContent;
+        g.fillText(t, r.left + r.width / 2, r.top + r.height / 2);
+      }
+      try { g.letterSpacing = '0px'; } catch (e) {}
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      for (const c of callouts) {   // the caption cards and their beams
+        if (c.el.style.display === 'none') continue;
+        const card = c.el.querySelector('.card'), base = c.el.querySelector('.base'); if (!card || !base) continue;
+        const r = card.getBoundingClientRect(), b = base.getBoundingClientRect();
+        const grd = g.createLinearGradient(0, b.top, 0, r.bottom); grd.addColorStop(0, 'rgba(255,232,180,.95)'); grd.addColorStop(1, 'rgba(255,232,180,0)');
+        g.fillStyle = grd; g.fillRect(b.left + b.width / 2 - 1.5, r.bottom, 3, b.top - r.bottom + b.height / 2);
+        g.fillStyle = 'rgba(20,20,22,.8)'; g.beginPath(); g.roundRect ? g.roundRect(r.left, r.top, r.width, r.height, 10) : g.rect(r.left, r.top, r.width, r.height); g.fill();
+        const sp = card.querySelector('span'), bb = card.querySelector('b');
+        g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '500 12px "Inter Tight", sans-serif'; if (sp) g.fillText(sp.textContent, r.left + 10, r.top + 18);
+        g.fillStyle = '#fff'; g.font = '600 13.5px "Inter Tight", sans-serif'; if (bb) g.fillText(bb.textContent.slice(0, 60), r.left + 10, r.top + 36);
+      }
+      const W0 = out.width / dpr, H0 = out.height / dpr, fy = Math.floor(ST.year);
+      const sub = ST.view === 'paper' ? lastMapSrc : `${$('#stEl').textContent} km elevated · ${$('#stSub').textContent} km underground · ${$('#stStn').textContent} stations`;
+      const bw = Math.min(W0 - 32, 470), bh = 104, top = H0 - bh - 16;
+      g.fillStyle = 'rgba(250,248,243,.9)'; g.beginPath(); g.roundRect ? g.roundRect(16, top, bw, bh, 14) : g.rect(16, top, bw, bh); g.fill();
+      g.fillStyle = '#1c1b19'; g.font = '700 50px "Inter Tight", sans-serif'; g.fillText(String(fy), 30, top + 52);
+      const yw = g.measureText(String(fy)).width;
+      g.font = '600 15px "Inter Tight", sans-serif'; g.fillText('NYC Paper Train', 30 + yw + 14, top + 30);
+      g.font = '500 13.5px "Inter Tight", sans-serif'; g.fillStyle = '#4a4740'; g.fillText(String(eraOf(ST.year)).slice(0, 44), 30 + yw + 14, top + 50);
+      g.fillText(String(sub || '').slice(0, 72), 30, top + 76);
+      g.font = '500 11px "Inter Tight", sans-serif'; g.fillStyle = '#6d695f'; g.fillText('Sources: USGS, NYC Open Data, MTA · after Alexander Chen\u2019s Paper Terrain', 30, top + 94);
+      const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+      const name = `NYC-Paper-Train-${fy}${ST.view === 'paper' ? '-paper' : ''}.png`;
+      const file = new File([blob], name, { type: 'image/png' });
+      if (MOBILE && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'NYC Paper Train ' + fy }); } catch (e) {} }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+      banner.innerHTML = `<span>Picture saved</span><b>${esc(name)}</b>`; banner.classList.add('on'); bannerT = performance.now();
+    } catch (e) { console.error(e); banner.innerHTML = '<span>Couldn’t save the picture</span><b>Your browser blocked it</b>'; banner.classList.add('on'); bannerT = performance.now(); }
+    finally { btn.disabled = false; }
+  }
+  $('#saveBtn').onclick = savePicture;
+
   let last = performance.now(), lastExT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (ST.playing) { let ny = ST.year + dt * paceRate(ST.year) * ST.speed; if (ny >= Y1 + 0.95) { ny = Y1 + 0.95; setPlaying(false); } setYear(ny, true); }
     if (tourAnim) { tourAnim.t = Math.min(1, tourAnim.t + dt / 2.2); const e = tourAnim.t < .5 ? 2 * tourAnim.t ** 2 : 1 - (-2 * tourAnim.t + 2) ** 2 / 2; setYear(tourAnim.from + (tourAnim.to - tourAnim.from) * e, true); if (tourAnim.t >= 1) tourAnim = null; }
     if (tourI >= 0 && tourAuto && !tourAnim) { tourTimer += dt; if (tourTimer > 11) tourGo(tourI + 1); }
-    if (fly) { fly.t = Math.min(1, fly.t + dt / 1.4); const e = 1 - Math.pow(1 - fly.t, 3); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.t >= 1) fly = null; }
+    if (fly) { fly.t = Math.min(1, fly.t + dt / 1.4); const e = 1 - Math.pow(1 - fly.t, 3); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.t >= 1) { const done = fly.done; fly = null; if (done) done(); } }
     followCamera(now, dt);
     controls.update();
     const dist = camera.position.distanceTo(controls.target);
@@ -1547,14 +1754,15 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (Math.abs(w - lastStW) / w > 0.04) stationDirty = true;
     if (stationDirty) updateStations();
     updateScans(); updateBuildings(now); updateLandmarks(); updateMapSrc();
+    expireCallouts(now);
     const fy = Math.floor(ST.year);
     if ((mapDirty || fy !== lastMapY) && now - lastMapT > (ST.playing || tourAnim ? 180 : 0)) { drawMap(ST.year); lastMapY = fy; lastMapT = now; mapDirty = false; }
     if (bannerT && now - bannerT > 3200) { banner.classList.remove('on'); bannerT = 0; }
     doHover(); placePins();
-    renderer.render(scene, camera);
+    renderFrame(); updateCompass();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__npt = { paceRate, ACTS, followState: () => FOL, setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }
