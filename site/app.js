@@ -1338,14 +1338,41 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   // ---------- playback ----------
   const playIcon = $('#playIcon');
   function setPlaying(p) { ST.playing = p; playIcon.setAttribute('d', p ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M5 3l12 7-12 7z'); $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (!p) mapDirty = true; }
-  $('#play').onclick = () => { stopTour(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(1830); setPlaying(!ST.playing); };
-  const SPEEDS = [0.5, 1, 2, 4]; $('#speed').onclick = () => { ST.speed = SPEEDS[(SPEEDS.indexOf(ST.speed) + 1) % SPEEDS.length]; $('#speed').textContent = ST.speed + '×'; };
+  $('#play').onclick = () => { stopTour(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(ST.smart ? Y0 : 1830); setPlaying(!ST.playing); };
+  const SPEEDS = [0.5, 1, 2, 4];
+  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.follow = pp.follow !== false; } } catch (e) {}
+  if (ST.smart === undefined) ST.smart = true; if (ST.follow === undefined) ST.follow = true;
+  const popS = $('#popSpeed');
+  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, follow: ST.follow })); } catch (e) {} };
+  const speedLabel = () => { $('#speed').textContent = (ST.speed === 0.5 ? '½' : ST.speed) + '× ▾'; };
+  function renderSpeed() {
+    const opt = (k, v, label, on) => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${v}">${label}</button>`;
+    popS.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Speed</h4><div class="row">${SPEEDS.map(v => opt('speed', v, (v === 0.5 ? '½' : v) + '×', ST.speed === v)).join('')}</div>
+      <h4>Pace</h4><div class="row">${opt('smart', 1, 'Smart', ST.smart)}${opt('smart', 0, 'Steady', !ST.smart)}</div>
+      <p class="kbd">${ST.smart ? 'Zips through quiet years and slows down when a lot is happening.' : 'An even pace: fast before 1800, then about a year and a half per second.'}</p>
+      <h4>Camera</h4><div class="row">${opt('follow', 1, 'Follow the action', ST.follow)}${opt('follow', 0, 'Stay put', !ST.follow)}</div>
+      <p class="kbd">${ST.follow ? 'While playing, the camera glides to where things are happening. Drag or zoom anytime to take over; it picks up again a few seconds later.' : 'The camera only moves when you move it.'}</p>
+      <p class="kbd">Keys: Space play · ← → step a year · F camera follow</p>`;
+  }
+  $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = true; popV.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
+  popS.addEventListener('click', ev => {
+    ev.stopPropagation();
+    if (ev.target.closest('.popx')) { popS.hidden = true; return; }
+    const b = ev.target.closest('[data-k]'); if (!b) return;
+    if (b.dataset.k === 'speed') ST.speed = +b.dataset.v; else ST[b.dataset.k] = b.dataset.v === '1';
+    if (b.dataset.k === 'follow' && ST.follow) FOL.pausedUntil = 0;
+    savePlay(); speedLabel(); renderSpeed();
+  });
+  addEventListener('click', ev => { if (!popS.hidden && !ev.target.closest('#popSpeed,#speed')) popS.hidden = true; });
+  speedLabel();
+  $('#prevY').onclick = () => stepYear(-1); $('#nextY').onclick = () => stepYear(1);
   addEventListener('keydown', ev => {
     if (ev.target.closest && ev.target.closest('input,textarea')) return;
-    if (ev.key === 'Escape') { if (!popL.hidden || !popV.hidden) { popL.hidden = true; popV.hidden = true; } else closePanel(); return; }
+    if (ev.key === 'Escape') { if (!popL.hidden || !popV.hidden || !popS.hidden) { popL.hidden = true; popV.hidden = true; popS.hidden = true; } else closePanel(); return; }
+    if (ev.key === 'f' || ev.key === 'F') { ST.follow = !ST.follow; if (ST.follow) FOL.pausedUntil = 0; savePlay(); if (!popS.hidden) renderSpeed(); banner.innerHTML = `<span>Camera</span><b>${ST.follow ? 'Following the action' : 'Staying put'}</b>`; banner.classList.add('on'); bannerT = performance.now(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); $('#play').click(); }
-    if (ev.key === 'ArrowRight') setYear(Math.floor(ST.year) + 1.95);
-    if (ev.key === 'ArrowLeft') setYear(Math.floor(ST.year) - 0.05);
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); stepYear(1); }
+    if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepYear(-1); }
   });
   const banner = $('#banner'); let bannerT = 0;
   const BANNERS = [[1653.5, 'The wall', 'New Amsterdam builds its wall'], [1811.2, '1811', 'The grid is drawn'], [1868.5, 'July 1868', 'The first elevated railway'], [1883.4, 'May 1883', 'The Brooklyn Bridge opens'], [1898.0, 'January 1, 1898', 'Greater New York: five boroughs'], [1904.82, 'October 27, 1904', 'The subway opens'], [1932.7, 'September 1932', 'The IND opens'], [1940.42, 'June 1940', 'Unification: the city owns every line'], [1955.37, 'May 1955', 'The last Manhattan el closes'], [2017.0, 'January 1, 2017', 'Second Avenue Subway']];
@@ -1433,13 +1460,86 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   setTimeout(() => { $('#loader').remove(); }, 150);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); drawTimeline(); });
 
+  // ---------- pacing: fast through quiet years, slow through busy ones ----------
+  const ACT = new Float32Array(Y1 - Y0 + 3);
+  {
+    const add = (yr, w) => { const i = Math.floor(yr) - Y0; if (i >= 0 && i < ACT.length) ACT[i] += w; };
+    const so = new Set(), sc = new Set();
+    for (const s of SEGS) {
+      const ko = s.fam.i + '|' + s.open; if (!so.has(ko)) { so.add(ko); add(s.o, 1); }
+      if (s.c < 9000) { const kc = s.fam.i + '|' + Math.floor(s.c); if (!sc.has(kc)) { sc.add(kc); add(s.c, 0.7); } }
+    }
+    for (const e of EVENTS) add(e[0] + 0.5, 1);
+    for (const l of LMS) add(l.done, 0.6);
+    for (const [d] of FARES) add(dy(d), 0.4);
+  }
+  // look ahead a little so play slows down before a busy stretch, and lingers a moment after
+  const ACTS = ACT.map((a, i) => Math.max(a, 0.55 * (ACT[i + 1] || 0), 0.25 * (ACT[i + 2] || 0), 0.35 * (ACT[i - 1] || 0)));
+  function paceRate(y) {
+    if (!ST.smart) return y < 1800 ? 14 : y < 1830 ? 4 : 1.5;
+    const i = Math.floor(y) - Y0, f = y - Math.floor(y);
+    const s = (ACTS[i] || 0) * (1 - f) + (ACTS[i + 1] || 0) * f;
+    return Math.min(9, Math.max(0.32, 9 / (1 + 4.5 * s)));   // years per second at 1x
+  }
+
+  // ---------- follow-the-action camera ----------
+  const BASE = [[1609, -74.006, 40.712, 13], [1700, -74.005, 40.713, 12], [1800, -73.995, 40.716, 16], [1840, -73.982, 40.726, 24], [1870, -73.965, 40.74, 36], [1898, null, null, 0], [2027, null, null, 0]];
+  const overview = () => { const v = VIEWS[0][1]; return [v.xy[0], v.xy[1], v.dist]; };
+  function baseline(y) {
+    const pts = BASE.map(([yr, lo, la, d]) => lo == null ? [yr, ...overview()] : [yr, ...ll(lo, la), d]);
+    let k = 0; while (k < pts.length - 2 && y > pts[k + 1][0]) k++;
+    const a = pts[k], b = pts[k + 1], t = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])));
+    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  }
+  const WIDE = /Greater New York|Counties created|Blizzard|Sandy|Nassau County|swallows Kings|Bronx County|Richmond becomes|Battle of Long Island|Erie Canal|Verrazzano reaches|Henry Hudson|Dual Contracts|Unification|Congestion/;
+  function evDist(e) { if (WIDE.test(e[3])) return 60; if (e[2] === 'grid') return 19; if (e[2] === 'wall' || e[2] === 'canal') return 6; if (e[2] === 'bridge' || e[2] === 'tunnel') return 9; if (e[2] === 'transit' || e[2] === 'unify') return 14; return 11; }
+  function actionFocus(y) {
+    const items = [], lo = y - 0.2, hi = y + 0.8;
+    if (ST.layers.lines) for (const s of SEGS) {
+      const o = s.o >= lo && s.o < hi, c = s.c < 9000 && s.c >= lo && s.c < hi;
+      if (!o && !c) continue;
+      const cx = (s.bb[0] + s.bb[2]) / 2, cy = (s.bb[1] + s.bb[3]) / 2, span = Math.max(s.bb[2] - s.bb[0], s.bb[3] - s.bb[1]);
+      items.push([cx, cy, o ? 1 : 0.7, Math.max(8, span * 2.2)]);
+    }
+    for (const e of EVENTS) { if (e[0] !== Math.floor(y + 0.2) || e[5] == null) continue; const [x, yy] = ll(e[5], e[6]); items.push([x, yy, 1.3, evDist(e)]); }
+    if (ST.layers.landmarks) for (const l of LMS) if (l.done >= lo && l.done < hi) items.push([l.x, l.y, ST.view === 'paper' ? 1.4 : 0.8, ST.view === 'paper' ? 6 : 9]);
+    if (!items.length) return null;
+    let W = 0, X = 0, Yy = 0, D = 0;
+    for (const [x, yy, w, d] of items) { W += w; X += x * w; Yy += yy * w; D += d * w; }
+    X /= W; Yy /= W; D /= W;
+    let sp = 0; for (const [x, yy, w] of items) sp = Math.max(sp, Math.hypot(x - X, yy - Yy));
+    return [X, Yy, Math.min(75, Math.max(D, 6, sp * 2.6 + 5))];
+  }
+  const FOL = { goal: null, cur: null, hold: 0, pausedUntil: 0, stepUntil: 0 };
+  controls.addEventListener('start', () => { FOL.pausedUntil = performance.now() + 9000; fly = null; });
+  function followCamera(now, dt) {
+    const active = ST.follow && tourI < 0 && !fly && (ST.playing || now < FOL.stepUntil) && now > FOL.pausedUntil;
+    if (!active) { FOL.cur = null; return; }
+    const f = actionFocus(ST.year);
+    if (f) { FOL.goal = f; FOL.hold = 2.2; }
+    else { FOL.hold -= dt; if (FOL.hold <= 0 || !FOL.goal) FOL.goal = baseline(ST.year); }
+    const tgt = controls.target, off = camera.position.clone().sub(tgt), dist = off.length();
+    const [gx, gyy, gd] = FOL.goal;
+    const k = 1 - Math.exp(-dt / 1.1), kd = 1 - Math.exp(-dt / 1.6);
+    const nx = tgt.x + (gx - tgt.x) * k, nz = tgt.z + (-gyy - tgt.z) * k;
+    const ny = tgt.y + (Math.max(0, gy(gx, gyy)) - tgt.y) * k;
+    const nd = Math.exp(Math.log(dist) + (Math.log(gd) - Math.log(dist)) * kd);
+    tgt.set(nx, ny, nz); camera.position.copy(tgt).add(off.multiplyScalar(nd / dist));
+  }
+  function stepYear(d) {
+    stopTour(); setPlaying(false);
+    setYear(d > 0 ? Math.floor(ST.year) + 1.95 : Math.floor(ST.year) - 0.05);
+    FOL.stepUntil = performance.now() + 2600; FOL.pausedUntil = 0; FOL.hold = 0;
+  }
+
   let last = performance.now(), lastExT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (ST.playing) { const rate = ST.year < 1800 ? 14 : ST.year < 1830 ? 4 : 1.5; let ny = ST.year + dt * rate * ST.speed; if (ny >= Y1 + 0.95) { ny = Y1 + 0.95; setPlaying(false); } setYear(ny, true); }
+    if (ST.playing) { let ny = ST.year + dt * paceRate(ST.year) * ST.speed; if (ny >= Y1 + 0.95) { ny = Y1 + 0.95; setPlaying(false); } setYear(ny, true); }
     if (tourAnim) { tourAnim.t = Math.min(1, tourAnim.t + dt / 2.2); const e = tourAnim.t < .5 ? 2 * tourAnim.t ** 2 : 1 - (-2 * tourAnim.t + 2) ** 2 / 2; setYear(tourAnim.from + (tourAnim.to - tourAnim.from) * e, true); if (tourAnim.t >= 1) tourAnim = null; }
     if (tourI >= 0 && tourAuto && !tourAnim) { tourTimer += dt; if (tourTimer > 11) tourGo(tourI + 1); }
     if (fly) { fly.t = Math.min(1, fly.t + dt / 1.4); const e = 1 - Math.pow(1 - fly.t, 3); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.t >= 1) fly = null; }
+    followCamera(now, dt);
     controls.update();
     const dist = camera.position.distanceTo(controls.target);
     const w = Math.max(0.03, Math.min(0.34, dist * 0.0046)) * ST.widthMul;
@@ -1455,6 +1555,6 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__npt = { setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { paceRate, ACTS, followState: () => FOL, setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }

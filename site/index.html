@@ -90,8 +90,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 #dock{left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 14px);background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:16px;padding:10px 14px 8px;box-shadow:0 10px 30px rgba(0,0,0,.12);display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center}
 #play{width:48px;height:48px;border-radius:50%;border:0;background:var(--ink);color:#fff;display:grid;place-items:center}
 #play svg{width:20px;height:20px}
-#ctl{display:flex;flex-direction:column;gap:6px;grid-row:span 2}
-#speed{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:12.5px;font-weight:600;padding:3px 0;width:48px}
+#ctl{display:flex;flex-direction:column;align-items:center;gap:6px;grid-row:span 2}
+#ctl .prow{display:flex;align-items:center;gap:4px}
+.stepb{width:30px;height:36px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:22px;line-height:1;font-weight:500;color:var(--ink);display:grid;place-items:center;padding:0 0 3px}
+.stepb:active{background:#eee}
+#speed{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:12.5px;font-weight:600;padding:3px 10px;min-width:56px}
+#popSpeed{left:max(16px,env(safe-area-inset-left,0px));right:auto;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 128px);width:min(340px,calc(100vw - 32px))}
+#popSpeed .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
+#popSpeed .opt{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:600;color:var(--ink2);min-height:34px}
+#popSpeed .opt.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#popSpeed h4{margin:10px 0 2px}
 #tl{position:relative;height:78px;cursor:pointer;touch-action:none}
 #tl canvas{position:absolute;inset:0;width:100%;height:100%}
 #tlnote{font-size:12.5px;color:var(--ink2);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
@@ -221,13 +229,14 @@ body.pclosed #sheetbtn{display:inline-flex}
   <div class="body" id="pbody"></div>
 </aside>
 <div id="dock" class="hud">
-  <div id="ctl"><button id="play" aria-label="Play"><svg viewBox="0 0 20 20"><path id="playIcon" d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button><button id="speed" title="Playback speed">1×</button></div>
+  <div id="ctl"><div class="prow"><button class="stepb" id="prevY" aria-label="Previous year" title="Previous year (←)">‹</button><button id="play" aria-label="Play"><svg viewBox="0 0 20 20"><path id="playIcon" d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button><button class="stepb" id="nextY" aria-label="Next year" title="Next year (→)">›</button></div><button id="speed" title="Speed, pace and camera" aria-haspopup="true">1× ▾</button></div>
   <div id="tl"><canvas id="tlc"></canvas></div>
-  <div id="tlnote"><span class="k"><i style="background:#8a2a22"></i>Elevated</span><span class="k"><i style="background:#2b62c8"></i>Underground</span><span class="k"><i style="background:#c9a25a"></i>Surface &amp; embankment</span><span class="k"><i style="background:#8b929a"></i>Commuter rail</span><span id="peak"></span><span class="kbd">Space play · ←/→ step a year · drag to orbit, right-drag to pan</span></div>
+  <div id="tlnote"><span class="k"><i style="background:#8a2a22"></i>Elevated</span><span class="k"><i style="background:#2b62c8"></i>Underground</span><span class="k"><i style="background:#c9a25a"></i>Surface &amp; embankment</span><span class="k"><i style="background:#8b929a"></i>Commuter rail</span><span id="peak"></span><span class="kbd">Space play · ←/→ step a year · F camera follow · drag to orbit, right-drag to pan</span></div>
 </div>
 <div id="tip" hidden></div>
 <div id="popLayers" class="pop" hidden></div>
 <div id="popViews" class="pop" hidden></div>
+<div id="popSpeed" class="pop" hidden></div>
 
 <script src="content.js"></script>
 <script src="facts.js"></script>
