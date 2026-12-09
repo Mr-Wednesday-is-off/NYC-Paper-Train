@@ -54,10 +54,20 @@ const hex = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 
 // ---------------- state ----------------
 const ST = {
-  year: 1904.9, playing: false, speed: 1, exag: 14, autoExag: true, widthMul: 1, mode: 'auto', hi: -1,
-  layers: { lines: true, pillars: true, stations: true, ghosts: true, rail: true, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true },
+  year: 1904.9, playing: false, speed: 1, exag: 14, autoExag: true, widthMul: 1, mode: 'auto', hi: -1, view: 'mta',
+  lay: {
+    mta: { lines: true, pillars: true, stations: true, ghosts: true, rail: true, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: false, landmarks: true, scans: false },
+    paper: { lines: false, pillars: true, stations: false, ghosts: true, rail: false, cross: true, grid: true, built: true, limits: true, labels: true, spots: true, callouts: true, contours: true, buildings: true, landmarks: true, scans: true },
+  },
 };
-try { const sv = JSON.parse(localStorage.getItem('npt-layers') || 'null'); if (sv) Object.assign(ST.layers, sv); } catch (e) {}
+try {
+  const old = JSON.parse(localStorage.getItem('npt-layers') || 'null'); if (old) Object.assign(ST.lay.mta, old);
+  const sv = JSON.parse(localStorage.getItem('npt-layers2') || 'null'); if (sv) { Object.assign(ST.lay.mta, sv.mta || {}); Object.assign(ST.lay.paper, sv.paper || {}); }
+  const v = localStorage.getItem('npt-view'); if (v === 'paper' || v === 'mta') ST.view = v;
+} catch (e) {}
+{ const q = new URLSearchParams(location.search); if (q.get('view') === 'paper' || q.get('view') === 'mta') ST.view = q.get('view'); if (q.get('year')) ST.year = +q.get('year') + 0.5; }
+ST.layers = ST.lay[ST.view];
+const saveLayers = () => { try { localStorage.setItem('npt-layers2', JSON.stringify(ST.lay)); localStorage.setItem('npt-view', ST.view); } catch (e) {} };
 
 // ---------------- loading ----------------
 const lbar = $('#lbar'), lmsg = $('#lmsg');
@@ -71,12 +81,14 @@ async function getJSON(url) {
 }
 function getImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
 
+const optJSON = url => fetch(url, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
 Promise.all([getJSON('data/lines.json'), getJSON('data/world.json'), getImg('data/height.png'),
+  optJSON('data/maps/manifest.json'), optJSON('data/bldg/manifest.json'), optJSON('data/terrain.json'),
   document.fonts.load('600 40px "Inter Tight"').catch(() => {}), document.fonts.load('italic 500 40px "EB Garamond"').catch(() => {})])
-  .then(([L, Wd, him]) => start(L, Wd, him))
-  .catch(err => { lmsg.textContent = 'Could not load the map data: ' + err.message; });
+  .then(([L, Wd, him, MM, BM, TM]) => start(L, Wd, him, MM, BM, TM))
+  .catch(err => { lmsg.textContent = 'Could not load the map data: ' + err.message; console.error(err); });
 
-function start(L, WD, him) {
+function start(L, WD, him, MM, BM, TM) {
   // ---------- height field ----------
   const hc = document.createElement('canvas'); hc.width = him.width; hc.height = him.height;
   const hx = hc.getContext('2d', { willReadFrequently: true }); hx.drawImage(him, 0, 0);
@@ -90,7 +102,8 @@ function start(L, WD, him) {
     const a = HF[j * TW + i], b = HF[j * TW + i + 1], c = HF[(j + 1) * TW + i], d = HF[(j + 1) * TW + i + 1];
     return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
   }
-  const gy = (x, y) => hAt(x, y) * ST.exag / 1000;
+  let HG = hAt;   // ground height in metres; switches to the slab mesh's own surface once it exists
+  const gy = (x, y) => HG(x, y) * ST.exag / 1000;
   const elH = () => 0.06 + 0.011 * ST.exag;
 
   // ---------- renderer / scene ----------
@@ -266,29 +279,58 @@ function start(L, WD, him) {
   slabGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
   slabGeo.setAttribute('uv', new THREE.BufferAttribute(sUv, 2));
   slabGeo.setAttribute('aH', new THREE.BufferAttribute(sH, 1));
+  // sample the surface exactly as the mesh draws it, so lines, buildings and landmarks sit on the paper
+  function meshH(x, y) {
+    const u = (x + W / 2) / W * NX, v = (H / 2 - y) / H * NY;
+    const i = Math.max(0, Math.min(NX - 1, Math.floor(u))), j = Math.max(0, Math.min(NY - 1, Math.floor(v)));
+    const fu = Math.min(1, Math.max(0, u - i)), fv = Math.min(1, Math.max(0, v - j)), r = NX + 1;
+    const a = sH[j * r + i], b = sH[j * r + i + 1], c = sH[(j + 1) * r + i], d = sH[(j + 1) * r + i + 1];
+    return fu + fv <= 1 ? a + (b - a) * fu + (c - a) * fv : d + (c - d) * (1 - fu) + (b - d) * (1 - fv);
+  }
+  HG = meshH;
   slabGeo.setIndex(new THREE.BufferAttribute(idx, 1));
+  const blankTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blankTex.needsUpdate = true;
+  const scanU = { uScanA: { value: blankTex }, uScanB: { value: blankTex }, uScanDA: { value: blankTex }, uScanDB: { value: blankTex },
+    uScanM: { value: 0 }, uScanAmt: { value: 0 }, uScanDetOn: { value: 0 }, uHalf: { value: new THREE.Vector2(W / 2, H / 2) } };
   const slabMat = new THREE.MeshStandardMaterial({ map: mapTex, roughness: 0.96, metalness: 0 });
   let slabShader = null;
   slabMat.onBeforeCompile = sh => {
     sh.uniforms.uContour = { value: 1 };
     sh.uniforms.uDetail = { value: sheetDet.tex };
     sh.uniforms.uDet = { value: new THREE.Vector4(sheetDet.x0, sheetDet.y0, sheetDet.x1, sheetDet.y1) };
+    Object.assign(sh.uniforms, scanU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aH; varying float vH; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aH; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform float uContour; uniform sampler2D uDetail; uniform vec4 uDet; varying float vH; varying vec2 vXZ;
+uniform sampler2D uScanA, uScanB, uScanDA, uScanDB; uniform float uScanM, uScanAmt, uScanDetOn; uniform vec2 uHalf;
 float hsh(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { float du=(vXZ.x-uDet.x)/(uDet.z-uDet.x); float dv=(-vXZ.y-uDet.y)/(uDet.w-uDet.y);
   float de=min(min(du,1.-du),min(dv,1.-dv));
   if(de>0.){ vec4 dc=texture2D(uDetail,vec2(du,dv)); diffuseColor.rgb=mix(diffuseColor.rgb,dc.rgb,smoothstep(0.,.02,de)); } }
-if (uContour > 0.5 && vH > 1.0) {
+float scanCov = 0.0;
+if (uScanAmt > 0.001) {
+  vec2 suv = vec2((vXZ.x + uHalf.x) / (2.0 * uHalf.x), (-vXZ.y + uHalf.y) / (2.0 * uHalf.y));
+  vec4 sa = texture2D(uScanA, suv), sb = texture2D(uScanB, suv);
+  float du=(vXZ.x-uDet.x)/(uDet.z-uDet.x); float dv=(-vXZ.y-uDet.y)/(uDet.w-uDet.y);
+  float de=min(min(du,1.-du),min(dv,1.-dv));
+  if (uScanDetOn > 0.5 && de > 0.) { float k = smoothstep(0., .015, de); sa = mix(sa, texture2D(uScanDA, vec2(du,dv)), k); sb = mix(sb, texture2D(uScanDB, vec2(du,dv)), k); }
+  float wa = sa.a * (1. - uScanM), wb = sb.a * uScanM, ws = wa + wb;
+  if (ws > 0.002) {
+    vec3 sc = (sa.rgb * wa + sb.rgb * wb) / ws;
+    sc = mix(vec3(dot(sc, vec3(.3333))), sc, .88) * vec3(1.0, .985, .95);
+    scanCov = clamp(ws, 0., 1.) * uScanAmt;
+    diffuseColor.rgb = mix(diffuseColor.rgb, sc, scanCov);
+  }
+}
+if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
   float f = vH / 10.0; float w = max(fwidth(f), 1e-4);
   float d = abs(fract(f + 0.5) - 0.5);
   float l = 1.0 - smoothstep(0.0, w * 1.3, d);
   float f2 = vH / 50.0; float w2 = max(fwidth(f2), 1e-4);
   float l2 = 1.0 - smoothstep(0.0, w2 * 1.8, abs(fract(f2 + 0.5) - 0.5));
-  diffuseColor.rgb *= 1.0 - (l * 0.09 + l2 * 0.12) * smoothstep(0.02, 0.0, w * 0.0);
+  diffuseColor.rgb *= 1.0 - (l * 0.09 + l2 * 0.12) * (1.0 - scanCov);
 }
 float g = hsh(floor(vXZ * 260.0));
 diffuseColor.rgb *= 0.988 + 0.024 * g;`);
@@ -339,6 +381,11 @@ diffuseColor.rgb *= 0.988 + 0.024 * g;`);
   const FAMS = LINEINFO.map((f, i) => ({ ...f, i, segs: [] }));
   function famOf(line) { for (const f of FAMS) if (f.match.includes(line)) return f; for (const f of FAMS) for (const m of f.match) if (line.startsWith(m)) return f; return null; }
   for (const s of SEGS) { let f = famOf(s.line); if (!f) { f = { name: s.line, match: [s.line], built: '', idea: '', facts: [], i: FAMS.length, segs: [] }; FAMS.push(f); } f.segs.push(s); s.fam = f; }
+  for (const s of SEGS) {   // densify paths so ribbons follow the relief between stations
+    const out = [];
+    for (let i = 0; i < s.pts.length - 1; i++) { const a = s.pts[i], b = s.pts[i + 1]; out.push(a); const n = Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.15); for (let k = 1; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, a[2], a[3]]); }
+    out.push(s.pts[s.pts.length - 1]); s.pts = out;
+  }
   for (const s of SEGS) {
     s.o = dy(s.open); s.c = dy(s.close); s.li = s.fam.i;
     s.rail = s.group === 'Commuter rail' || s.group === 'Parks';
@@ -553,6 +600,192 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     wallMesh.geometry.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); wallMesh.geometry = g;
   }
 
+  // ---------- scanned USGS maps (Paper map view) ----------
+  const ERAS_M = (MM && MM.eras || []).filter(e => e.files);
+  const scanTex = new Map();
+  let scanDirty = true, scanKey = '', scanInfo = { label: '', loading: false, era: null };
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  function loadScan(file) {
+    let e = scanTex.get(file); if (e) return e;
+    e = { tex: null, failed: false }; scanTex.set(file, e);
+    new THREE.TextureLoader().load(`data/maps/${file}?v=${MM.built || ''}`, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; e.tex = t; scanDirty = true; }, undefined, () => { e.failed = true; scanDirty = true; });
+    return e;
+  }
+  const scanFiles = era => era ? [MOBILE ? era.files.half : era.files.full, MOBILE ? era.files.det_half : era.files.det] : [];
+  function updateScans() {
+    const on = ST.layers.scans && ERAS_M.length;
+    const y = ST.year;
+    let c = -1; ERAS_M.forEach((e, i) => { if (e.from - 2 <= y) c = i; });
+    const key = [on, c, Math.round(y * 20)].join('|');
+    if (!scanDirty && key === scanKey) return; scanKey = key; scanDirty = false;
+    if (!on || c < 0) { scanU.uScanAmt.value = 0; scanInfo = { label: '', loading: false, era: null, next: ERAS_M[0] }; return; }
+    const cur = ERAS_M[c], prev = c > 0 ? ERAS_M[c - 1] : null;
+    const m = Math.min(1, Math.max(0, (y - (cur.from - 2)) / 4)), ms = m * m * (3 - 2 * m);
+    const want = new Set([...scanFiles(cur), ...scanFiles(prev)]);
+    const nxt = ERAS_M[c + 1]; if (nxt && y > nxt.from - 8) scanFiles(nxt).forEach(f => want.add(f));
+    for (const f of want) loadScan(f);
+    for (const [f, e] of scanTex) if (!want.has(f)) { if (e.tex) e.tex.dispose(); scanTex.delete(f); }
+    const [cf, cd] = scanFiles(cur).map(f => scanTex.get(f)); const [pf, pd] = scanFiles(prev).map(f => scanTex.get(f));
+    const curOK = cf && cf.tex, prevOK = pf && pf.tex;
+    let A = null, B = null, mix = 0, amt = 1, DA = null, DB = null;
+    if (prev && prevOK && curOK) { A = pf.tex; B = cf.tex; mix = ms; DA = pd && pd.tex; DB = cd && cd.tex; }
+    else if (curOK) { A = B = cf.tex; mix = 1; DA = DB = cd && cd.tex; amt = prev ? 1 : ms; }
+    else if (prevOK) { A = B = pf.tex; DA = DB = pd && pd.tex; }
+    else { scanU.uScanAmt.value = 0; scanInfo = { label: cur.label, loading: true, era: cur }; return; }
+    scanU.uScanA.value = A; scanU.uScanB.value = B; scanU.uScanM.value = mix; scanU.uScanAmt.value = amt;
+    scanU.uScanDetOn.value = DA && DB ? 1 : 0; if (DA && DB) { scanU.uScanDA.value = DA; scanU.uScanDB.value = DB; }
+    const shown = mix > 0.5 || !prev ? cur : prev;
+    scanInfo = { label: shown.label, loading: !curOK, era: shown };
+  }
+
+  // ---------- building scale ----------
+  const bScale = () => 1 + Math.max(0, ST.exag - 4) * 0.12;   // buildings get a gentler vertical stretch than the land
+
+  // ---------- landmarks ----------
+  const LMS = (typeof LANDMARKS !== 'undefined' ? LANDMARKS : []).map(l => {
+    const [x, y] = ll(l.lon, l.lat);
+    const top = Math.max(...l.parts.map(p => { const t = p[0]; if (t === 'box') return (p[6] || 0) + p[3]; if (t === 'cyl') return (p[5] || 0) + p[2]; if (t === 'pyr') return (p[5] || 0) + p[2]; if (t === 'sph') return p[4] + p[1]; if (t === 'prism') return (p[3] || 0) + p[2]; if (t === 'stadium') return p[2]; if (t === 'ring') return p[5] + p[1]; return 2; }));
+    return { ...l, x, y, top, end: l.gone ?? (l.razed ? l.razed[1] : 9999) };
+  });
+  const lmById = Object.fromEntries(LMS.map(l => [l.id, l]));
+  const lmGroup = new THREE.Group(); scene.add(lmGroup);
+  const lmMat = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.82, metalness: 0 });
+  const lmGhost = new THREE.MeshBasicMaterial({ color: 0x5f5950, transparent: true, opacity: 0.2, depthWrite: false });
+  const fieldMat = new THREE.MeshStandardMaterial({ color: 0x8eac68, roughness: 1 });
+  const poolMat = new THREE.MeshStandardMaterial({ color: 0x29323a, roughness: 0.35 });
+  function partMesh(p) {
+    let opts = {}; if (p.length && typeof p[p.length - 1] === 'object' && !Array.isArray(p[p.length - 1])) { opts = p[p.length - 1]; p = p.slice(0, -1); }
+    const t = p[0]; let g, mat = lmMat, pos = [0, 0, 0], extra = null;
+    if (t === 'box') { const [, w, d, h, x = 0, z = 0, y0 = 0] = p; g = new THREE.BoxGeometry(w, h, d); pos = [x, y0 + h / 2, -z]; }
+    else if (t === 'cyl') { const [, r, h, x = 0, z = 0, y0 = 0, rt = r, seg = 16] = p; g = new THREE.CylinderGeometry(rt, r, h, seg); if (seg === 4) g.rotateY(Math.PI / 4); pos = [x, y0 + h / 2, -z]; }
+    else if (t === 'pyr') { const [, w, h, x = 0, z = 0, y0 = 0] = p; g = new THREE.ConeGeometry(w / Math.SQRT2, h, 4); g.rotateY(Math.PI / 4); pos = [x, y0 + h / 2, -z]; }
+    else if (t === 'sph') { const [, r, x = 0, z = 0, y = 0] = p; g = new THREE.SphereGeometry(r, 20, 14); pos = [x, y, -z]; }
+    else if (t === 'prism' || t === 'stadium') {
+      const pts = p[1], h = p[2], y0 = t === 'prism' ? (p[3] || 0) : 0;
+      const shape = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
+      if (t === 'stadium') {
+        const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cz = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+        const inner = pts.map(([a, b]) => new THREE.Vector2(cx + (a - cx) * 0.68, cz + (b - cz) * 0.68));
+        shape.holes.push(new THREE.Path(inner.slice().reverse()));
+        const fg = new THREE.ShapeGeometry(new THREE.Shape(inner)); fg.rotateX(-Math.PI / 2); fg.translate(0, 0.6, 0);
+        extra = new THREE.Mesh(fg, fieldMat); extra.receiveShadow = true;
+      }
+      g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); pos = [0, y0, 0];
+    }
+    else if (t === 'ring') { const [, R, tube, x = 0, z = 0, y = 0, turn = 0] = p; g = new THREE.TorusGeometry(R, tube, 6, 40); g.rotateY(turn * Math.PI / 180); pos = [x, y, -z]; }
+    else if (t === 'pool') { const [, w, d, x = 0, z = 0] = p; g = new THREE.BoxGeometry(w, 1.2, d); pos = [x, 0.3, -z]; mat = poolMat; }
+    const m = new THREE.Mesh(g, mat); m.position.set(...pos); m.castShadow = mat === lmMat; m.receiveShadow = true; m.userData.since = opts.since;
+    const out = [m]; if (extra) out.push(extra); return out;
+  }
+  for (const l of LMS) {
+    const g = new THREE.Group(); g.rotation.y = (l.rot || 0) * Math.PI / 180;
+    for (const p of l.parts) for (const m of partMesh(p)) g.add(m);
+    g.userData.lm = l; l.g = g; g.visible = false; lmGroup.add(g);
+  }
+  let lmKey = '';
+  function updateLandmarks(force) {
+    const y = ST.year, on = ST.layers.landmarks, ex = ST.exag / 1000, bs = bScale() / 1000;
+    const key = [on, Math.round(y * 50), ST.exag, ST.layers.ghosts].join('|');
+    if (!force && key === lmKey) return; lmKey = key;
+    for (const l of LMS) {
+      const g = l.g; let k = 0, ghost = false;
+      if (on && y >= l.start) {
+        if (y < l.done) k = Math.max(0.03, (y - l.start) / Math.max(0.05, l.done - l.start));
+        else k = 1;
+        if (l.razed && y >= l.razed[0]) k = Math.max(0, 1 - (y - l.razed[0]) / (l.razed[1] - l.razed[0]));
+        if (y >= l.end) { k = 0; if (ST.layers.ghosts && !l.noGhost) ghost = true; }
+      }
+      l.k = k; l.ghost = ghost;
+      g.visible = k > 0.001 || ghost;
+      if (!g.visible) continue;
+      g.position.set(l.x, Math.max(0, HG(l.x, l.y)) * ex, -l.y);
+      g.scale.set(0.001, bs * (ghost ? 1 : k), 0.001);
+      g.traverse(m => { if (!m.isMesh) return; if (m.userData.baseMat === undefined) m.userData.baseMat = m.material; m.material = ghost ? lmGhost : m.userData.baseMat; m.castShadow = !ghost && m.userData.baseMat === lmMat; m.visible = !(m.userData.since && y < m.userData.since); });
+    }
+  }
+  const lmTopY = l => Math.max(0, HG(l.x, l.y)) * ST.exag / 1000 + l.top * bScale() / 1000;
+  // footprints that a landmark model replaces (so the two don't overlap)
+  const EXCL = LMS.filter(l => l.excl).map(l => [l.x, l.y, l.excl / 1000]);
+  const excluded = (x, y) => { for (const [ex, ey, r] of EXCL) { const dx = x - ex, dy2 = y - ey; if (dx * dx + dy2 * dy2 < r * r) return true; } return false; };
+
+  // ---------- buildings (every building standing today, rising in the year it was finished) ----------
+  const canGunzip = typeof DecompressionStream !== 'undefined';
+  const BLD = { tiles: new Map(), loading: 0, count: 0, tall: null, failed: 0 };
+  const bldU = { uYear: ribbonU.uYear, uEx: { value: ST.exag / 1000 }, uBs: { value: bScale() / 1000 }, uSun: { value: new THREE.Vector3(-34, 55, -26).normalize() } };
+  const bldMat = new THREE.ShaderMaterial({
+    uniforms: bldU,
+    vertexShader: `uniform float uYear,uEx,uBs; uniform vec3 uSun; attribute vec4 iA,iB; varying float vL,vTop,vNew,vKind;
+void main(){
+  float yr=floor(iB.w/8.); float fl=iB.w-yr*8.;
+  float g=clamp((uYear-yr+.9)/.9,0.,1.);
+  if(g<=0.){ gl_Position=vec4(2.,2.,2.,1.); return; }
+  float c=cos(iA.w), s=sin(iA.w); vec3 p=position;
+  float lx=p.x*iB.x, lz=p.z*iB.y, h=iB.z*uBs*(g*g*(3.-2.*g));
+  vec3 w=vec3(iA.x+lx*c+lz*s, iA.z*uEx+p.y*h, iA.y-lx*s+lz*c);
+  vec3 n=vec3(normal.x*c+normal.z*s, normal.y, -normal.x*s+normal.z*c);
+  vL=.58+.42*max(dot(n,uSun),0.)+.08*n.y; vTop=p.y; vNew=clamp(1.-(uYear-yr)/2.5,0.,1.); vKind=floor(fl/2.);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(w,1.);
+}`,
+    fragmentShader: `varying float vL,vTop,vNew,vKind;
+void main(){ vec3 b=vec3(.955,.94,.9); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76); if(vKind>2.5) b=vec3(.88,.86,.8);
+  b=mix(b,vec3(.98,.76,.52),vNew*.85); float ao=mix(.8,1.,smoothstep(0.,.4,vTop)); gl_FragColor=vec4(b*vL*ao,1.); }`,
+  });
+  const bBox = new THREE.BoxGeometry(1, 1, 1); bBox.translate(0, 0.5, 0);
+  async function fetchBld(file) {
+    const r = await fetch(`data/bldg/${file}?v=${BM.version}`); if (!r.ok) throw new Error(file + ' ' + r.status);
+    let buf = new Uint8Array(await r.arrayBuffer());
+    if (buf[0] === 0x1f && buf[1] === 0x8b) { const st = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')); buf = new Uint8Array(await new Response(st).arrayBuffer()); }
+    if (buf[0] !== 78 || buf[1] !== 80 || buf[2] !== 66) throw new Error('bad tile ' + file);
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    const n = dv.getUint32(4, true), ox = dv.getFloat32(8, true), oy = dv.getFloat32(12, true), unit = dv.getFloat32(16, true);
+    const rec = new Uint16Array(buf.buffer.slice(buf.byteOffset + 24, buf.byteOffset + 24 + n * 16));
+    const iA = new Float32Array(n * 4), iB = new Float32Array(n * 4); let m = 0;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < n; i++) {
+      const o = i * 8, x = ox + rec[o] * unit, y = oy + rec[o + 1] * unit;
+      if (excluded(x, y)) continue;
+      iA[m * 4] = x; iA[m * 4 + 1] = -y; iA[m * 4 + 2] = Math.max(0, HG(x, y)); iA[m * 4 + 3] = rec[o + 5] / 65535 * Math.PI;
+      iB[m * 4] = rec[o + 2] / 1e4; iB[m * 4 + 1] = rec[o + 3] / 1e4; iB[m * 4 + 2] = rec[o + 4] / 10; iB[m * 4 + 3] = rec[o + 6] * 8 + rec[o + 7];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; m++;
+    }
+    const geo = new THREE.InstancedBufferGeometry(); geo.index = bBox.index; geo.attributes.position = bBox.attributes.position; geo.attributes.normal = bBox.attributes.normal;
+    geo.setAttribute('iA', new THREE.InstancedBufferAttribute(iA.subarray(0, m * 4), 4)); geo.setAttribute('iB', new THREE.InstancedBufferAttribute(iB.subarray(0, m * 4), 4));
+    geo.instanceCount = m;
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, 0.4, -(y0 + y1) / 2), Math.hypot(x1 - x0, y1 - y0) / 2 + 0.8);
+    const mesh = new THREE.Mesh(geo, bldMat); mesh.renderOrder = 0; scene.add(mesh);
+    return { mesh, n: m };
+  }
+  const BUDGET = MOBILE ? 160000 : 520000;
+  let bldT = 0;
+  function updateBuildings(now) {
+    const on = !!(BM && canGunzip && ST.layers.buildings);
+    bldU.uEx.value = ST.exag / 1000; bldU.uBs.value = bScale() / 1000;
+    if (!on) { for (const t of BLD.tiles.values()) if (t.mesh) t.mesh.visible = false; if (BLD.tall && BLD.tall.mesh) BLD.tall.mesh.visible = false; return; }
+    if (!BLD.tall) { BLD.tall = { loading: true }; fetchBld(BM.tall.file).then(r => { BLD.tall = r; }).catch(() => { BLD.tall = { failed: true }; }); }
+    if (BLD.tall.mesh) BLD.tall.mesh.visible = true;
+    if (now - bldT < 250) return; bldT = now;
+    const tx = controls.target.x, ty = -controls.target.z, dist = camera.position.distanceTo(controls.target);
+    const R = dist > 48 ? 0 : Math.min(MOBILE ? 7 : 12, Math.max(2.5, dist * 0.8));
+    const T = BM.tile_km, want = [];
+    for (const [k, n] of Object.entries(BM.tiles)) {
+      const [i, j] = k.split('_').map(Number); const x0 = BM.ox + i * T, y0 = BM.oy + j * T;
+      const dx = Math.max(x0 - tx, 0, tx - (x0 + T)), dy2 = Math.max(y0 - ty, 0, ty - (y0 + T)); const d = Math.hypot(dx, dy2);
+      const t = BLD.tiles.get(k); if (t && t.mesh) t.mesh.visible = d <= R * 1.25 + 0.5;
+      if (d <= R) want.push([d, k, n]);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, k] of want) {
+      if (BLD.loading >= 3) break; if (BLD.tiles.has(k)) continue;
+      const t = { loading: true }; BLD.tiles.set(k, t); BLD.loading++;
+      fetchBld(`t_${k}.bin.gz`).then(r => { Object.assign(t, r, { loading: false }); BLD.count += r.n; }).catch(() => { t.failed = true; BLD.failed++; }).finally(() => { BLD.loading--; });
+    }
+    if (BLD.count > BUDGET) {
+      const loaded = [...BLD.tiles.entries()].filter(([, t]) => t.mesh).map(([k, t]) => { const [i, j] = k.split('_').map(Number); return [Math.hypot(BM.ox + (i + 0.5) * T - tx, BM.oy + (j + 0.5) * T - ty), k, t]; }).sort((a, b) => b[0] - a[0]);
+      for (const [d, k, t] of loaded) { if (BLD.count <= BUDGET * 0.85 || d < R) break; scene.remove(t.mesh); t.mesh.geometry.dispose(); BLD.count -= t.n; BLD.tiles.delete(k); }
+    }
+  }
+  const standingAt = y => { if (!BM || !BM.by_year) return null; const i = Math.max(0, Math.min(BM.by_year.length - 1, Math.floor(y) - (BM.by_year_from || 1600))); return BM.by_year[i]; };
+
   // ---------- timeline chart ----------
   const tlc = $('#tlc'), tl = $('#tl'); const tctx = tlc.getContext('2d');
   const SPLIT = 1800, SPF = 0.13;
@@ -621,18 +854,25 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     const el = document.createElement('div'); el.className = 'mlabel ' + kind; el.textContent = t; el.style.fontSize = (kind === 'boro' ? 11 + size * 2.6 : kind === 'nj' ? 10 + size * 2.2 : 10.5 + size * 3) + 'px';
     pinsEl.appendChild(el); const [x, y] = ll(lon, lat); return { el, x, y, a, b, pri: kind === 'boro' ? 3 + size : kind === 'nj' ? 1 + size : size, w: t.length };
   }).sort((p, q) => q.pri - p.pri);
+  const lmLabels = LMS.filter(l => l.id !== 'memorial').map(l => { const el = document.createElement('div'); el.className = 'mlabel lm'; el.textContent = l.name.replace(/ \(.*\)$/, ''); pinsEl.appendChild(el); return { el, l, w: el.textContent.length }; });
   let callouts = [];
   function updateCallouts() {
     for (const c of callouts) c.el.remove(); callouts = [];
     if (!ST.layers.callouts) return;
     const y = Math.floor(ST.year), max = MOBILE ? 1 : 3;
     const seenF = new Set();
-    const ops = SEGS.filter(s => Math.floor(s.o) === y && s.o <= ST.year + 0.02 && !(s.rail && !ST.layers.rail)).filter(s => { if (seenF.has(s.fam)) return false; seenF.add(s.fam); return true; }).slice(-2);
+    const lms = ST.layers.landmarks ? LMS.filter(l => Math.floor(l.done) === y && l.done <= ST.year + 0.02 && l.id !== 'memorial') : [];
+    const ops = !ST.layers.lines ? [] : SEGS.filter(s => Math.floor(s.o) === y && s.o <= ST.year + 0.02 && !(s.rail && !ST.layers.rail)).filter(s => { if (seenF.has(s.fam)) return false; seenF.add(s.fam); return true; }).slice(-2);
     const evs = EVENTS.filter(e => e[0] <= y && e[0] >= y - (y < 1800 ? 12 : 1) && e[5] != null).slice(-(max - Math.min(ops.length, max - 1)));
-    const items = [...ops.map(s => ({ s })), ...evs.map(e => ({ e }))].slice(0, max);
+    const items = [...lms.map(l => ({ l })), ...ops.map(s => ({ s })), ...evs.map(e => ({ e }))].slice(0, max);
     items.forEach((it, k) => {
       const el = document.createElement('div'); el.className = 'pin'; el.style.setProperty('--h', (34 + k * 40) + 'px');
-      if (it.s) {
+      if (it.l) {
+        const l = it.l;
+        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:#8c7b62"><span>Finished ${esc(l.date.length < 24 ? l.date : String(Math.floor(l.done)))}</span><b>${esc(l.name)}</b><em>${esc([htTxt(l), l.record].filter(Boolean).join(' · ') || l.kind)}</em><i>Tap for the full card</i></div>`;
+        el.addEventListener('click', () => openLm(l.id, false));
+        pinsEl.appendChild(el); callouts.push({ el, x: l.x, y: l.y, lm: l });
+      } else if (it.s) {
         const s = it.s, f = s.fam, col = segColor(s, s.o + .01) || '#888';
         const fact = s.note || f.facts[0] || '';
         el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:${col}"><span>Opens ${esc(fmtD(s.open))}</span><b>${esc(f.name)}</b>${fact ? `<em>${esc(fact.length > 110 ? fact.slice(0, 107).replace(/\s\S*$/, '') + '…' : fact)}</em>` : ''}<i>Tap for the full card</i></div>`;
@@ -666,8 +906,17 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
       placed.push([sx, sy]); s.el.style.display = ''; s.el.style.transform = `translate(${sx}px,${sy}px)`;
     }
     const cb = [];
-    for (const c of callouts) { put(c.el, c.x, c.y, 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else cb.push(r); }
-    const boxes = []; const yr = ST.year;
+    for (const c of callouts) { put(c.el, c.x, c.y, c.lm ? c.lm.top * bScale() / 1000 + 0.02 : 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else cb.push(r); }
+    const boxes = []; const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
+    for (const L of lmLabels) {
+      const l = L.l;
+      if (!ST.layers.landmarks || !ST.layers.labels || cdist > 26 || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
+      PV.set(l.x, lmTopY(l) + 0.03, -l.y).project(camera);
+      if (PV.z > 1) { L.el.style.display = 'none'; continue; }
+      const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx - 8, hw = L.w * 4.1 + 6, hh = 9;
+      if (sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || boxes.some(b => Math.abs(b[0] - sx) < b[2] + hw && Math.abs(b[1] - sy) < b[3] + hh)) { L.el.style.display = 'none'; continue; }
+      boxes.push([sx, sy, hw, hh]); L.el.style.display = ''; L.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+    }
     for (const L of labelEls) {
       if (!ST.layers.labels || yr < L.a || yr >= L.b + 1) { L.el.style.display = 'none'; continue; }
       PV.set(L.x, gy(L.x, L.y) + 0.02, -L.y).project(camera);
@@ -680,14 +929,14 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
 
   // ---------- panel ----------
   const pbody = $('#pbody'); let tab = 'year';
-  const tabs = { year: $('#tabYear'), lines: $('#tabLines'), cos: $('#tabCos'), story: $('#tabStory') };
+  const tabs = { year: $('#tabYear'), lines: $('#tabLines'), cos: $('#tabCos'), places: $('#tabPlaces'), story: $('#tabStory') };
   const panelEl = $('#panel'); const sheetMode = () => innerWidth <= 980;
   function openPanel() { if (sheetMode()) panelEl.classList.add('open'); else document.body.classList.remove('pclosed'); hudT = 0; }
   function closePanel() { if (sheetMode()) panelEl.classList.remove('open'); else document.body.classList.add('pclosed'); hudT = 0; }
   const panelOpen = () => sheetMode() ? panelEl.classList.contains('open') : !document.body.classList.contains('pclosed');
   function setTab(t) { tab = t; for (const [k, b] of Object.entries(tabs)) b.setAttribute('aria-selected', k === t); renderPanel(); openPanel(); }
   $('#pclose').onclick = closePanel;
-  tabs.year.onclick = () => setTab('year'); tabs.lines.onclick = () => setTab('lines'); tabs.cos.onclick = () => setTab('cos'); tabs.story.onclick = () => { story = story || { kind: 'intro' }; setTab('story'); };
+  tabs.year.onclick = () => setTab('year'); tabs.lines.onclick = () => setTab('lines'); tabs.cos.onclick = () => setTab('cos'); tabs.places.onclick = () => setTab('places'); tabs.story.onclick = () => { story = story || { kind: 'intro' }; setTab('story'); };
   $('#sheetbtn').onclick = () => panelOpen() ? closePanel() : openPanel();
   let story = { kind: 'intro' }; const back = [];
   const NOW = 2026.95;
@@ -731,6 +980,10 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     const ch = new Map(); const approx = new Set();
     for (const s of SEGS) s.ops.forEach(([d, o], i) => { if (i && Math.floor(dy(d)) === y && s.o < dy(d)) { const key = `${(OPS[s.ops[i - 1][1]] || [, s.ops[i - 1][1]])[1]} → ${(OPS[o] || [, o])[1]}`; if (!ch.has(key)) ch.set(key, { lines: new Set(), op: o }); ch.get(key).lines.add(s.fam.name); if (String(d)[0] === '~') approx.add(key); } });
     for (const [k, v] of ch) { const arr = [...v.lines]; items.push({ k: y + 0.5, d: approx.has(k) ? 'c. ' + y : String(y), t: 'New owner: ' + k, x: arr.length > 6 ? `${arr.length} lines, including ${arr.slice(0, 5).join(', ')}` : arr.join(', '), col: (OPS[v.op] || ['#555'])[0], co: coKey(v.op), more: true }); }
+    if (ST.layers.landmarks) for (const l of LMS) {
+      if (Math.floor(l.done) === y) items.push({ k: l.done, d: l.date.length < 24 ? l.date : String(y), t: `Finished: ${l.name}`, x: [htTxt(l), l.record].filter(Boolean).join(' · '), col: '#8c7b62', lm: l.id, more: true });
+      if (l.razed && Math.floor(l.razed[0]) === y) items.push({ k: l.razed[0], d: String(y), t: `Demolition begins: ${l.name}`, x: '', col: '#b3261e', lm: l.id, more: true });
+    }
     for (const [d, c] of FARES) if (Math.floor(dy(d)) === y) items.push({ k: dy(d), d: fmtD(d), t: `Subway fare: ${fareTxt(c)}`, x: y === 1904 ? 'The first subway fare. It stayed a nickel for 44 years.' : '', col: '#1c1b19' });
     for (const [k, c] of Object.entries(COMPANIES)) for (const [a, , t] of c.status || []) if (Math.floor(a) === y) items.push({ k: a, d: String(y), t: `${c.name}: ${t}`, x: '', col: isTrouble(t) ? '#b3261e' : '#55524c', co: k, more: true });
     items.sort((a, b) => a.k - b.k);
@@ -832,12 +1085,44 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
       <div class="facts"><div><span>Age</span><b>${esc(age)}</b></div>${st[0] ? `<div><span>Size</span><b>${esc(st[0])}</b></div>` : ''}${st[1] ? `<div><span>Designed by</span><b>${esc(st[1])}</b></div>` : ''}</div>
       ${c.fact ? `<p>${esc(c.fact)}</p>` : ''}<div class="storybtns"><button class="btn" data-act="year" data-y="${c.o + 0.3}">Go to ${Math.floor(c.o)}</button></div>`;
   }
+  const htTxt = l => l.h ? `${l.h[0].toLocaleString()} ft (${l.h[1]} m)${l.tip ? ` · ${l.tip[0].toLocaleString()} ft (${l.tip[1]} m) to the tip` : ''}` : '';
+  function placesHTML() {
+    const y = ST.year, fy = Math.floor(y), n = standingAt(y);
+    let h = `<h3>Landmarks and buildings</h3><p style="color:var(--ink2);font-size:14px">${ST.view === 'paper' ? 'You are in Paper map view' : 'Switch to <b>Paper map</b> (top right)'}: real USGS survey maps on real terrain, with every building that stands today rising in the year it was finished. The landmark models below include famous buildings that are gone. Click any of them, on the map or here, for its card.</p>`;
+    if (BM && n != null) h += `<div class="facts"><div><span>In ${fy}</span><b>${n.toLocaleString()} of today's ${BM.buildings.toLocaleString()} buildings were already standing</b></div><div><span>Source</span><b>NYC Open Data building footprints (updated ${esc(BM.built)}). Years before 2002 are approximate — the city says "accurate to within a decade, at best" — and ${Math.round((1 - BM.recorded_year_share) * 100)}% had no year, so we estimated it from when the area was built up. Buildings that were torn down aren't in the data; only the landmark models show those.</b></div></div>`;
+    else h += `<p class="kbd">The building data hasn't been downloaded yet — it is built automatically on GitHub.</p>`;
+    const row = l => `<div class="ln" data-lm="${l.id}"><span>${esc(l.name)}</span><span class="yr">${l.h ? l.h[0].toLocaleString() + ' ft · ' : ''}${Math.floor(l.done)}${l.end < 9000 ? '–' + Math.floor(l.end) : ''}</span></div>`;
+    const building = LMS.filter(l => y >= l.start && y < l.done), standing = LMS.filter(l => y >= l.done && y < l.end).sort((a, b) => a.done - b.done);
+    const gone = LMS.filter(l => y >= l.end).sort((a, b) => a.end - b.end), later = LMS.filter(l => y < l.start).sort((a, b) => a.done - b.done);
+    h += `<div class="lines">`;
+    if (building.length) h += `<h5>Being built in ${fy}</h5>${building.map(row).join('')}`;
+    h += `<h5>Standing in ${fy}</h5>${standing.length ? standing.map(row).join('') : '<p class="empty">No landmark models yet — the first is City Hall, finished in 1812.</p>'}`;
+    if (gone.length) h += `<h5>Gone by ${fy}</h5>${gone.map(row).join('')}`;
+    if (later.length) h += `<h5>Still to come</h5>${later.map(row).join('')}`;
+    h += `</div>`;
+    if (ERAS_M.length) h += `<h5>Survey maps (Paper map view)</h5><div class="stl">${ERAS_M.map(e => `<button class="lnk" data-act="year" data-y="${e.from + 2.5}">${esc(e.label)}</button><span class="yr">${e.from}</span>`).join('')}</div><p class="kbd">The map fades from one survey to the next. Before ${ERAS_M[0].from} the paper map is drawn from historical sources.</p>`;
+    return h;
+  }
+  function lmCard(id) {
+    const l = lmById[id]; if (!l) return '';
+    const alive = l.end > 9000, d0 = Math.floor(l.done);
+    const age = alive ? `Finished ${d0} — ${yrs(Math.floor(NOW - l.done))} ago` : `Stood ${d0}–${Math.floor(l.end)} (${yrs(Math.round(l.end - l.done))})`;
+    const cmp = l.h && l.h[0] >= 500 ? `About ${(l.h[0] / 305).toFixed(1)} times as tall as the Statue of Liberty (305 ft, pedestal included)` : '';
+    return `<h3>${esc(l.name)}</h3><p><span class="chip">${esc(l.kind)}</span> <span class="chip">${alive ? 'Still standing' : 'Gone since ' + Math.floor(l.end)}</span></p>
+      <div class="facts"><div><span>When</span><b>${esc(l.date)}</b></div><div><span>Age</span><b>${esc(age)}</b></div>
+      ${l.h ? `<div><span>Height</span><b>${esc(htTxt(l))}${cmp ? `<br><span class="kbd">${esc(cmp)}</span>` : ''}</b></div>` : ''}
+      <div><span>Built by</span><b>${esc(l.by)}</b></div>${l.record ? `<div><span>Record</span><b>${esc(l.record)}</b></div>` : ''}</div>
+      <div class="storybtns"><button class="btn" data-act="lmwatch" data-id="${l.id}">Watch it go up</button><button class="btn" data-act="lmfly" data-id="${l.id}">Fly to it</button>${l.spot ? `<button class="btn" data-act="spotgo" data-id="${l.spot}">The full story</button>` : ''}${l.cross ? `<button class="btn" data-act="crossgo" data-id="${esc(l.cross)}">Bridge card</button>` : ''}</div>
+      <h5>Did you know?</h5><ul class="fl">${l.facts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+      <p class="kbd">Model is a simplified paper massing; height is the official figure.</p>`;
+  }
   function storyHTML() {
     const bk = back.length ? `<button class="lnk backl" data-act="back">‹ Back</button>` : '';
     if (story.kind === 'fam') return bk + famCard(FAMS[story.i]);
     if (story.kind === 'co') return bk + coCard(story.k);
     if (story.kind === 'stn') return bk + stnCard(story.id);
     if (story.kind === 'cross') return bk + crossCard(story.c);
+    if (story.kind === 'lm') return bk + lmCard(story.id);
     if (story.kind === 'spot') {
       const s = SPOTS[story.id];
       return bk + `<h3>${esc(s.title)}</h3>${s.body.map(p => `<p>${esc(p)}</p>`).join('')}<h5>Timeline</h5><ul class="chron">${s.timeline.map(([y, t]) => `<li style="--c:#1c1b19"><b>${y}</b> — ${esc(t)} <button class="btn" style="min-height:28px;padding:2px 8px;font-size:12px" data-act="year" data-y="${y + 0.95}">Go</button></li>`).join('')}</ul>`;
@@ -849,29 +1134,35 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     if (story.kind === 'tour') return tourHTML();
     return `<h3>How to read this map</h3>
       <p>This is a paper relief model of the five boroughs. Drag the timeline (or press play) and watch New York build itself: shorelines creep outward over landfill, the street grid fills in, the city limits jump in 1874, 1895 and 1898, and the rapid-transit network grows line by line.</p>
+      <p><b>Two views</b> (top right). <b>Transit</b> shows every railway line by line. <b>Paper map</b> is the classic Paper Terrain look: real USGS survey maps from each era draped over the terrain, and every building that stands today rising in the year it was finished, plus models of famous landmarks — some long gone.</p>
+      <div class="storybtns"><button class="btn" data-act="view" data-v="paper">Try the Paper map</button><button class="btn" data-act="view" data-v="mta">Transit view</button></div>
       <p><b>Click anything.</b> Every line, station, bridge and tunnel on the map opens a card: who built it, where the idea came from, how big and how old it is, who owned it and when. Company names inside cards open company cards — who they competed with and when they went broke. The <b>Companies</b> tab shows who owned what in any year.</p>
       <p><b>Raised lines on little columns are elevated railways.</b> Flat lines are subways and surface lines; dashed lines over water are tunnels. When a line closes it sinks and turns into a faint dashed "ghost". Colors follow who ran each line, then switch to today's trunk-line colors in 1979.</p>
       <div class="storybtns"><button class="btn" data-act="tour">Start the transit tour</button></div>
       <h5>What's exact and what's approximate</h5>
       <p>Opening and closing dates for every subway and elevated segment come from each line's Wikipedia article and nycsubway.org (checked December 2026); 248 segments in all. Company, money and builder facts come from Wikipedia's articles on the IRT, BRT, BMT, IND, Dual Contracts, Hudson & Manhattan and LIRR, plus period sources. Station positions are the MTA's official coordinates. Vanished els are traced along their streets with a street-grid model fitted to those stations (accurate to roughly a block). Dates marked "c." are approximate.</p>
-      <p>Approximate: the terrain (a hand-built relief from known high points such as Todt Hill, 125 m — not LiDAR), historic shorelines and landfill, the built-up tint (a model), and simplified commuter-rail routes. Route lengths are measured along the drawn lines.</p>`;
+      <p>${TM ? `Terrain: ${esc(TM.source)}, downloaded ${esc(TM.built)}.` : 'Terrain: a hand-built relief from known high points such as Todt Hill (125 m); the real USGS elevation data replaces it once the data pipeline has run.'} ${ERAS_M.length ? `Survey maps: ${ERAS_M.length} USGS map sets from ${ERAS_M[0].from} to today, from the USGS Historical Topographic Map Collection.` : ''} ${BM ? `Buildings: ${BM.buildings.toLocaleString()} footprints from NYC Open Data, with construction years that are approximate before 2002.` : ''}</p>
+      <p>Approximate: historic shorelines and landfill, the built-up tint (a model), simplified commuter-rail routes, and the landmark models (simple massings at their official heights). Buildings and landmarks are drawn with a gentler vertical stretch than the land. Route lengths are measured along the drawn lines.</p>`;
   }
   function renderPanel() {
-    pbody.innerHTML = tab === 'year' ? ledgerHTML() : tab === 'lines' ? linesHTML() : tab === 'cos' ? cosHTML() : storyHTML();
+    pbody.innerHTML = tab === 'year' ? ledgerHTML() : tab === 'lines' ? linesHTML() : tab === 'cos' ? cosHTML() : tab === 'places' ? placesHTML() : storyHTML();
     pbody.scrollTop = 0;
   }
   function openStory(s, fly) { if (tab === 'story' && story && story.kind !== 'intro' && story.kind !== 'tour') back.push(story); if (back.length > 20) back.shift(); story = s; setTab('story'); }
   function openFam(f, fly) { highlight(f.i); openStory({ kind: 'fam', i: f.i }); if (fly) frameSeg(f.segs); }
   function openCo(k) { openStory({ kind: 'co', k }); }
   function openStn(id) { openStory({ kind: 'stn', id }); }
+  function flyLm(l) { flyTo({ xy: [l.x, l.y], dist: Math.max(2.2, 1.2 + l.top / 120), elev: 34 }); }
+  function openLm(id, fly) { const l = lmById[id]; if (!l) return; openStory({ kind: 'lm', id }); if (fly) flyLm(l); }
   pbody.addEventListener('click', ev => {
-    const lk = ev.target.closest('[data-fam],[data-co],[data-stn]');
+    const lk = ev.target.closest('[data-fam],[data-co],[data-stn],[data-lm]');
     if (lk && !lk.matches('.led li')) {
+      if (lk.dataset.lm) return openLm(lk.dataset.lm, true);
       if (lk.dataset.fam != null) return openFam(FAMS[+lk.dataset.fam], lk.classList.contains('ln'));
       if (lk.dataset.co) return openCo(lk.dataset.co);
       if (lk.dataset.stn) { const s = stnById[+lk.dataset.stn]; openStn(+lk.dataset.stn); if (s) flyTo({ xy: [s.x, s.y], dist: 4, elev: 48 }); return; }
     }
-    const li = ev.target.closest('.led li'); if (li) { const it = ledgerItems[+li.dataset.i]; if (it?.fam) openFam(it.fam, true); else if (it?.co) openCo(it.co); else if (it?.ev) showEvent(it.ev); return; }
+    const li = ev.target.closest('.led li'); if (li) { const it = ledgerItems[+li.dataset.i]; if (it?.fam) openFam(it.fam, true); else if (it?.lm) openLm(it.lm, true); else if (it?.co) openCo(it.co); else if (it?.ev) showEvent(it.ev); return; }
     const b = ev.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act; const f = story.kind === 'fam' ? FAMS[story.i] : null;
     if (act === 'play' && f) { setYear(+b.dataset.y); frameSeg(f.segs); setPlaying(true); }
@@ -880,6 +1171,11 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     else if (act === 'year') setYear(+b.dataset.y);
     else if (act === 'back') { story = back.pop() || { kind: 'intro' }; renderPanel(); }
     else if (act === 'tour') startTour();
+    else if (act === 'lmwatch') { const l = lmById[b.dataset.id]; if (l) { setYear(l.start - 0.4); flyLm(l); setPlaying(true); } }
+    else if (act === 'lmfly') { const l = lmById[b.dataset.id]; if (l) flyLm(l); }
+    else if (act === 'spotgo') showSpot(b.dataset.id);
+    else if (act === 'crossgo') { const c = CR.find(q => q.name === b.dataset.id); if (c) openStory({ kind: 'cross', c }); }
+    else if (act === 'view') setView(b.dataset.v);
     else if (act === 'tprev') tourGo(tourI - 1); else if (act === 'tnext') tourGo(tourI + 1); else if (act === 'tstop') { stopTour(); story = { kind: 'intro' }; renderPanel(); }
     else if (act === 'tauto') { tourAuto = !tourAuto; tourTimer = 0; renderPanel(); }
   });
@@ -939,7 +1235,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
       <div class="storybtns"><button class="btn" data-act="tprev" ${tourI ? '' : 'disabled'}>Back</button><button class="btn" data-act="tnext">${tourI < TOUR.length - 1 ? 'Next' : 'Finish'}</button><button class="btn" data-act="tauto" aria-pressed="${tourAuto}">${tourAuto ? 'Auto: on' : 'Auto: off'}</button><button class="btn" data-act="tstop">End tour</button></div>
       ${s[4] ? `<div class="sep"></div>${SPOTS[s[4]].body.slice(0, 2).map(p => `<p>${esc(p)}</p>`).join('')}` : ''}`;
   }
-  function startTour() { tourI = -1; tourAuto = true; $('#tourBtn').setAttribute('aria-pressed', 'true'); tourGo(0); }
+  function startTour() { if (ST.view !== 'mta') setView('mta'); tourI = -1; tourAuto = true; $('#tourBtn').setAttribute('aria-pressed', 'true'); tourGo(0); }
   function stopTour() { if (tourI < 0) return; tourI = -1; tourAnim = null; $('#tourBtn').setAttribute('aria-pressed', 'false'); }
   function tourGo(i) {
     if (i >= TOUR.length) { stopTour(); story = { kind: 'intro' }; renderPanel(); return; }
@@ -954,7 +1250,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   // ---------- popovers ----------
   const popL = $('#popLayers'), popV = $('#popViews');
   function placePop(pop, btn) { const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(16, innerWidth - r.right) + 'px'; }
-  const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines']];
+  const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines'], ['scans', 'Scanned USGS survey maps'], ['buildings', "Buildings (today's, rising the year they were finished)"], ['landmarks', 'Landmark models']];
   function drawLegend() {
     const el = $('#legend'); if (!el) return;
     const y = ST.year; let items = [];
@@ -964,10 +1260,10 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     el.innerHTML = items.map(([c, n]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
   }
   function renderLayers() {
-    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Color lines by</h4>
+    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
       ${[['auto', 'History (company, then 1979 colors)'], ['operator', 'Operating company'], ['modern', "Today's trunk-line colors"], ['structure', 'Structure: el, subway, surface']].map(([k, n]) => `<label><input type="radio" name="cm" value="${k}" ${ST.mode === k ? 'checked' : ''}>${n}</label>`).join('')}
       <div class="legend" id="legend" style="margin:6px 0 4px"></div><div class="sep"></div><h4>Show</h4>
-      ${LAYER_NAMES.map(([k, n]) => `<label><input type="checkbox" data-l="${k}" ${ST.layers[k] ? 'checked' : ''}>${n}</label>`).join('')}
+      ${LAYER_NAMES.map(([k, n]) => { const na = (k === 'scans' && !ERAS_M.length) || (k === 'buildings' && !(BM && canGunzip)); return `<label${na ? ' class="na"' : ''}><input type="checkbox" data-l="${k}" ${ST.layers[k] ? 'checked' : ''} ${na ? 'disabled' : ''}>${n}${na ? ' <span class="kbd">(data not downloaded yet)</span>' : ''}</label>`; }).join('')}
       <div class="sep"></div><h4>Relief exaggeration · <span id="exv">${ST.exag}×</span></h4><label><input type="checkbox" id="autoex" ${ST.autoExag ? 'checked' : ''}>Adjust automatically with zoom</label><input type="range" id="exag" min="1" max="40" step="1" value="${ST.exag}">
       <h4 style="margin-top:8px">Line width</h4><input type="range" id="lw" min="0.4" max="2.2" step="0.1" value="${ST.widthMul}">`;
     drawLegend();
@@ -976,7 +1272,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     const t = ev.target;
     if (t.name === 'cm') { ST.mode = t.value; updateColors(true); renderPanel(); }
     if (t.id === 'autoex') { ST.autoExag = t.checked; return; }
-    if (t.dataset.l) { ST.layers[t.dataset.l] = t.checked; try { localStorage.setItem('npt-layers', JSON.stringify(ST.layers)); } catch (e) {} applyLayers(); }
+    if (t.dataset.l) { ST.layers[t.dataset.l] = t.checked; saveLayers(); applyLayers(); }
   });
   popL.addEventListener('input', ev => {
     if (ev.target.id === 'exag') { ST.autoExag = false; const ae = document.getElementById('autoex'); if (ae) ae.checked = false; ST.exag = +ev.target.value; $('#exv').textContent = ST.exag + '×'; rebuildHeights(); updateWall(); }
@@ -985,7 +1281,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   function applyLayers() {
     ribbons.visible = ST.layers.lines; pillars.visible = ST.layers.lines && ST.layers.pillars; ribbonU.uGhost.value = ST.layers.ghosts ? 1 : 0; ribbonU.uRail.value = ST.layers.rail ? 1 : 0;
     crossGroup.visible = ST.layers.cross; if (slabShader) slabShader.uniforms.uContour.value = ST.layers.contours ? 1 : 0;
-    stationDirty = true; mapDirty = true; updateCallouts();
+    stationDirty = true; mapDirty = true; scanDirty = true; updateCallouts(); updateLandmarks(true); updateHud();
   }
   popV.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Fly to</h4><div class="row">${VIEWS.map(([n], i) => `<button class="btn" data-v="${i}">${esc(n)}</button>`).join('')}</div>`;
   popV.addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (b) { flyTo(VIEWS[+b.dataset.v][1]); popV.hidden = true; } });
@@ -993,6 +1289,38 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   $('#viewBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
   document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) { popL.hidden = true; popV.hidden = true; } });
   for (const p of [popL, popV]) p.addEventListener('click', ev => { if (ev.target.closest('.popx')) p.hidden = true; });
+
+  // ---------- view: transit vs paper map ----------
+  const segBtns = [...document.querySelectorAll('#viewSeg [data-view]')];
+  function setView(v) {
+    if (v !== 'mta' && v !== 'paper') return;
+    ST.view = v; ST.layers = ST.lay[v]; saveLayers();
+    document.body.dataset.view = v;
+    for (const b of segBtns) b.setAttribute('aria-pressed', b.dataset.view === v);
+    applyLayers(); updateColors(true); renderPanel(); if (!popL.hidden) renderLayers();
+  }
+  for (const b of segBtns) b.onclick = () => { setView(b.dataset.view); if (b.dataset.view === 'paper' && tab === 'lines') setTab('places'); };
+  function tallestAt(y) { let best = null; for (const l of LMS) if (l.h && y >= l.done && y < l.end && (!best || l.h[0] > best.h[0])) best = l; return best; }
+  function updateHud() {
+    const paper = ST.view === 'paper', y = ST.year;
+    $('#stats').hidden = paper; $('#stats2').hidden = !paper; $('#mapsrc').hidden = !paper;
+    if (paper) {
+      const n = standingAt(y), t = tallestAt(y);
+      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '');
+    }
+    lastMapSrc = '';
+  }
+  let lastMapSrc = '';
+  function updateMapSrc() {
+    if (ST.view !== 'paper') return;
+    let t;
+    if (!ST.layers.scans) t = 'Scanned maps are switched off in Layers';
+    else if (!ERAS_M.length) t = 'Scanned USGS maps: not downloaded yet';
+    else if (scanInfo.era) t = 'Map: ' + scanInfo.label + (scanInfo.loading ? ' · loading…' : '');
+    else if (scanInfo.loading) t = 'Loading ' + scanInfo.label + '…';
+    else t = `Map: drawn from period sources · USGS surveys begin in ${ERAS_M[0].from}`;
+    if (t !== lastMapSrc) { $('#mapsrc').textContent = t; lastMapSrc = t; }
+  }
 
   // ---------- playback ----------
   const playIcon = $('#playIcon');
@@ -1018,9 +1346,10 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
       lastFloor = f; const st = statsFor(y);
       $('#stEl').textContent = Math.round(st.el); $('#stSub').textContent = Math.round(st.sub);
       $('#stStn').textContent = STNS.filter(s => stVisible(s, y)).length; { let fc = null; for (const [d, v] of FARES) if (dy(d) <= y) fc = v; $('#stFare').textContent = fc == null ? '—' : fc < 100 ? fc + '¢' : '$' + (fc / 100).toFixed(2); }
-      if (tab === 'cos') renderPanel();
+      if (tab === 'cos' || tab === 'places') renderPanel();
       updateColors(); updateCallouts(); if (tab === 'year') renderPanel(); mapDirty = true;
       wallMesh.visible = y >= 1653 && y < 1699;
+      updateHud();
     }
     stationDirty = true; drawTimeline();
   }
@@ -1035,6 +1364,14 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     const wpx = innerWidth, hpx = innerHeight, y = ST.year;
     let best = null, bd = 13 * 13;
     if (ST.layers.stations) STNS.forEach((s, i) => { if (!stVisible(s, y)) return; PV.copy(stationPos[i]).project(camera); if (PV.z > 1) return; const dx = (PV.x * .5 + .5) * wpx - mx, dy2 = (-PV.y * .5 + .5) * hpx - my, d = dx * dx + dy2 * dy2; if (d < bd) { bd = d; best = { s }; } });
+    if (!best && ST.layers.landmarks) {
+      bd = 16 * 16; const bs = bScale() / 1000;
+      for (const l of LMS) {
+        if (!l.g.visible) continue;
+        const g0 = Math.max(0, HG(l.x, l.y)) * ST.exag / 1000, hh = l.top * bs * (l.ghost ? 1 : l.k);
+        for (const f of [0.1, 0.5, 0.92]) { PV.set(l.x, g0 + hh * f, -l.y).project(camera); if (PV.z > 1) continue; const dx = (PV.x * .5 + .5) * wpx - mx, dy2 = (-PV.y * .5 + .5) * hpx - my, d = dx * dx + dy2 * dy2; if (d < bd) { bd = d; best = { lm: l }; } }
+      }
+    }
     if (!best && ST.layers.lines) {
       bd = 10 * 10;
       for (const s of SEGS) {
@@ -1056,6 +1393,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     if (!best) { tip.hidden = true; return; }
     let h = '';
     if (best.s) { const s = best.s; h = `<b>${esc(s.name)}</b><div class="s">${esc(s.line)} line · opened ${esc(fmtD(s.open))}${s.close ? ' · closed ' + esc(fmtD(s.close)) : ''}</div>${Array.isArray(s.routes) && s.routes.length && !s.close ? `<div class="s">Today: ${esc(s.routes.join(' '))}</div>` : ''}`; }
+    else if (best.lm) { const l = best.lm; h = `<b>${esc(l.name)}</b><div class="s">${esc(l.kind)} · ${esc(l.date)}</div>${l.h ? `<div class="s">${esc(htTxt(l))}</div>` : ''}`; }
     else if (best.g) { const s = best.g; const ft = segFromTo(s); h = `<b>${esc(s.fam.name)}</b>${ft ? `<div class="s">${esc(ft)}</div>` : ''}<div class="s">${esc(fmtD(s.open))} – ${s.close ? esc(fmtD(s.close)) : 'today'} · ${esc((OPS[opAt(s, Math.min(y, s.c - .01))] || [, ''])[1])}</div>`; }
     else { const c = best.c; h = `<b>${esc(c.name)}</b><div class="s">${c.type === 'bridge' ? 'Bridge' : 'Road tunnel'} · opened ${esc(fmtD(c.open))}${c.close ? ' · gone ' + esc(fmtD(c.close)) : ''}</div>${c.fact ? `<div class="s">${esc(c.fact)}</div>` : ''}`; }
     tip.innerHTML = h + '<div class="s" style="margin-top:3px;opacity:.65">Click for the full card</div>'; tip.hidden = false; tip.style.left = Math.min(mx, innerWidth - 300) + 'px'; tip.style.top = my + 'px';
@@ -1067,13 +1405,14 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6 || performance.now() - t0 > 600) return;
     const best = pickAt(ev.clientX, ev.clientY); if (!best) { if (sheetMode()) closePanel(); return; }
     tip.hidden = true;
-    if (best.s) openStn(best.s.id); else if (best.g) openFam(best.g.fam, false); else openStory({ kind: 'cross', c: best.c });
+    if (best.s) openStn(best.s.id); else if (best.lm) openLm(best.lm.id, false); else if (best.g) openFam(best.g.fam, false); else openStory({ kind: 'cross', c: best.c });
   });
 
   // ---------- boot ----------
   const wide = innerWidth > 980; const t0 = new THREE.Vector3(wide ? 5.5 : 0, 0, wide ? 2 : 3);
   camera.position.copy(sph(t0, wide ? 86 : 104, 57, 180)); controls.target.copy(t0); controls.update();
   rebuildHeights(); updateWall();
+  document.body.dataset.view = ST.view; for (const b of segBtns) b.setAttribute('aria-pressed', b.dataset.view === ST.view);
   setYear(ST.year); updateColors(true); applyLayers(); renderPanel();
   drawMap(Math.floor(ST.year)); lastMapY = Math.floor(ST.year);
   lbar.style.width = '100%';
@@ -1093,6 +1432,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     if (ST.autoExag && now - lastExT > 300) { const tx = Math.round(Math.max(4, Math.min(14, 3 + dist * 0.16))); if (tx !== ST.exag) { ST.exag = tx; lastExT = now; rebuildHeights(); updateWall(); const ev = document.getElementById('exv'); if (ev) { ev.textContent = tx + '×'; document.getElementById('exag').value = tx; } } } ribbonU.uWidth.value = w;
     if (Math.abs(w - lastStW) / w > 0.04) stationDirty = true;
     if (stationDirty) updateStations();
+    updateScans(); updateBuildings(now); updateLandmarks(); updateMapSrc();
     const fy = Math.floor(ST.year);
     if ((mapDirty || fy !== lastMapY) && now - lastMapT > (ST.playing || tourAnim ? 180 : 0)) { drawMap(ST.year); lastMapY = fy; lastMapT = now; mapDirty = false; }
     if (bannerT && now - bannerT > 3200) { banner.classList.remove('on'); bannerT = 0; }
@@ -1101,6 +1441,6 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__npt = { setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }

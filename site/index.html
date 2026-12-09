@@ -1,5 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<title>NYC Paper Terrain</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NYC Paper Train</title>
+<meta name="description" content="A paper relief model of New York City: four centuries of transit, buildings and historic maps, year by year.">
+<meta name="theme-color" content="#cdc9c1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Paper Train">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=EB+Garamond:ital,wght@1,500&display=swap" rel="stylesheet">
@@ -118,7 +130,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 .kbd{font-size:12px;color:var(--ink2)}
 
 #stage,#pins,#title,.mlabel,.pin,.spot,#dock{-webkit-user-select:none;user-select:none}
-#panel .tabs button{font-size:13.5px;padding:12px 2px}
+#panel .tabs button{flex:1 1 auto;font-size:13.5px;padding:12px 6px;white-space:nowrap}
 .lnk{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:rgba(28,27,25,.35);text-underline-offset:3px;cursor:pointer;text-align:left}
 .lnk:hover{text-decoration-color:var(--ink)}
 .backl{display:inline-block;margin-bottom:8px;color:var(--ink2);text-decoration:none;font-weight:600;min-height:32px}
@@ -167,15 +179,29 @@ body.pclosed #sheetbtn{display:inline-flex}
   #tlnote{display:none}
   .btn{padding:8px 12px;font-size:13px}
 }
+[hidden]{display:none!important}
+#title .name,#title .era,#title .stats,#title .mapsrc{text-shadow:0 0 4px rgba(214,211,204,.95),0 0 8px rgba(214,211,204,.9)}
+.seg{display:inline-flex;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:3px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.seg button{border:0;background:none;border-radius:999px;padding:6px 12px;min-height:34px;font-weight:600;font-size:13.5px;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#title .mapsrc{margin-top:6px;font-size:12.5px;color:var(--ink2);max-width:330px}
+.pop label.na{opacity:.55}
+.mlabel.lm{font-weight:600;font-size:11.5px;color:rgba(28,27,25,.85);background:rgba(250,248,243,.78);padding:1px 6px;border-radius:999px;text-shadow:none}
+.lines h5{margin:14px 0 4px}
+@media (max-width:600px){#tools #tourBtn{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+</head>
+<body>
 
-<div id="loader"><div class="box"><h1>NYC Paper Terrain</h1><p>Folding four centuries of New York onto paper…</p><div class="bar"><i id="lbar"></i></div><small id="lmsg">Loading map data</small></div></div>
+<div id="loader"><div class="box"><h1>NYC Paper Train</h1><p>Folding four centuries of New York onto paper…</p><div class="bar"><i id="lbar"></i></div><small id="lmsg">Loading map data</small></div></div>
 <div id="stage"></div>
 <div id="pins"></div>
-<div id="title" class="hud"><div class="name">NYC Paper Terrain · five boroughs, 1609–2026</div><div class="year" id="yr">1904</div><div class="era" id="era"></div>
-  <div class="stats"><span><b id="stEl">0</b> km elevated</span><span><b id="stSub">0</b> km underground</span><span><b id="stStn">0</b> stations mapped</span><span>Subway fare <b id="stFare">—</b></span></div></div>
+<div id="title" class="hud"><div class="name">NYC Paper Train · five boroughs, 1609–2026</div><div class="year" id="yr">1904</div><div class="era" id="era"></div>
+  <div class="stats" id="stats"><span><b id="stEl">0</b> km elevated</span><span><b id="stSub">0</b> km underground</span><span><b id="stStn">0</b> stations mapped</span><span>Subway fare <b id="stFare">—</b></span></div>
+  <div class="stats" id="stats2" hidden></div><div class="mapsrc" id="mapsrc" hidden></div></div>
 <div id="tools" class="hud">
+  <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-view="mta" aria-pressed="true">Transit</button><button data-view="paper" aria-pressed="false">Paper map</button></div>
   <button class="btn" id="tourBtn">Transit tour</button>
   <button class="btn" id="viewBtn">Views</button>
   <button class="btn" id="layerBtn">Layers</button>
@@ -184,9 +210,10 @@ body.pclosed #sheetbtn{display:inline-flex}
 <div id="banner"></div>
 <aside id="panel" class="hud">
   <div class="tabs" role="tablist">
-    <button role="tab" id="tabYear" aria-selected="true">This year</button>
+    <button role="tab" id="tabYear" aria-selected="true">Year</button>
     <button role="tab" id="tabLines" aria-selected="false">Lines</button>
     <button role="tab" id="tabCos" aria-selected="false">Companies</button>
+    <button role="tab" id="tabPlaces" aria-selected="false">Places</button>
     <button role="tab" id="tabStory" aria-selected="false">Story</button>
     <button class="xbtn" id="pclose" aria-label="Close panel" title="Close (Esc)">×</button>
   </div>
@@ -203,5 +230,14 @@ body.pclosed #sheetbtn{display:inline-flex}
 
 <script src="content.js"></script>
 <script src="facts.js"></script>
+<script src="landmarks.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}</script>
 <script type="module" src="app.js"></script>
+<script>
+  // Installable app + offline: register the service worker where the browser allows it.
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} });
+  }
+</script>
+</body>
+</html>

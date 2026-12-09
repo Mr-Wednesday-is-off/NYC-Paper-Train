@@ -17,6 +17,16 @@ URL = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/Imag
 TW = 1280
 TH = round(TW * H_KM / W_KM)
 MANIFEST = os.path.join(DATA, 'terrain.json')
+SIGMA = 1.4  # pixels (~53 m)
+
+
+def blur(a, sigma):
+    r = int(3 * sigma)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    p = np.pad(a, r, mode='edge')
+    p = np.apply_along_axis(lambda v: np.convolve(v, k, mode='valid'), 0, p)
+    return np.apply_along_axis(lambda v: np.convolve(v, k, mode='valid'), 1, p)
 
 
 def main():
@@ -39,13 +49,17 @@ def main():
     h = np.nan_to_num(h, nan=0.0)
     h[h < -50] = 0  # nodata sentinels
     land = land_mask(TW, TH)
+    # The 3D mesh has a vertex every 120-210 m, so smooth away detail finer than that
+    # (highway cuts, single blocks); otherwise lines and buildings would sink into bumps.
+    h = np.where(land, np.maximum(h, 0.0), 0.0)
+    h = blur(h, SIGMA)
     h = np.where(land, np.maximum(h, 0.4), 0.0)
     enc = np.clip(np.round(h * 500), 0, 65535).astype(np.uint16)
     rgb = np.dstack([(enc >> 8).astype(np.uint8), (enc & 255).astype(np.uint8), (land * 255).astype(np.uint8)])
     Image.fromarray(rgb, 'RGB').save(os.path.join(DATA, 'height.png'), optimize=True)
     write_json(MANIFEST, {
         'source': 'USGS 3D Elevation Program (3DEP), bare-earth DEM via elevation.nationalmap.gov — public domain',
-        'w': TW, 'h': TH, 'max_m': round(float(h.max()), 1), 'built': time.strftime('%Y-%m-%d'),
+        'w': TW, 'h': TH, 'smoothing_px': SIGMA, 'max_m': round(float(h.max()), 1), 'built': time.strftime('%Y-%m-%d'),
         'script': file_hash(__file__),
     })
     log(f'terrain: wrote height.png, land max {h.max():.1f} m, mean {h[land].mean():.1f} m')
