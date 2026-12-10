@@ -16,6 +16,7 @@ import bpy, bmesh, math, os, sys
 from mathutils import Matrix, Vector
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'blender/raw'
+ONLY = set(filter(None, os.environ.get('ONLY', '').split(',')))   # e.g. ONLY=dio_coney,trolley builds just those
 os.makedirs(OUT, exist_ok=True)
 FT = 0.3048
 
@@ -154,6 +155,8 @@ class B:
 
 
 def export(name):
+    if ONLY and name not in ONLY:
+        return
     path = os.path.join(OUT, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_texcoords=False, export_normals=True,
                               export_materials='EXPORT', export_cameras=False, export_lights=False,
@@ -163,6 +166,8 @@ def export(name):
 
 def model(name):
     def deco(fn):
+        if ONLY and name not in ONLY:
+            return fn
         reset()
         fn()
         export(name)
@@ -471,6 +476,15 @@ def m_liberty():
         b.boxz('win', -4.5, 4.5, s * 9.32 - 0.05, s * 9.32 + 0.05, 36, 40.5)
     b.boxz('granite', -10.2, 10.2, -10.2, 10.2, 42, 43.5)
     b.boxz('granite', -8.6, 8.6, -8.6, 8.6, 43.5, 47)
+    for s in (-1, 1):   # pilasters and the balcony rail
+        for u in (-7.6, -5.0, 5.0, 7.6):
+            b.boxz('granite', s * 9.9 - 0.3, s * 9.9 + 0.3, u - 0.5, u + 0.5, 21, 35)
+            b.boxz('granite', u - 0.5, u + 0.5, s * 9.9 - 0.3, s * 9.9 + 0.3, 21, 35)
+        for u in range(-8, 9, 2):
+            b.boxz('granite', s * 8.5 - 0.12, s * 8.5 + 0.12, u - 0.12, u + 0.12, 47, 48.1)
+            b.boxz('granite', u - 0.12, u + 0.12, s * 8.5 - 0.12, s * 8.5 + 0.12, 47, 48.1)
+        b.boxz('granite', s * 8.5 - 0.15, s * 8.5 + 0.15, -8.6, 8.6, 48.1, 48.35)
+        b.boxz('granite', -8.6, 8.6, s * 8.5 - 0.15, s * 8.5 + 0.15, 48.1, 48.35)
     b.done()
 
     b = B('pylon')   # Eiffel's iron framework inside the copper skin
@@ -497,13 +511,26 @@ def m_liberty():
             for k in range(10):
                 a = 2 * math.pi * k / 10
                 b.cyl('copper', (5.4 * math.cos(a), 5.0 * math.sin(a), 47), (4.3 * math.cos(a), 3.9 * math.sin(a), 58), 0.5, 0.35, 5)
-        if nm == 'robe3':   # shoulders
+        if nm == 'robe2':   # the toga's diagonal drape
+            for k in range(8):
+                a = -0.9 + k * 0.32
+                b.cyl('copper', (4.4 * math.cos(a), 4.0 * math.sin(a) - 0.6, 58.5), (4.1 * math.cos(a + 0.5), 3.8 * math.sin(a + 0.5) + 0.4, 68.5), 0.42, 0.3, 5)
+            for k in range(6):
+                a = math.pi * 0.7 + k * 0.28
+                b.cyl('copper', (4.4 * math.cos(a), 4.0 * math.sin(a), 58.5), (4.3 * math.cos(a), 3.9 * math.sin(a), 68.5), 0.4, 0.32, 5)
+        if nm == 'robe3':   # shoulders, the cloak over the left shoulder, the left arm holding the tablet
             b.sphere('copper', (0, -2.4, 73.6), 1.6, 10, 8)
             b.sphere('copper', (0, 2.4, 73.4), 1.5, 10, 8)
+            b.cyl('copper', (-0.6, 2.6, 74.2), (-1.4, 3.6, 66.0), 1.0, 0.7, 8)
+            b.cyl('copper', (0.2, 3.0, 72.8), (0.9, 3.5, 69.0), 0.85, 0.7, 8)
+            b.cyl('copper', (0.9, 3.5, 69.0), (1.7, 3.2, 70.6), 0.7, 0.55, 8)
         b.done()
 
     b = B('head')
     b.sphere('copper', (0.2, 0, 79.0), 2.4, 14, 10, 1.0, 0.95, 1.12)
+    b.cyl('copper', (0.0, 0, 76.0), (0.1, 0, 77.6), 1.2, 1.1, 10)             # neck
+    b.box('copper', 2.5, 0, 78.9, 0.6, 0.45, 0.9, 0, -0.3)                      # nose
+    b.sphere('copper', (-1.6, 0, 79.4), 1.3, 10, 8, 1, 1.1, 0.9)               # hair gathered at the back
     b.done()
     b = B('crown')
     b.cyl('copper', (0.1, 0, 80.2), (0.1, 0, 81.2), 2.55, 2.45, 16)
@@ -519,6 +546,10 @@ def m_liberty():
     b = B('torch')
     b.cyl('copper', (0.6, -3.4, 85.8), (0.65, -3.45, 88.6), 0.7, 0.6, 10)
     b.cyl('copper', (0.65, -3.45, 88.6), (0.65, -3.45, 90.3), 0.75, 1.9, 12)
+    b.cyl('copper', (0.65, -3.45, 89.9), (0.65, -3.45, 90.2), 2.4, 2.4, 14)   # the balcony round the flame
+    for k in range(14):
+        a = k * math.pi / 7
+        b.cyl('copper', (0.65 + 2.3 * math.cos(a), -3.45 + 2.3 * math.sin(a), 90.2), (0.65 + 2.3 * math.cos(a), -3.45 + 2.3 * math.sin(a), 90.9), 0.06, None, 4)
     b.cyl('flame', (0.65, -3.45, 90.3), (0.65, -3.45, 93.0), 1.2, 0.05, 10)
     b.done()
     b = B('tablet')
@@ -1151,4 +1182,1147 @@ arch_bridge('br_hamilton', 154, 31.0, 29.0, 34.0, through=False, approach=60)
 # High Bridge (1848): stone-arch aqueduct about 140 ft over the Harlem River; the middle arches became one steel arch (450 ft) in 1928.
 stone_arches('br_highbridge', 440, 42.0, 15, 9.0)
 stone_arches('br_highbridge1928', 440, 42.0, 15, 9.0, steel_mid=137.0)
+
+
+# ------------------------------------------------------------------ more dioramas: the Brooklyn Bridge (1883) and Coney Island (c. 1910)
+DIO2 = {
+    'd_water': '#86aabb', 'd_water2': '#9cbccb', 'd_foam': '#f1f4f2', 'd_granite': '#ddd3c1', 'd_granite2': '#c6bba7',
+    'd_cable': '#3e3f40', 'd_truss': '#5f5c56', 'd_plank': '#bba27c', 'd_road': '#8a8174', 'd_rail': '#3a3734',
+    'd_hullb': '#2c2a28', 'd_sail': '#f3efe3', 'd_pile': '#5d4b39', 'd_wharf': '#937b5d',
+    'd_red': '#b5302a', 'd_white': '#f4f1ea', 'd_blue': '#2f4a7a', 'd_stone': '#bcb19f', 'd_slate': '#545a5e',
+    'd_sand': '#e9d8ae', 'd_wetsand': '#cdb98e', 'd_sea': '#6fa2b6', 'd_asph': '#9c9285', 'd_plaza': '#ddd3c0',
+    'd_luna1': '#f6eedb', 'd_luna2': '#d4573b', 'd_luna3': '#e7b24c', 'd_luna4': '#4f8a8b',
+    'd_dream1': '#fbfaf5', 'd_dream2': '#7aa36a', 'd_dream3': '#e6c35a', 'd_bulb': '#fff3c6',
+    'd_frame1': '#cdb894', 'd_frame2': '#a7bba9', 'd_frame3': '#ddd0b5', 'd_frame4': '#c99e86', 'd_shingle': '#76665a',
+    'd_roofl': '#d6cdbb', 'd_umb1': '#d24b3c', 'd_umb2': '#f1e9d6', 'd_umb3': '#3f6aa0', 'd_umb4': '#e3b448', 'd_char': '#2e2a27', 'd_ash': '#85807a',
+}
+for k, v in DIO2.items():
+    PALETTE[k] = _lin(v)
+CLOTHS = ('d_cloth1', 'd_cloth2', 'd_cloth3', 'd_cloth4', 'd_cloth5', 'd_sign1', 'd_aw4')
+
+
+def figure(b, x, y, z, m, s=1.0, seated=True):   # a person whose clothes keep their own colour (for riders in moving models)
+    if not seated:
+        b.boxz('legs', x - 0.12 * s, x + 0.12 * s, y - 0.17 * s, y + 0.17 * s, z, z + 0.86 * s)
+        z += 0.82 * s
+    else:
+        z += 0.3 * s
+    b.cyl(m, (x, y, z), (x, y, z + 0.6 * s), 0.25 * s, 0.17 * s, 6)
+    b.sphere('skin', (x, y, z + 0.74 * s), 0.13 * s, 6, 4)
+    b.cyl('hat', (x, y, z + 0.84 * s), (x, y, z + 0.97 * s), 0.13 * s, 0.12 * s, 6)
+
+
+@model('carriage')
+def m_carriage():   # a horse and a four-wheeled carriage with its driver (about 6.5 m)
+    b = B('carriage')
+    horse(b, 1.9, 0, 0, 1.0)
+    b.boxz('tint', -2.7, 0.0, -0.75, 0.75, 0.8, 1.5)
+    b.boxz('tint', -2.7, -1.9, -0.75, 0.75, 1.5, 1.85)
+    b.prism('iron', [(-2.75, 1.85), (-2.75, 2.5), (-1.6, 2.55), (-1.1, 2.0)], -0.8, 0.8, axes='xzy')   # folding hood
+    for x, rr in ((-2.2, 0.62), (-0.35, 0.45)):
+        for y in (-0.84, 0.84):
+            b.cyl('iron', (x, y - 0.04, rr), (x, y + 0.04, rr), rr, None, 10)
+    figure(b, -0.3, 0, 1.15, 'd_sign1')
+    figure(b, -2.2, 0.3, 0.9, 'd_cloth2')
+    for y in (-0.35, 0.35):
+        b.bar('pole', (0.0, y, 1.05), (1.6, y, 1.2), 0.06)
+    b.done()
+
+
+@model('trolley')
+def m_trolley():   # an open-bench summer trolley car (about 11 m), the kind that carried crowds to the beach
+    b, L, W = B('trolley'), 11.0, 2.5
+    b.boxz('under', -L / 2 + 0.5, L / 2 - 0.5, -W / 2 + 0.25, W / 2 - 0.25, 0.55, 0.95)
+    b.boxz('tint', -L / 2 + 0.3, L / 2 - 0.3, -W / 2, W / 2, 0.95, 1.25)
+    for s in (-1, 1):
+        b.boxz('tint', -L / 2 + 0.3, L / 2 - 0.3, s * (W / 2 + 0.2) - 0.06, s * (W / 2 + 0.2) + 0.06, 0.7, 0.85)   # running boards
+    n = 9
+    for i in range(n):
+        x = -L / 2 + 1.0 + i * (L - 2.0) / (n - 1)
+        b.boxz('wall', x - 0.25, x + 0.25, -W / 2 + 0.12, W / 2 - 0.12, 1.25, 1.7)
+        b.boxz('wall', x + 0.2, x + 0.3, -W / 2 + 0.12, W / 2 - 0.12, 1.7, 2.25)
+        for k, y in enumerate((-0.7, 0.0, 0.7)):
+            if (i * 3 + k) % 4 != 1:
+                figure(b, x - 0.05, y, 1.25, CLOTHS[(i * 3 + k) % len(CLOTHS)], 0.95)
+    for i in range(n + 1):
+        x = -L / 2 + 0.55 + i * (L - 1.1) / n
+        for s in (-1, 1):
+            b.boxz('iron', x - 0.05, x + 0.05, s * W / 2 - 0.05, s * W / 2 + 0.05, 1.25, 3.3)
+    b.boxz('roof', -L / 2, L / 2, -W / 2 - 0.15, W / 2 + 0.15, 3.3, 3.45)
+    b.boxz('roof', -L / 2 + 0.9, L / 2 - 0.9, -0.6, 0.6, 3.45, 3.7)
+    for s in (-1, 1):
+        b.boxz('under', s * (L / 2 - 2.6) - 0.9, s * (L / 2 - 2.6) + 0.9, -0.9, 0.9, 0.3, 0.6)
+        for xx in (s * (L / 2 - 2.6) - 0.6, s * (L / 2 - 2.6) + 0.6):
+            for y in (-0.75, 0.75):
+                b.cyl('iron', (xx, y - 0.04, 0.42), (xx, y + 0.04, 0.42), 0.42, None, 8)
+    b.bar('iron', (-1.0, 0, 3.7), (-5.6, 0, 6.0), 0.07)   # the trolley pole
+    b.done()
+
+
+@model('chuteboat')
+def m_chuteboat():   # a flat-bottomed Shoot-the-Chutes boat with its riders (about 5.5 m)
+    b = B('chuteboat')
+    b.prism('tint', [(-2.7, -1.0), (2.0, -1.0), (2.9, 0.0), (2.0, 1.0), (-2.7, 1.0)], 0.0, 0.65, axes='xyz')
+    for i, x in enumerate((-1.9, -1.0, -0.1, 0.8)):
+        for j, y in enumerate((-0.45, 0.45)):
+            figure(b, x, y, 0.25, CLOTHS[(i * 2 + j) % len(CLOTHS)], 0.95)
+    b.done()
+
+
+def bulbs(b, p0, p1, n, s=0.3):   # a string of electric light bulbs
+    for i in range(n + 1):
+        t = i / max(1, n)
+        b.box('d_bulb', p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t, s, s, s)
+
+
+def minaret(b, x, y, z0, h, r, body, cap, ball='d_luna3', ring=True, lights=True):
+    b.cyl(body, (x, y, z0), (x, y, z0 + h * 0.74), r, r * 0.85, 8)
+    if ring:
+        b.cyl(cap, (x, y, z0 + h * 0.56), (x, y, z0 + h * 0.56 + 0.3), r * 1.55, r * 1.55, 8)
+    b.cyl(body, (x, y, z0 + h * 0.74), (x, y, z0 + h * 0.8), r * 1.05, r * 1.05, 8)
+    b.sphere(cap, (x, y, z0 + h * 0.84), r * 1.2, 8, 6, 1, 1, 1.3)
+    b.cyl(cap, (x, y, z0 + h * 0.88), (x, y, z0 + h), r * 0.45, 0.03, 6)
+    b.sphere(ball, (x, y, z0 + h + 0.15), max(0.15, r * 0.22), 6, 4)
+    if lights:
+        n = max(3, int(h * 0.7 / 1.3))
+        for a in (0.4, 0.4 + math.pi):
+            ca, sa = math.cos(a), math.sin(a)
+            bulbs(b, (x + r * 1.03 * ca, y + r * 1.03 * sa, z0 + 0.6), (x + r * 0.9 * ca, y + r * 0.9 * sa, z0 + h * 0.72), n, 0.22)
+
+
+def arch_wall(b, m, x0, x1, y, z0, z1, n, aw, ah, depth=0.12, side=1):
+    """A row of n arched openings drawn as dark recesses on a wall face at y (side = which way the face looks)."""
+    step = (x1 - x0) / n
+    ya, yb = sorted((y, y + side * depth))
+    for i in range(n):
+        c = x0 + (i + 0.5) * step
+        b.boxz(m, c - aw / 2, c + aw / 2, ya, yb, z0, z0 + ah - aw / 2)
+        b.cyl(m, (c, ya, z0 + ah - aw / 2), (c, yb, z0 + ah - aw / 2), aw / 2, None, 8)
+
+
+def arch_wall_x(b, m, y0, y1, x, z0, n, aw, ah, depth=0.12, side=1):
+    """arch_wall for a wall face at x running along Y."""
+    step = (y1 - y0) / n
+    xa, xb = sorted((x, x + side * depth))
+    for i in range(n):
+        c = y0 + (i + 0.5) * step
+        b.boxz(m, xa, xb, c - aw / 2, c + aw / 2, z0, z0 + ah - aw / 2)
+        b.cyl(m, (xa, c, z0 + ah - aw / 2), (xb, c, z0 + ah - aw / 2), aw / 2, None, 8)
+
+
+def hall(b, x0, x1, y0, y1, h, wall, roof, kind='gable', trim=None, face=None, lights=True):
+    """A pleasure-ground hall: walls, an arcade of dark arches on the face toward `face` ('y0','y1','x0','x1'), and a roof."""
+    trim = trim or wall
+    b.boxz(wall, x0, x1, y0, y1, 0, h)
+    b.boxz(trim, x0 - 0.3, x1 + 0.3, y0 - 0.3, y1 + 0.3, h - 0.6, h)
+    if face in ('y0', 'y1'):
+        y = y0 if face == 'y0' else y1
+        sd = -1 if face == 'y0' else 1
+        arch_wall(b, 'd_win', x0 + 1, x1 - 1, y, 0.0, 0, max(2, int((x1 - x0) / 3.2)), 1.7, min(4.2, h * 0.5), 0.1, sd)
+        arch_wall(b, 'd_win', x0 + 1, x1 - 1, y, h * 0.55, 0, max(2, int((x1 - x0) / 2.4)), 0.9, min(2.2, h * 0.3), 0.1, sd)
+        if lights:
+            bulbs(b, (x0, y + sd * 0.35, h + 0.1), (x1, y + sd * 0.35, h + 0.1), int((x1 - x0) / 1.4), 0.24)
+    if face in ('x0', 'x1'):
+        x = x0 if face == 'x0' else x1
+        sd = -1 if face == 'x0' else 1
+        arch_wall_x(b, 'd_win', y0 + 1, y1 - 1, x, 0.0, max(2, int((y1 - y0) / 3.2)), 1.7, min(4.2, h * 0.5), 0.1, sd)
+        arch_wall_x(b, 'd_win', y0 + 1, y1 - 1, x, h * 0.55, max(2, int((y1 - y0) / 2.4)), 0.9, min(2.2, h * 0.3), 0.1, sd)
+        if lights:
+            bulbs(b, (x + sd * 0.35, y0, h + 0.1), (x + sd * 0.35, y1, h + 0.1), int((y1 - y0) / 1.4), 0.24)
+    if kind == 'gable':
+        if (x1 - x0) >= (y1 - y0):
+            b.prism(roof, [(y0 - 0.4, h), (y1 + 0.4, h), ((y0 + y1) / 2, h + (y1 - y0) * 0.32)], x0 - 0.4, x1 + 0.4, axes='yzx')
+        else:
+            b.prism(roof, [(x0 - 0.4, h), (x1 + 0.4, h), ((x0 + x1) / 2, h + (x1 - x0) * 0.32)], y0 - 0.4, y1 + 0.4, axes='xzy')
+    elif kind == 'dome':
+        cx, cy, rr = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) * 0.36
+        b.cyl(wall, (cx, cy, h), (cx, cy, h + rr * 0.5), rr * 1.02, rr * 1.02, 12)
+        b.sphere(roof, (cx, cy, h + rr * 0.5), rr, 14, 8, 1, 1, 1.15)
+        b.cyl(roof, (cx, cy, h + rr * 1.55), (cx, cy, h + rr * 2.0), rr * 0.12, 0.03, 6)
+        for sx in (x0 + 1.2, x1 - 1.2):
+            for sy in (y0 + 1.2, y1 - 1.2):
+                minaret(b, sx, sy, h, 6.0, 0.7, wall, roof, lights=lights)
+
+
+def frame_bldg(b, x0, x1, yf, sgn, depth, floors, wall, roof, r, porch=False, sign=True):
+    """A wooden resort building facing the street at y = yf, running away from it in direction sgn."""
+    y0, y1 = sorted((yf, yf + sgn * depth))
+    out = -sgn
+    H = 3.6 * floors
+    b.boxz(wall, x0 + 0.1, x1 - 0.1, y0, y1, 0, H)
+    b.prism(roof, [(y0 - 0.3, H), (y1 + 0.3, H), ((y0 + y1) / 2, H + depth * 0.28)], x0, x1, axes='yzx')
+    for fl in range(floors):
+        z = 0.9 + fl * 3.6
+        nb = max(2, int((x1 - x0) / 2.2))
+        for i in range(nb):
+            c = x0 + (i + 0.5) * (x1 - x0) / nb
+            ya, yb = sorted((yf, yf + out * 0.05))
+            b.boxz('d_win', c - 0.4, c + 0.4, ya, yb, z + (0.3 if fl else 0.0), z + 2.0)
+    if sign:
+        ya, yb = sorted((yf + out * 0.05, yf + out * 0.25))
+        b.boxz(r.choice(('d_sign1', 'd_sign2', 'd_luna2', 'd_aw4', 'd_dream2')), x0 + 0.5, x1 - 0.5, ya, yb, H - 1.6, H + 0.9)
+        bulbs(b, (x0 + 0.5, yf + out * 0.3, H + 1.0), (x1 - 0.5, yf + out * 0.3, H + 1.0), int((x1 - x0) / 1.2), 0.2)
+    if porch:   # a veranda along the front
+        pa, pb = sorted((yf, yf + out * 2.6))
+        b.boxz('d_wood', x0, x1, pa, pb, 0, 0.45)
+        b.boxz(roof, x0 - 0.2, x1 + 0.2, pa - 0.1, pb + 0.1, 3.1, 3.3)
+        if floors > 1:
+            b.boxz('d_wood', x0, x1, pa, pb, 3.3, 3.45)
+            b.boxz('d_trim', x0, x1, yf + out * 2.55 - 0.04, yf + out * 2.55 + 0.04, 4.2, 4.3)
+        for i in range(int((x1 - x0) / 2.5) + 1):
+            xx = x0 + 0.2 + i * (x1 - x0 - 0.4) / max(1, int((x1 - x0) / 2.5))
+            b.boxz('d_trim', xx - 0.08, xx + 0.08, yf + out * 2.5 - 0.08, yf + out * 2.5 + 0.08, 0.45, 3.1)
+    else:
+        aw = r.choice(('d_aw1', 'd_aw2', 'd_aw3', 'd_aw4', 'd_aw5'))
+        ya, yb = yf + out * 0.1, yf + out * 1.8
+        b.prism(aw, [(ya, 3.2), (yb, 2.6), (yb, 2.45), (ya, 3.05)], x0 + 0.3, x1 - 0.3, axes='yzx')
+    return H
+
+
+def ship(b, x0, x1, y, masts=3):   # a three-masted sailing ship at her moorings, sails furled
+    L = x1 - x0
+    hull = [(x0, y - 2.6), (x0 + L * 0.15, y - 4.2), (x1 - L * 0.2, y - 4.2), (x1, y), (x1 - L * 0.2, y + 4.2), (x0 + L * 0.15, y + 4.2), (x0, y + 2.6)]
+    b.prism('d_hullb', hull, -0.5, 3.4, axes='xyz')
+    b.prism('d_trim', [(px, (py - y) * 0.98 + y) for px, py in hull], 3.4, 3.6, axes='xyz')
+    b.prism('d_wood', [(px, (py - y) * 0.92 + y) for px, py in hull], 3.6, 3.75, axes='xyz')
+    b.bar('d_wood', (x1, y, 3.4), (x1 + L * 0.2, y, 6.5), 0.35)   # bowsprit
+    for k in range(masts):
+        mx = x0 + L * (0.25 + 0.25 * k)
+        mh = 28 if k == 1 else 25
+        b.cyl('d_wood', (mx, y, 3.6), (mx, y, mh), 0.38, 0.18, 6)
+        for j, zz in enumerate((mh * 0.42, mh * 0.62, mh * 0.8, mh * 0.94)):
+            w = 8.5 - j * 1.7
+            b.bar('d_wood', (mx, y - w, zz), (mx, y + w, zz), 0.22)
+            b.box('d_sail', mx + 0.25, y, zz - 0.25, 0.45, w * 1.9, 0.55)
+        b.bar('d_cable', (mx, y, mh * 0.95), (x1 + L * 0.18 if k == masts - 1 else mx + L * 0.25, y, 6.2 if k == masts - 1 else mh * 0.6), 0.06)
+        for s in (-1, 1):
+            b.bar('d_cable', (mx, y, mh * 0.85), (mx - 1.5, y + s * 4.2, 3.6), 0.05)
+    b.boxz('d_wood', x0 + L * 0.05, x0 + L * 0.16, y - 2.2, y + 2.2, 3.75, 5.6)   # deckhouse aft
+
+
+def warehouse(b, x0, x1, y0, y1, floors, brick, face_x=None, r=None):   # a brick waterfront store with arched windows
+    H = 3.6 * floors + 0.8
+    b.boxz(brick, x0, x1, y0, y1, 0, H)
+    b.boxz('d_roof', x0 + 0.2, x1 - 0.2, y0 + 0.2, y1 - 0.2, H, H + 0.1)
+    b.boxz(brick, x0 - 0.15, x1 + 0.15, y0 - 0.15, y1 + 0.15, H - 0.5, H)
+    for fl in range(floors):
+        z = 0.8 + fl * 3.6
+        n = max(2, int((y1 - y0) / 2.6))
+        for i in range(n):
+            c = y0 + (i + 0.5) * (y1 - y0) / n
+            for xf, sd in ((x0, -1), (x1, 1)):
+                xa, xb = sorted((xf, xf + sd * 0.06))
+                b.boxz('d_win' if (fl + i) % 3 else 'd_iron', xa, xb, c - 0.5, c + 0.5, z + 0.6, z + 2.3)
+        n = max(2, int((x1 - x0) / 2.6))
+        for i in range(n):
+            c = x0 + (i + 0.5) * (x1 - x0) / n
+            for yf, sd in ((y0, -1), (y1, 1)):
+                ya, yb = sorted((yf, yf + sd * 0.06))
+                b.boxz('d_win', c - 0.5, c + 0.5, ya, yb, z + 0.6, z + 2.3)
+    return H
+
+
+@model('dio_bridge')
+def m_dio_bridge():
+    """The Brooklyn Bridge at its Brooklyn tower in 1883, at true size (metres). X runs along the bridge toward
+    Brooklyn (the tower stands at X = 0); +Y is upstream (north-east). The Fulton Ferry is downstream, at -Y.
+    The roadway passes the tower about 36.5 m above high water; the tower stands 84.3 m (276.5 ft)."""
+    import random
+    r = random.Random(1883)
+    X0, X1, Y0, Y1 = -92.0, 70.0, -68.0, 62.0
+    SH = 30.0                   # the Brooklyn bulkhead line
+    DH, TH = 36.5, 84.3
+    T, W = 16.0, 21.5           # tower thickness along the bridge, half-width across it
+    HW = 12.95                  # half the deck's width (85 ft)
+    PH = DH + 3.7               # the raised promenade
+
+    base = B('base')
+    base.boxz('d_water', X0, SH, Y0, Y1, -1.0, 0.0)
+    for i in range(46):
+        x = r.uniform(X0 + 2, SH - 8); y = r.uniform(Y0 + 1, Y1 - 1); L = r.uniform(3, 10)
+        if abs(x) < 14 and abs(y) < 26:
+            continue
+        base.boxz('d_water2', x, x + L, y, y + 0.3, 0.0, 0.025)
+    base.boxz('d_stone', SH - 1.2, SH, Y0, Y1, -1.0, 1.35)
+    base.boxz('d_cobble', SH, X1, Y0, Y1, -1.0, 1.2)
+    base.boxz('d_walk', 37, X1, -19.5, -17.5, 1.2, 1.36); base.boxz('d_walk', 37, X1, -30.5, -28.5, 1.2, 1.36)   # Fulton Street's sidewalks
+    base.boxz('d_walk', 37, 39, Y0, Y1, 1.2, 1.36)
+    base.done()
+
+    tw = B('tower')
+    x = 0.0
+    tw.boxz('d_granite2', -T / 2 - 2.4, T / 2 + 2.4, -W - 2.4, W + 2.4, -1.0, 2.2)    # footing at the waterline
+    tw.boxz('d_granite', -T / 2 - 1.2, T / 2 + 1.2, -W - 1.2, W + 1.2, 2.2, DH - 7)
+    tw.boxz('d_granite', -T / 2, T / 2, -W, W, DH - 7, DH)
+    tw.boxz('d_granite2', -T / 2 - 0.5, T / 2 + 0.5, -W - 0.5, W + 0.5, DH - 7.6, DH - 6.6)
+    apex = TH - 12
+    hw = 5.25
+    spring = apex - math.sqrt(3) * hw
+    for o0, o1 in ((-13.8, -3.3), (3.3, 13.8)):
+        c = (o0 + o1) / 2
+        arch = []
+        for k in range(9):
+            th = math.pi - (2 * math.pi / 3) * k / 8
+            arch.append((c + hw + 2 * hw * math.cos(th), spring + 2 * hw * math.sin(th)))
+        for k in range(1, 9):
+            th = math.pi / 3 - (math.pi / 3) * k / 8
+            arch.append((c - hw + 2 * hw * math.cos(th), spring + 2 * hw * math.sin(th)))
+        tw.prism('d_granite', arch + [(o1, TH - 6), (o0, TH - 6)], -T / 2, T / 2, axes='yzx')
+        # a moulded surround around each pointed arch, on both faces
+        for sx in (-1, 1):
+            xa, xb = sorted((sx * T / 2, sx * (T / 2 + 0.35)))
+            for (ya, za), (yb, zb) in zip(arch, arch[1:]):
+                tw.bar('d_granite2', (xa + (xb - xa) / 2, ya, za), (xa + (xb - xa) / 2, yb, zb), 0.55)
+    piers = [(-W, -13.8), (-3.3, 3.3), (13.8, W)]
+    for y0, y1 in piers:
+        tw.boxz('d_granite', -T / 2, T / 2, y0, y1, DH, TH - 6)
+        for sx in (-1, 1):   # recessed panels on the pier faces
+            xa, xb = sorted((sx * T / 2, sx * (T / 2 + 0.18)))
+            tw.boxz('d_granite2', xa, xb, y0 + 0.9, y1 - 0.9, DH + 2, spring - 2)
+    tw.boxz('d_granite2', -T / 2 - 0.4, T / 2 + 0.4, -W - 0.4, W + 0.4, spring - 0.6, spring)   # string course
+    tw.boxz('d_granite', -T / 2, T / 2, -W, W, TH - 6, TH - 2)
+    tw.boxz('d_granite2', -T / 2 - 0.9, T / 2 + 0.9, -W - 0.9, W + 0.9, TH - 2, TH)
+    for y in (-12.5, -4.0, 4.0, 12.5):   # cable saddles
+        tw.boxz('d_granite2', -3.5, 3.5, y - 1.3, y + 1.3, TH, TH + 2.2)
+    for y in (-8.2, 8.2):   # flags on the tower
+        tw.cyl('pole', (0, y, TH), (0, y, TH + 9), 0.15, 0.1, 6)
+        tw.boxz('d_red', -0.06, 0.06, y, y + 5.2, TH + 5.6, TH + 8.6)
+        for k in range(3):
+            tw.boxz('d_white', -0.07, 0.07, y, y + 5.2, TH + 6.0 + k * 0.9, TH + 6.4 + k * 0.9)
+        tw.boxz('d_blue', -0.08, 0.08, y, y + 2.2, TH + 7.1, TH + 8.6)
+    tw.done()
+
+    dk = B('deck')
+    def segs():   # the deck's X ranges either side of the tower
+        return ((X0, -T / 2), (T / 2, X1))
+    for a, c in segs():
+        dk.boxz('d_truss', a, c, -HW, HW, DH - 0.6, DH)
+        for s in (-1, 1):
+            dk.boxz('d_road', a, c, s * 8.7, s * 12.6, DH, DH + 0.08)
+            dk.boxz('d_plank', a, c, s * 3.6, s * 8.4, DH, DH + 0.1)
+            for yy in (s * 6 - 0.72, s * 6 + 0.72):
+                dk.boxz('d_rail', a, c, yy - 0.05, yy + 0.05, DH + 0.1, DH + 0.24)
+    for s in (-1, 1):   # through the arches
+        dk.boxz('d_truss', -T / 2, T / 2, s * 3.3, s * HW, DH - 0.6, DH)
+        dk.boxz('d_road', -T / 2, T / 2, s * 8.7, s * 12.6, DH, DH + 0.08)
+        dk.boxz('d_plank', -T / 2, T / 2, s * 3.6, s * 8.4, DH, DH + 0.1)
+        for yy in (s * 6 - 0.72, s * 6 + 0.72):
+            dk.boxz('d_rail', -T / 2, T / 2, yy - 0.05, yy + 0.05, DH + 0.1, DH + 0.24)
+    # stiffening trusses, floor beams
+    xs = [X0 + 4 * i for i in range(int((X1 - X0) / 4) + 1)]
+    for y in (-12.8, -8.5, -2.9, 2.9, 8.5, 12.8):
+        for a, c in segs():
+            dk.boxz('d_truss', a, c, y - 0.12, y + 0.12, DH - 3.4, DH - 3.0)
+            dk.boxz('d_truss', a, c, y - 0.12, y + 0.12, DH + 1.8, DH + 2.1)
+        for xa, xb in zip(xs, xs[1:]):
+            if abs(xa) < T / 2 + 0.5 or abs(xb) < T / 2 + 0.5:
+                continue
+            dk.bar('d_truss', (xa, y, DH - 3.0), (xa, y, DH + 1.8), 0.16)
+            dk.bar('d_truss', (xa, y, DH - 3.0), (xb, y, DH + 1.8), 0.12)
+    for xa in xs:
+        if abs(xa) > T / 2 + 0.5:
+            dk.boxz('d_truss', xa - 0.15, xa + 0.15, -HW, HW, DH - 3.4, DH - 2.9)
+    # the raised promenade in the middle, splitting to pass through the arches either side of the tower's middle pier
+    for a, c in segs():
+        dk.boxz('d_plank', a, c, -2.4, 2.4, PH - 0.15, PH)
+        for s in (-1, 1):
+            dk.boxz('d_iron', a, c, s * 2.35 - 0.04, s * 2.35 + 0.04, PH + 1.0, PH + 1.08)
+        for xx in range(int(a) + 1, int(c), 4):
+            for s in (-1, 1):
+                dk.boxz('d_iron', xx - 0.1, xx + 0.1, s * 2.1 - 0.1, s * 2.1 + 0.1, DH + 0.1, PH)
+                dk.boxz('d_iron', xx - 0.03, xx + 0.03, s * 2.35 - 0.03, s * 2.35 + 0.03, PH, PH + 1.0)
+        for xx in range(int(a) + 8, int(c), 24):
+            dk.cyl('d_iron', (xx, 0, PH), (xx, 0, PH + 4.0), 0.08, 0.06, 6)
+            dk.boxz('d_lamp', xx - 0.25, xx + 0.25, -0.25, 0.25, PH + 4.0, PH + 4.6)
+    for sx in (-1, 1):   # landings at the tower faces and the two walks through the arches
+        xa, xb = sorted((sx * T / 2, sx * (T / 2 + 7)))
+        dk.boxz('d_plank', xa, xb, -5.8, 5.8, PH - 0.15, PH)
+        for xx in (xa + 0.5, xb - 0.5):
+            for yy in (-5.4, 5.4):
+                dk.boxz('d_iron', xx - 0.12, xx + 0.12, yy - 0.12, yy + 0.12, DH + 0.1, PH)
+    for s in (-1, 1):
+        dk.boxz('d_plank', -T / 2, T / 2, s * 3.4, s * 5.8, PH - 0.15, PH)
+        dk.boxz('d_iron', -T / 2, T / 2, s * 5.75 - 0.04, s * 5.75 + 0.04, PH + 1.0, PH + 1.08)
+    dk.done()
+
+    cb = B('cables')
+    top = TH + 1.6
+    sag = top - (DH + 2.4)
+    def zmain(xx):
+        t = -xx / 486.3
+        return top - 4 * sag * t * (1 - t)
+    def zside(xx):
+        t = xx / 283.5
+        return top + (DH + 2 - top) * t - 4 * 11.3 * t * (1 - t)
+    for y in (-12.5, -4.0, 4.0, 12.5):
+        pts = [(-i * 3.0, y, zmain(-i * 3.0)) for i in range(int(-X0 / 3) + 1)]
+        cb.tube('d_cable', pts, 0.34, 6)
+        pts = [(i * 3.0, y, zside(i * 3.0)) for i in range(int(X1 / 3) + 1)]
+        cb.tube('d_cable', pts, 0.34, 6)
+    cb.done()
+    su = B('suspenders')
+    for y in (-12.5, -4.0, 4.0, 12.5):
+        xx = -T / 2 - 2.0
+        while xx > X0:
+            z = zmain(xx)
+            if z - DH > 1.4:
+                su.bar('d_cable', (xx, y, DH + 0.1), (xx, y, z), 0.07)
+            xx -= 4.6
+        xx = T / 2 + 2.0
+        while xx < X1:
+            su.bar('d_cable', (xx, y, DH + 0.1), (xx, y, zside(xx)), 0.07)
+            xx += 4.6
+        for d in (-1, 1):   # Roebling's diagonal stays, fanning out from the tower top
+            for k in range(1, 10):
+                xd = d * (T / 2 + k * 9.6)
+                if X0 < xd < X1:
+                    su.bar('d_cable', (d * (T / 2 + 0.6), y, TH - 7), (xd, y, DH + 0.3), 0.09)
+    su.done()
+
+    od = B('od_bunting')   # opening day, May 24, 1883: bunting along the bridge
+    for a, c in segs():
+        xx = a + 0.8
+        k = 0
+        while xx < c - 0.8:
+            for y in (-HW - 0.1, HW + 0.1):
+                od.prism(('d_red', 'd_white', 'd_blue')[k % 3], [(xx - 0.55, DH + 2.1), (xx + 0.55, DH + 2.1), (xx, DH + 1.0)], y - 0.03, y + 0.03, axes='xzy')
+            xx += 1.6; k += 1
+    od.done()
+
+    sh = B('shore')
+    # Fulton Ferry: the ferry house at the foot of Fulton Street and its slips
+    sh.boxz('d_frame3', 32, 47, -63, -32, 1.2, 9.5)
+    sh.prism('d_slate', [(32, 9.5), (47, 9.5), (45.5, 12.3), (33.5, 12.3)], -63, -32, axes='xzy')
+    for i in range(10):
+        c = -61 + i * 3.1
+        sh.boxz('d_win', 31.92, 32.0, c - 0.6, c + 0.6, 2.2, 4.6)
+        sh.boxz('d_win', 31.92, 32.0, c - 0.5, c + 0.5, 6.0, 8.2)
+    for y in (-56.0, -39.0):
+        sh.boxz('d_win', 31.9, 32.0, y - 3.2, y + 3.2, 1.2, 6.2)
+    sh.boxz('d_frame3', 42, 46, -49.5, -45.5, 12.3, 19.5)    # the clock tower
+    for xx, yy, nx, ny in ((41.95, -47.5, 1, 0), (46.05, -47.5, 1, 0), (44, -49.55, 0, 1), (44, -45.45, 0, 1)):
+        sh.cyl('d_white', (xx - nx * 0.04, yy - ny * 0.04, 17.3), (xx + nx * 0.04, yy + ny * 0.04, 17.3), 1.2, None, 12)
+    sh.prism('d_slate', [(41.6, 19.5), (46.4, 19.5), (44, 23.5)], -49.9, -45.1, axes='xzy')
+    sh.cyl('pole', (44, -47.5, 23.5), (44, -47.5, 27.5), 0.1, 0.07, 6)
+    sh.boxz('d_red', 43.94, 44.06, -47.5, -45.1, 25.8, 27.3)
+    for yr in (-30.5, -47.5, -64.5):   # the slips: rows of piles with a timber wale
+        xx = 29.0
+        while xx > -38:
+            sh.cyl('d_pile', (xx, yr, -0.5), (xx, yr, 2.6), 0.32, 0.3, 6)
+            xx -= 2.6
+        sh.boxz('d_wharf', -38, 29.5, yr - 0.3, yr + 0.3, 1.6, 2.3)
+    for y in (-39.0, -56.0):   # the hinged bridge the boats tie up to
+        sh.boxz('d_wharf', 24, 30, y - 6, y + 6, 1.0, 1.5)
+    # Fulton Street's buildings, south of the street
+    bricks = ['d_brick1', 'd_brick2', 'd_brick3', 'd_brick4', 'd_brick5']
+    xx = 49.0
+    while xx < X1 - 1:
+        w = min(X1 - xx, r.choice((6.5, 7.2, 7.8)))
+        tenement(sh, xx, xx + w, -30.5, -1, 13, r.choice((3, 4, 4)), r.choice(bricks), r, shop=True, escape=False)
+        xx += w
+    # a little row between Fulton Street and the bridge
+    xx = 40.0
+    while xx < X1 - 1:
+        w = min(X1 - xx, r.choice((6.0, 7.0)))
+        tenement(sh, xx, xx + w, -17.5, 1, 4.4, r.choice((2, 3)), r.choice(bricks), r, shop=True, escape=False)
+        xx += w
+    # upstream: brick stores along the water
+    warehouse(sh, 40, 60, 16, 33, 4, 'd_brick3')
+    warehouse(sh, 40, 68, 38, 60, 5, 'd_brick1')
+    # a wharf and a ship at her moorings
+    sh.boxz('d_wharf', -14, 30, 20, 30, 1.6, 2.1)
+    xx = 29
+    while xx > -14:
+        for yy in (20.4, 25, 29.6):
+            sh.cyl('d_pile', (xx, yy, -0.5), (xx, yy, 1.6), 0.28, None, 6)
+        xx -= 3.5
+    ship(sh, -22, 22, 37.5)
+    for k in range(5):   # barrels and crates on the wharf
+        bx = r.uniform(-10, 26)
+        sh.cyl('d_wood', (bx, 23 + r.uniform(0, 4), 2.1), (bx, 23 + r.uniform(0, 4), 3.0), 0.4, None, 8)
+    for x in range(42, int(X1), 14):   # gas lamps
+        for y in (-18.2, -29.8):
+            sh.cyl('d_iron', (x, y, 1.36), (x, y, 4.6), 0.06, 0.05, 6)
+            sh.boxz('d_lamp', x - 0.22, x + 0.22, y - 0.22, y + 0.22, 4.6, 5.1)
+    horse(sh, 52, -24, 1.2, 1.0)
+    sh.boxz('d_wagon', 47.5, 51.2, -24.9, -23.1, 2.1, 2.7)
+    for xw in (48.1, 50.6):
+        for yw in (-25.0, -23.0):
+            sh.cyl('d_iron', (xw, yw - 0.05, 1.75), (xw, yw + 0.05, 1.75), 0.55, None, 10)
+    sh.done()
+
+
+@model('dio_coney')
+def m_dio_coney():
+    """Coney Island around 1910, at true size but compressed: the stretch from about West 12th to West 5th Street.
+    X runs east along Surf Avenue (its centre line is Y = 0); +Y is north. North of the avenue: Luna Park (1903)
+    and the Culver Depot (1875). South: amusements, Dreamland (1904–1911, objects named dl_), the beach, the ocean.
+    After Dreamland burned on May 27, 1911, the app shows the ruin_ objects instead."""
+    import random
+    r = random.Random(1910)
+    X0, X1, Y0, Y1 = -86.0, 86.0, -94.0, 60.0
+    base = B('base')
+    base.boxz('d_plaza', X0, X1, -58, Y1, -1.0, 0.0)
+    base.boxz('d_sand', X0, X1, -72, -58, -1.0, -0.02)
+    base.boxz('d_wetsand', X0, X1, -76, -72, -1.0, -0.06)
+    base.boxz('d_sea', X0, X1, Y0, -76, -1.0, -0.12)
+    for row, (y, amp) in enumerate(((-77.0, 0.8), (-80.5, 1.2), (-85.0, 1.4))):
+        x = X0
+        while x < X1 - 2:
+            L = r.uniform(4, 11)
+            yy = y + r.uniform(-amp, amp)
+            base.boxz('d_foam', x, min(X1, x + L), yy, yy + (0.7 if row == 0 else 0.45), -0.12, -0.08)
+            x += L + r.uniform(1, 5)
+    base.boxz('d_asph', X0, X1, -7, 7, 0.0, 0.05)                      # Surf Avenue
+    for s in (-1, 1):
+        base.boxz('d_walk', X0, X1, s * 7, s * 10, 0.0, 0.16)
+        base.boxz('d_curb', X0, X1, s * 7 - 0.1, s * 7 + 0.1, 0.0, 0.18)
+        for yy in (s * 2.5 - 0.72, s * 2.5 + 0.72):
+            base.boxz('d_rail', X0, X1, yy - 0.05, yy + 0.05, 0.05, 0.12)
+    base.done()
+
+    st = B('street')
+    for x in range(int(X0) + 6, int(X1), 14):   # trolley poles and wires
+        for s in (-1, 1):
+            st.cyl('d_iron', (x, s * 8.3, 0.16), (x, s * 8.3, 7.2), 0.11, 0.08, 6)
+        st.bar('d_iron', (x, -8.3, 6.7), (x, 8.3, 6.7), 0.03)
+    for s in (-1, 1):
+        st.boxz('d_iron', X0, X1, s * 2.5 - 0.03, s * 2.5 + 0.03, 6.0, 6.06)
+    st.done()
+
+    lu = B('luna')
+    # the gate on Surf Avenue
+    for xa in (-46.0, -26.0):
+        lu.boxz('d_luna1', xa, xa + 4.5, 10.5, 17, 0, 19)
+        lu.boxz('d_luna2', xa - 0.4, xa + 4.9, 10.1, 17.4, 19, 20)
+        minaret(lu, xa + 2.25, 13.75, 20, 13, 1.1, 'd_luna1', 'd_luna3')
+        bulbs(lu, (xa, 10.3, 1), (xa, 10.3, 19), 14, 0.26); bulbs(lu, (xa + 4.5, 10.3, 1), (xa + 4.5, 10.3, 19), 14, 0.26)
+    gate = [(-41.5, 0), (-41.5, 17.5), (-26, 17.5), (-26, 0), (-28.5, 0), (-28.5, 9)]
+    for k in range(1, 12):
+        a = math.pi * k / 12
+        gate.append((-34.75 + 6.25 * math.cos(a), 9 + 6.25 * math.sin(a)))
+    gate += [(-41.0, 9), (-41.0, 0)]
+    lu.prism('d_luna1', gate, 11, 16.5, axes='xzy')
+    lu.boxz('d_luna2', -41, -28.5, 10.6, 11, 17.5, 22.5)       # the big sign board
+    bulbs(lu, (-41, 10.5, 22.6), (-28.5, 10.5, 22.6), 12, 0.3); bulbs(lu, (-41, 10.5, 17.4), (-28.5, 10.5, 17.4), 12, 0.3)
+    for k in range(13):
+        a = math.pi * k / 12
+        lu.box('d_bulb', -34.75 + 6.6 * math.cos(a), 10.8, 9 + 6.6 * math.sin(a), 0.32, 0.32, 0.32)
+    # facades along the avenue either side of the gate
+    for xa, xb in ((-86, -47), (-21, 13)):
+        lu.boxz('d_luna1', xa, xb, 11, 22, 0, 9.5)
+        lu.boxz('d_roofl', xa, xb, 11, 22, 9.5, 9.7)
+        lu.boxz('d_luna4', xa - 0.2, xb + 0.2, 10.8, 11.8, 9.5, 10.3)
+        arch_wall(lu, 'd_win', xa + 1, xb - 1, 11, 0.6, 0, int((xb - xa) / 3.4), 1.8, 4.6, 0.1, -1)
+        bulbs(lu, (xa, 10.7, 10.4), (xb, 10.7, 10.4), int((xb - xa) / 1.3), 0.24)
+        n = int((xb - xa) / 8)
+        for i in range(n + 1):
+            minaret(lu, xa + 1.5 + i * (xb - xa - 3) / n, 12.5, 10.3, 7.0 + (3.0 if i % 2 else 0), 0.75, 'd_luna1', 'd_luna2' if i % 2 else 'd_luna3')
+    # the lagoon and the Electric Tower at its centre
+    lu.boxz('d_water', -67, -5, 29, 51, -0.6, 0.03)
+    for (xa, xb, ya, yb) in ((-67.6, -4.4, 28.4, 29), (-67.6, -4.4, 51, 51.6), (-67.6, -67, 29, 51), (-5, -4.4, 29, 51)):
+        lu.boxz('d_luna1', xa, xb, ya, yb, 0, 0.6)
+    for x in range(-66, -4, 6):
+        for y in (28.7, 51.3):
+            lu.cyl('d_iron', (x, y, 0.6), (x, y, 4.2), 0.06, 0.05, 6)
+            lu.box('d_bulb', x, y, 4.35, 0.42, 0.42, 0.42)
+    ex, ey = -34.0, 40.0
+    lu.boxz('d_luna1', ex - 6.5, ex + 6.5, ey - 6.5, ey + 6.5, 0, 1.0)
+    lu.boxz('d_luna1', ex - 4.6, ex + 4.6, ey - 4.6, ey + 4.6, 1.0, 18)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            minaret(lu, ex + sx * 4.6, ey + sy * 4.6, 18, 9, 0.75, 'd_luna1', 'd_luna3')
+            bulbs(lu, (ex + sx * 4.75, ey + sy * 4.75, 1.4), (ex + sx * 4.75, ey + sy * 4.75, 17.6), 13, 0.28)
+    for sd in (-1, 1):
+        arch_wall(lu, 'd_luna4', ex - 4, ex + 4, ey + sd * 4.6, 2.5, 0, 3, 1.6, 6, 0.1, sd)
+    lu.boxz('d_luna2', ex - 5.2, ex + 5.2, ey - 5.2, ey + 5.2, 18, 18.8)
+    lu.boxz('d_luna1', ex - 3.2, ex + 3.2, ey - 3.2, ey + 3.2, 18.8, 34)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            bulbs(lu, (ex + sx * 3.3, ey + sy * 3.3, 19.2), (ex + sx * 3.3, ey + sy * 3.3, 33.6), 11, 0.26)
+            lu.cyl('d_luna3', (ex + sx * 3.2, ey + sy * 3.2, 34), (ex + sx * 3.2, ey + sy * 3.2, 37.5), 0.5, 0.05, 6)
+    for sd in (-1, 1):
+        arch_wall(lu, 'd_luna4', ex - 2.6, ex + 2.6, ey + sd * 3.2, 21, 0, 2, 1.3, 8, 0.1, sd)
+    lu.cyl('d_luna1', (ex, ey, 34), (ex, ey, 46), 2.7, 2.4, 8)
+    lu.cyl('d_luna2', (ex, ey, 40), (ex, ey, 40.5), 3.6, 3.6, 8)
+    lu.cyl('d_luna1', (ex, ey, 46), (ex, ey, 53), 1.9, 1.8, 8)
+    lu.sphere('d_luna3', (ex, ey, 54.5), 2.3, 12, 8, 1, 1, 1.25)
+    lu.cyl('d_luna3', (ex, ey, 56.5), (ex, ey, 61), 0.4, 0.02, 6)
+    for k in range(8):
+        a = k * math.pi / 4
+        bulbs(lu, (ex + 2.75 * math.cos(a), ey + 2.75 * math.sin(a), 34.4), (ex + 1.9 * math.cos(a), ey + 1.9 * math.sin(a), 52.6), 12, 0.24)
+    for zz, rr in ((18.9, 5.3), (34.1, 3.4), (40.6, 3.7), (46.1, 2.5), (53.1, 2.0)):
+        for k in range(16):
+            a = k * math.pi / 8
+            lu.box('d_bulb', ex + rr * math.cos(a), ey + rr * math.sin(a), zz, 0.26, 0.26, 0.26)
+    # Shoot-the-Chutes: a tower at the north end and an incline into the lagoon
+    cx = -56.0
+    for sx in (-1, 1):
+        for sy in (56, 60):
+            lu.boxz('d_wood', cx + sx * 2.2 - 0.2, cx + sx * 2.2 + 0.2, sy - 0.2, sy + 0.2, 0, 17)
+    for zz in (5, 10, 15):
+        lu.boxz('d_wood', cx - 2.4, cx + 2.4, 55.8, 60.2, zz, zz + 0.3)
+    lu.boxz('d_luna1', cx - 2.8, cx + 2.8, 55.4, 60.6, 16.4, 17)
+    lu.prism('d_luna2', [(cx - 3.2, 19), (cx + 3.2, 19), (cx, 21.5)], 55.0, 61.0, axes='xzy')
+    for sx in (-1, 1):
+        for sy in (55.4, 60.6):
+            lu.boxz('d_wood', cx + sx * 2.7 - 0.1, cx + sx * 2.7 + 0.1, sy - 0.1, sy + 0.1, 17, 19)
+    for s in (-1, 1):
+        lu.bar('d_wood', (cx + s * 1.2, 56, 16.4), (cx + s * 1.2, 36, 0.35), 0.4)
+    lu.bar('d_wood', (cx, 56, 16.1), (cx, 36, 0.1), 0.25)
+    for k in range(1, 7):
+        t = k / 7
+        yy, zz = 56 - 20 * t, 16.4 - 16 * t
+        for s in (-1, 1):
+            lu.boxz('d_wood', cx + s * 1.2 - 0.12, cx + s * 1.2 + 0.12, yy - 0.12, yy + 0.12, -0.4, zz)
+    # halls around the court
+    hall(lu, -86, -70, 25, 58, 12, 'd_luna1', 'd_luna3', 'dome', 'd_luna4', face='x1')
+    hall(lu, -2, 13, 25, 58, 11, 'd_luna1', 'd_luna2', 'gable', 'd_luna4')
+    for y in range(28, 58, 6):
+        minaret(lu, -2.6, y, 11, 7.5, 0.7, 'd_luna1', 'd_luna3')
+    for xa, xb in ((-48, -36), (-30, -18)):   # colonnades along the north side
+        lu.boxz('d_luna1', xa, xb, 54.5, 60, 0, 6.5)
+        arch_wall(lu, 'd_luna4', xa + 0.5, xb - 0.5, 54.5, 0.0, 0, 4, 1.8, 4.6, 0.1, -1)
+        lu.boxz('d_luna2', xa - 0.3, xb + 0.3, 54.2, 60.3, 6.5, 7.2)
+        minaret(lu, (xa + xb) / 2, 57.2, 7.2, 8.5, 0.9, 'd_luna1', 'd_luna3')
+    for (kx, ky) in ((-64, 25), (-8, 25), (-64, 54), (-10, 55)):   # small domed kiosks at the corners of the court
+        lu.cyl('d_luna1', (kx, ky, 0), (kx, ky, 3.6), 1.6, 1.6, 8)
+        lu.sphere('d_luna2', (kx, ky, 3.6), 1.8, 8, 6, 1, 1, 1.2)
+        lu.cyl('d_luna3', (kx, ky, 5.4), (kx, ky, 7.2), 0.25, 0.02, 6)
+    lu.done()
+
+    no = B('north_east')   # between Luna Park and the depot: hotels and restaurants
+    x = 15.0
+    for w, fl, porch in ((10.0, 3, True), (8.0, 2, False), (11.0, 3, True)):
+        frame_bldg(no, x, x + w, 10.2, 1, 14, fl, r.choice(('d_frame1', 'd_frame2', 'd_frame3', 'd_frame4')), 'd_shingle', r, porch=porch)
+        x += w + 0.4
+    # the Culver Depot: a head house on Surf Avenue and a train shed over four tracks
+    no.boxz('d_frame4', 47, 85, 10.4, 18.5, 0, 8.0)
+    no.prism('d_slate', [(10.1, 8.0), (18.8, 8.0), (14.45, 11.2)], 47, 85, axes='yzx')
+    no.boxz('d_frame4', 62, 70, 9.9, 13.5, 8.0, 12.5)
+    no.prism('d_slate', [(61.6, 12.5), (70.4, 12.5), (66, 15.5)], 9.6, 13.8, axes='xzy')
+    no.cyl('d_white', (66, 9.85, 10.9), (66, 9.95, 10.9), 1.1, None, 12)
+    arch_wall(no, 'd_win', 48, 84, 10.4, 0.4, 0, 9, 2.0, 4.8, 0.1, -1)
+    no.boxz('d_sign2', 50, 60, 10.0, 10.3, 5.6, 7.2); no.boxz('d_sign2', 72, 82, 10.0, 10.3, 5.6, 7.2)
+    for xp in (49, 56, 63, 70, 77):
+        no.boxz('d_stone', xp, xp + 3, 18.5, Y1, 0, 1.0)
+    for xt in (54, 61, 68, 75):
+        no.boxz('d_ash', xt - 2, xt + 2, 18.5, Y1, 0, 0.08)
+        for yy in (xt - 0.72, xt + 0.72):
+            no.boxz('d_rail', yy - 0.05, yy + 0.05, 18.5, Y1, 0.08, 0.22)
+    for yy in range(20, 58, 6):
+        for xc in (48.4, 66.0, 83.6):
+            no.boxz('d_iron', xc - 0.18, xc + 0.18, yy - 0.18, yy + 0.18, 0, 6.6 if xc != 66.0 else 10.8)
+    no.prism('d_slate', [(47.8, 6.4), (66, 10.8), (84.2, 6.4), (84.2, 6.0), (66, 10.4), (47.8, 6.0)], 18.5, 57.5, axes='xzy')
+    no.boxz('d_frame4', 64.5, 67.5, 18.5, 57.5, 10.6, 11.6)
+    no.done()
+
+    so = B('south_west')   # west of Dreamland: amusements, a carousel, a hotel, bathhouses
+    x = -86.0
+    for w, fl in ((9, 2), (7, 2), (10, 3), (8, 2), (9, 2), (12, 3)):
+        frame_bldg(so, x, x + w, -10.2, -1, 12, fl, r.choice(('d_frame1', 'd_frame2', 'd_frame3', 'd_frame4')), 'd_shingle', r, porch=fl == 3)
+        x += w + 0.5
+    cxr, cyr = -58.0, -33.0   # the carousel pavilion
+    so.cyl('d_frame3', (cxr, cyr, 0), (cxr, cyr, 4.6), 8.0, 8.0, 16)
+    for k in range(16):
+        a = k * math.pi / 8
+        if k % 2 == 0:
+            so.box('d_win', cxr + 8.05 * math.cos(a), cyr + 8.05 * math.sin(a), 1.7, 0.3, 2.4, 3.4, a)
+    so.cyl('d_luna2', (cxr, cyr, 4.6), (cxr, cyr, 9.4), 9.0, 0.6, 16)
+    so.cyl('d_luna1', (cxr, cyr, 9.4), (cxr, cyr, 11.0), 1.0, 1.0, 8)
+    so.cyl('d_luna3', (cxr, cyr, 11.0), (cxr, cyr, 12.5), 1.2, 0.05, 8)
+    for k in range(24):
+        a = k * math.pi / 12
+        so.box('d_bulb', cxr + 9.0 * math.cos(a), cyr + 9.0 * math.sin(a), 4.6, 0.3, 0.3, 0.3)
+    so.cyl('pole', (cxr, cyr, 12.5), (cxr, cyr, 15.5), 0.08, 0.06, 6)
+    so.boxz('d_red', cxr - 0.04, cxr + 0.04, cyr, cyr + 2.2, 14.2, 15.4)
+    frame_bldg(so, -45, -28, -26, -1, 16, 3, 'd_frame3', 'd_shingle', r, porch=True, sign=False)   # a hotel with verandas
+    for y0 in (-50.0, -55.0):   # bathhouses: rows of little changing rooms
+        for k in range(16):
+            bx = -84 + k * 3.4
+            so.boxz('d_frame3' if k % 2 else 'd_frame2', bx, bx + 3.1, y0, y0 + 3.0, 0, 2.6)
+            so.prism('d_shingle', [(y0 - 0.2, 2.6), (y0 + 3.2, 2.6), (y0 + 1.5, 3.4)], bx, bx + 3.1, axes='yzx')
+    so.done()
+
+    dl = B('dl_dreamland')   # Dreamland, 1904–1911: white, with touches of green and yellow
+    D1, D2, D3 = 'd_dream1', 'd_dream2', 'd_dream3'
+    # the entrance on Surf Avenue
+    for xa in (10.0, 32.0):
+        dl.boxz(D1, xa, xa + 5, -17, -10.5, 0, 17)
+        dl.boxz(D2, xa - 0.4, xa + 5.4, -17.4, -10.1, 17, 18)
+        minaret(dl, xa + 2.5, -13.75, 18, 11, 1.1, D1, D2, D3)
+        bulbs(dl, (xa, -10.3, 1), (xa, -10.3, 17), 13, 0.26); bulbs(dl, (xa + 5, -10.3, 1), (xa + 5, -10.3, 17), 13, 0.26)
+    gate = [(15, 0), (15, 14), (32, 14), (32, 0), (29.5, 0), (29.5, 6)]
+    for k in range(1, 12):
+        a = math.pi * k / 12
+        gate.append((23.5 + 6 * math.cos(a), 6 + 6 * math.sin(a)))
+    gate += [(17.5, 6), (17.5, 0)]
+    dl.prism(D1, gate, -16, -11, axes='xzy')
+    dl.boxz(D3, 15, 32, -11.2, -10.8, 14, 16.5)
+    bulbs(dl, (15, -10.6, 16.6), (32, -10.6, 16.6), 16, 0.3)
+    for xa, xb in ((-26, 8), (39, 86)):   # facades on the avenue
+        dl.boxz(D1, xa, xb, -22, -10.5, 0, 8.5)
+        dl.boxz('d_roofl', xa, xb, -22, -10.5, 8.5, 8.7)
+        dl.boxz(D2, xa - 0.2, xb + 0.2, -11.5, -10.3, 8.5, 9.2)
+        arch_wall(dl, 'd_win', xa + 1, xb - 1, -10.5, 0.5, 0, int((xb - xa) / 3.6), 1.8, 4.4, 0.1, 1)
+        bulbs(dl, (xa, -10.2, 9.3), (xb, -10.2, 9.3), int((xb - xa) / 1.3), 0.24)
+        n = int((xb - xa) / 10)
+        for i in range(n + 1):
+            minaret(dl, xa + 1.5 + i * (xb - xa - 3) / n, -12, 9.2, 6.5 + (2.5 if i % 2 else 0), 0.7, D1, D2 if i % 2 else D3, D3)
+    # the lagoon, and the Beacon Tower at its northern end (about 375 ft)
+    dl.boxz('d_water', 0, 50, -50, -28, -0.6, 0.03)
+    for (xa, xb, ya, yb) in ((-0.6, 50.6, -50.6, -50), (-0.6, 50.6, -28, -27.4), (-0.6, 0, -50, -28), (50, 50.6, -50, -28)):
+        dl.boxz(D1, xa, xb, ya, yb, 0, 0.6)
+    bx, by = 25.0, -24.0
+    dl.boxz(D1, bx - 7.6, bx + 7.6, by - 4.0, by + 4.0, 0, 14)
+    dl.boxz(D1, bx - 4.0, bx + 4.0, by - 7.6, by + 4.0, 0, 14)
+    arch_wall(dl, 'd_win', bx - 7, bx + 7, by - 4.0, 1, 0, 3, 2.4, 8, 0.1, -1)
+    dl.boxz(D2, bx - 8.2, bx + 8.2, by - 8.2, by + 4.6, 14, 15)
+    dl.boxz(D1, bx - 5.2, bx + 5.2, by - 5.2, by + 3.0, 15, 52)
+    for sx in (-1, 1):
+        for sy in (by - 5.2, by + 3.0):
+            bulbs(dl, (bx + sx * 5.35, sy + (0.15 if sy > by else -0.15), 15.5), (bx + sx * 5.35, sy + (0.15 if sy > by else -0.15), 51.5), 28, 0.28)
+    for sd, yy in ((-1, by - 5.2), (1, by + 3.0)):
+        for zz in range(18, 50, 5):
+            arch_wall(dl, 'd_win', bx - 4, bx + 4, yy, zz, 0, 3, 0.9, 3.0, 0.1, sd)
+    dl.boxz(D2, bx - 6.0, bx + 6.0, by - 6.0, by + 3.8, 52, 53.2)
+    dl.boxz(D1, bx - 3.9, bx + 3.9, by - 5.0, by + 2.0, 53.2, 70)
+    for sx in (-1, 1):
+        for sy in (by - 5.0, by + 2.0):
+            dl.cyl(D3, (bx + sx * 3.9, sy, 70), (bx + sx * 3.9, sy, 74), 0.55, 0.05, 6)
+            bulbs(dl, (bx + sx * 4.0, sy, 53.6), (bx + sx * 4.0, sy, 69.6), 12, 0.26)
+    oc = by - 1.5
+    dl.cyl(D2, (bx, oc, 70), (bx, oc, 70.6), 4.6, 4.6, 8)
+    dl.cyl(D1, (bx, oc, 70.6), (bx, oc, 86), 3.4, 3.0, 8)
+    for k in range(8):
+        a = k * math.pi / 4
+        bulbs(dl, (bx + 3.45 * math.cos(a), oc + 3.45 * math.sin(a), 71), (bx + 3.05 * math.cos(a), oc + 3.05 * math.sin(a), 85.6), 10, 0.24)
+    dl.cyl(D2, (bx, oc, 86), (bx, oc, 86.6), 4.0, 4.0, 8)
+    dl.sphere(D1, (bx, oc, 89), 2.8, 12, 8, 1, 1, 1.3)
+    dl.cyl(D1, (bx, oc, 91.5), (bx, oc, 96), 1.0, 0.8, 8)
+    dl.cyl(D3, (bx, oc, 96), (bx, oc, 114), 0.7, 0.03, 8)
+    for zz, rr in ((14.9, 8.3), (53.1, 6.1), (70.5, 4.7), (86.5, 4.1)):
+        for k in range(20):
+            a = k * math.pi / 10
+            dl.box('d_bulb', bx + rr * math.cos(a), oc + rr * math.sin(a), zz, 0.26, 0.26, 0.26)
+    # a second Shoot-the-Chutes at the south end of the lagoon
+    cx = 25.0
+    for sx in (-1, 1):
+        for sy in (-56, -60):
+            dl.boxz('d_wood', cx + sx * 2.2 - 0.2, cx + sx * 2.2 + 0.2, sy - 0.2, sy + 0.2, 0, 16)
+    for zz in (5, 10):
+        dl.boxz('d_wood', cx - 2.4, cx + 2.4, -60.2, -55.8, zz, zz + 0.3)
+    dl.boxz(D1, cx - 2.8, cx + 2.8, -60.6, -55.4, 15.4, 16)
+    dl.prism(D2, [(cx - 3.2, 18), (cx + 3.2, 18), (cx, 20.5)], -61, -55, axes='xzy')
+    for sx in (-1, 1):
+        for sy in (-55.4, -60.6):
+            dl.boxz('d_wood', cx + sx * 2.7 - 0.1, cx + sx * 2.7 + 0.1, sy - 0.1, sy + 0.1, 16, 18)
+    for s in (-1, 1):
+        dl.bar('d_wood', (cx + s * 1.2, -56, 15.4), (cx + s * 1.2, -38, 0.35), 0.4)
+    dl.bar('d_wood', (cx, -56, 15.1), (cx, -38, 0.1), 0.25)
+    for k in range(1, 6):
+        t = k / 6
+        yy, zz = -56 + 18 * t, 15.4 - 15 * t
+        for s in (-1, 1):
+            dl.boxz('d_wood', cx + s * 1.2 - 0.12, cx + s * 1.2 + 0.12, yy - 0.12, yy + 0.12, -0.4, zz)
+    # halls: a Venetian palace on the west, domed halls on the east, colonnades around the lagoon
+    dl.boxz(D1, -26, -3, -50, -26, 0, 5.5)
+    arch_wall(dl, 'd_win', -25, -4, -26, 0.3, 0, 7, 1.9, 4.6, 0.1, 1)
+    arch_wall(dl, 'd_win', -25, -4, -50, 0.3, 0, 7, 1.9, 4.6, 0.1, -1)
+    arch_wall_x(dl, 'd_win', -49, -27, -3, 0.3, 7, 1.9, 4.6, 0.1, 1)
+    arch_wall_x(dl, 'd_win', -49, -27, -26, 0.3, 7, 1.9, 4.6, 0.1, -1)
+    for i in range(7):
+        dl.boxz('d_win', -3.0, -2.94, -48.5 + i * 3.1, -47.6 + i * 3.1, 7.0, 9.6)
+    dl.boxz(D3, -26, -3, -50, -26, 5.5, 11.5)
+    for i in range(10):
+        dl.boxz('d_win', -24.5 + i * 2.2, -23.6 + i * 2.2, -25.95, -25.9, 7.0, 9.6)
+    dl.boxz(D1, -26.4, -2.6, -50.4, -25.6, 11.5, 12.3)
+    for i in range(12):
+        dl.cyl(D1, (-25.5 + i * 2.0, -26, 12.3), (-25.5 + i * 2.0, -26, 13.4), 0.35, 0.05, 4)
+        dl.cyl(D1, (-25.5 + i * 2.0, -50, 12.3), (-25.5 + i * 2.0, -50, 13.4), 0.35, 0.05, 4)
+    for i in range(12):
+        dl.cyl(D1, (-3, -49.5 + i * 2.0, 12.3), (-3, -49.5 + i * 2.0, 13.4), 0.35, 0.05, 4)
+    bulbs(dl, (-26, -25.6, 12.4), (-3, -25.6, 12.4), 18, 0.24)
+    hall(dl, 54, 86, -40, -24, 10, D1, D2, 'dome', D3, face='x0')
+    hall(dl, 54, 86, -56, -43, 8, D1, D2, 'gable', D3)
+    for xa, xb, ya, yb in ((2, 22, -55, -51.5), (30, 50, -55, -51.5)):
+        dl.boxz(D1, xa, xb, ya, yb, 0, 5)
+        arch_wall(dl, 'd_win', xa + 0.5, xb - 0.5, yb, 0.0, 0, 5, 1.6, 3.8, 0.1, 1)
+        dl.boxz(D2, xa - 0.2, xb + 0.2, ya - 0.2, yb + 0.2, 5, 5.6)
+        minaret(dl, xa + 1, (ya + yb) / 2, 5.6, 7, 0.7, D1, D2, D3); minaret(dl, xb - 1, (ya + yb) / 2, 5.6, 7, 0.7, D1, D2, D3)
+    for x in range(2, 50, 6):
+        for y in (-27.7, -50.3):
+            dl.cyl('d_iron', (x, y, 0.6), (x, y, 4.0), 0.06, 0.05, 6)
+            dl.box('d_bulb', x, y, 4.15, 0.4, 0.4, 0.4)
+    # the pier, with its ballroom out over the water
+    dl.boxz('d_plank', 58, 68, -82, -58, 2.0, 2.4)
+    for yy in range(-80, -57, 4):
+        for xx in (58.5, 63, 67.5):
+            dl.cyl('d_pile', (xx, yy, -0.8), (xx, yy, 2.0), 0.3, None, 6)
+    dl.boxz('d_plank', 52, 74, -93, -82, 2.0, 2.4)
+    for yy in (-92.5, -87.5, -82.5):
+        for xx in (52.5, 58, 63, 68, 73.5):
+            dl.cyl('d_pile', (xx, yy, -0.8), (xx, yy, 2.0), 0.3, None, 6)
+    dl.boxz(D1, 53, 73, -92, -83, 2.4, 8.5)
+    arch_wall(dl, 'd_win', 53.5, 72.5, -83, 3.0, 0, 6, 1.8, 3.8, 0.1, 1)
+    dl.prism(D2, [(52.6, 8.5), (73.4, 8.5), (69, 11.0), (57, 11.0)], -92.4, -82.6, axes='xzy')
+    bulbs(dl, (53, -82.7, 8.7), (73, -82.7, 8.7), 16, 0.26)
+    dl.done()
+
+    ru = B('ruin_dreamland')   # after the fire of May 27, 1911
+    for k in range(70):
+        x = r.uniform(-25, 85); y = r.uniform(-56, -11)
+        h = r.uniform(0.8, 5.5)
+        ru.box('d_char', x, y, h / 2, 0.35, 0.35, h, r.uniform(0, 3), r.uniform(-0.25, 0.25))
+    for k in range(26):
+        x = r.uniform(-24, 84); y = r.uniform(-55, -12)
+        ru.box('d_ash', x, y, 0.25, r.uniform(2, 6), r.uniform(2, 5), 0.5, r.uniform(0, 3))
+    ru.boxz('d_char', bx - 7.6, bx + 7.6, by - 4, by + 4, 0, 3.2)
+    ru.boxz('d_char', bx - 4, bx + 4, by - 7.6, by + 4, 0, 4.5)
+    for yy in range(-80, -57, 4):
+        for xx in (58.5, 63, 67.5):
+            ru.cyl('d_char', (xx, yy, -0.8), (xx, yy, r.uniform(0.6, 1.8)), 0.3, None, 6)
+    for x in range(-26, 86, 3):   # a board fence along Surf Avenue
+        ru.boxz('d_wood', x, x + 2.8, -10.8, -10.6, 0, 2.2)
+    ru.done()
+
+    be = B('beach')
+    umb = ('d_umb1', 'd_umb2', 'd_umb3', 'd_umb4')
+    for k in range(34):
+        x = r.uniform(X0 + 2, X1 - 2); y = r.uniform(-70, -60)
+        if 55 < x < 71:
+            continue
+        be.cyl('d_wood', (x, y, 0), (x, y, 2.4), 0.04, None, 4)
+        be.cyl(umb[k % 4], (x, y, 2.0), (x, y, 2.6), 1.3, 0.05, 8)
+    for x in (-60.0, -10.0, 40.0):   # lifeguard chairs
+        for s in (-1, 1):
+            be.bar('d_wood', (x + s * 0.6, -63, 0), (x + s * 0.4, -63.4, 2.6), 0.1)
+        be.boxz('d_white', x - 0.6, x + 0.6, -63.9, -63.1, 2.6, 2.8)
+    be.boxz('d_plank', X0, X1, -58.6, -56.6, 0, 0.35)   # a plank walk along the top of the beach
+    be.done()
+
+
+# ------------------------------------------------------------------ harbour vessels: cargo steamers, tugs, car floats, container ships
+DIO3 = {'d_wool': '#e9e0cb', 'd_wool2': '#d9cdb2', 'd_singer': '#a65640', 'd_marble': '#f2efe7', 'd_alu': '#cdd1d5', 'd_alu2': '#9da3a9',
+        'd_owtc': '#a7bccb', 'd_owtc2': '#d9e2e8', 'd_gold': '#d4a84a', 'd_ctr1': '#b8432f', 'd_ctr2': '#2f5f8f', 'd_ctr3': '#d9a441', 'd_ctr4': '#3f7a4f',
+        'd_ctr5': '#8a8f94', 'd_ctr6': '#e9e5dc', 'd_redb': '#8f2f24'}
+for k, v in DIO3.items():
+    PALETTE[k] = _lin(v)
+
+
+def ship_hull(b, L, W, z0, z1, m, bow=0.16, stern=0.06):
+    hw = W / 2
+    poly = [(-L / 2, -hw * 0.75), (-L / 2 + L * stern, -hw), (L / 2 - L * bow, -hw), (L / 2 - L * bow * 0.35, -hw * 0.55), (L / 2, 0),
+            (L / 2 - L * bow * 0.35, hw * 0.55), (L / 2 - L * bow, hw), (-L / 2 + L * stern, hw), (-L / 2, hw * 0.75)]
+    b.prism(m, poly, z0, z1, axes='xyz')
+    return poly
+
+
+@model('freighter')
+def m_freighter():   # a cargo steamer, about 125 m: black hull, white house amidships, one funnel, masts and derricks
+    b, L, W = B('freighter'), 125.0, 17.0
+    poly = ship_hull(b, L, W, -1.0, 1.0, 'd_redb')
+    b.prism('d_hullb', poly, 1.0, 9.0, axes='xyz')
+    b.prism('d_wharf', [(x * 0.97, y * 0.92) for x, y in poly], 9.0, 9.15, axes='xyz')
+    b.boxz('d_hullb', 44, 62.5, -5.5, 5.5, 9.0, 11.8)        # forecastle
+    b.boxz('d_hullb', -62.5, -50, -7.5, 7.5, 9.0, 11.8)      # poop
+    b.boxz('cabin', -60, -52, -5, 5, 11.8, 14.2)
+    b.boxz('cabin', -9, 13, -6.8, 6.8, 9.0, 13.2)            # the house amidships
+    b.boxz('cabin', -6, 10, -5.5, 5.5, 13.2, 16.4)
+    b.boxz('cabin', 5, 9.5, -7.6, 7.6, 16.4, 18.6)           # the bridge
+    for s in (-1, 1):
+        b.boxz('win', 5.2, 9.3, s * 7.62 - 0.05, s * 7.62 + 0.05, 17.3, 18.2)
+        for i in range(6):
+            b.boxz('win', -7 + i * 3.4, -6.2 + i * 3.4, s * 6.82 - 0.05, s * 6.82 + 0.05, 10.8, 11.8)
+    b.boxz('win', 9.45, 9.55, -7.0, 7.0, 17.3, 18.2)
+    b.cyl('stack', (-1.5, 0, 16.4), (-2.2, 0, 25.5), 1.9, 1.75, 12)
+    b.cyl('tint', (-2.0, 0, 22.6), (-2.1, 0, 24.2), 1.82, 1.8, 12)
+    for x in (-40, -27, 24, 35):   # hatches
+        b.boxz('roofd', x - 4, x + 4, -4.6, 4.6, 9.0, 10.3)
+    for x in (-33.5, 29.5):        # masts with derrick booms
+        b.cyl('pole', (x, 0, 9.0), (x, 0, 31), 0.45, 0.25, 6)
+        b.boxz('pole', x - 0.8, x + 0.8, -3.4, 3.4, 18, 18.6)
+        for s in (-1, 1):
+            b.bar('pole', (x, s * 1.5, 10), (x + (6 if x > 0 else -6), s * 2.0, 17), 0.35)
+        b.bar('cable', (x, 0, 30), (62 if x > 0 else -2, 0, 12 if x > 0 else 25), 0.08)
+    b.done()
+
+
+@model('tug')
+def m_tug():   # a harbour tug, about 28 m
+    b, L, W = B('tug'), 28.0, 8.0
+    poly = ship_hull(b, L, W, -0.6, 0.6, 'd_redb', bow=0.3, stern=0.2)
+    b.prism('d_hullb', poly, 0.6, 3.2, axes='xyz')
+    b.prism('trunk', [(x * 1.03, y * 1.08) for x, y in poly], 2.6, 3.0, axes='xyz')   # the rope fender all round
+    b.boxz('cabin', -6, 5, -2.6, 2.6, 3.2, 6.0)
+    b.boxz('cabin', 1, 5, -2.2, 2.2, 6.0, 8.0)
+    for s in (-1, 1):
+        b.boxz('win', 1.2, 4.8, s * 2.22 - 0.04, s * 2.22 + 0.04, 6.8, 7.6)
+    b.boxz('win', 4.95, 5.05, -2.0, 2.0, 6.8, 7.6)
+    b.cyl('stack', (-2.5, 0, 6.0), (-2.9, 0, 10.5), 0.95, 0.9, 10)
+    b.cyl('tint', (-2.8, 0, 9.0), (-2.85, 0, 9.9), 0.93, 0.92, 10)
+    b.done()
+
+
+@model('carfloat')
+def m_carfloat():   # a railroad car float: a barge with three tracks of freight cars, about 95 m
+    b, L, W = B('carfloat'), 95.0, 14.0
+    b.boxz('roofd', -L / 2, L / 2, -W / 2, W / 2, -0.8, 1.6)
+    b.boxz('d_wharf', -L / 2 + 0.5, L / 2 - 0.5, -W / 2 + 0.3, W / 2 - 0.3, 1.6, 1.75)
+    cols = ('d_redb', 'd_wagon', 'd_brick3', 'd_shed', 'd_ctr5', 'd_wood')
+    k = 0
+    for y in (-4.4, 0.0, 4.4):
+        x = -L / 2 + 3
+        while x < L / 2 - 14:
+            b.boxz(cols[k % len(cols)], x, x + 12.4, y - 1.45, y + 1.45, 2.4, 6.2)
+            b.boxz('roofd', x, x + 12.4, y - 1.5, y + 1.5, 6.2, 6.45)
+            x += 13.2; k += 1
+    b.done()
+
+
+@model('boxship')
+def m_boxship():   # a container ship, about 210 m, deckhouse aft and boxes stacked forward
+    b, L, W = B('boxship'), 210.0, 30.0
+    poly = ship_hull(b, L, W, -1.0, 1.5, 'd_redb', bow=0.14, stern=0.04)
+    b.prism('d_hullb', poly, 1.5, 14.0, axes='xyz')
+    b.boxz('cabin', -96, -80, -13, 13, 14.0, 34.0)
+    b.boxz('cabin', -94, -84, -15.5, 15.5, 30.5, 33.5)
+    for s in (-1, 1):
+        b.boxz('win', -94, -84, s * 15.52 - 0.05, s * 15.52 + 0.05, 31.4, 32.8)
+        for z in (18, 22, 26):
+            b.boxz('win', -95, -81, s * 13.02 - 0.05, s * 13.02 + 0.05, z, z + 1.2)
+    b.boxz('win', -79.95, -79.85, -12, 12, 31.4, 32.8)
+    b.boxz('stack', -99, -95, -3, 3, 26, 38)
+    b.boxz('tint', -99.1, -94.9, -3.1, 3.1, 34, 36)
+    cols = ('d_ctr1', 'd_ctr2', 'd_ctr3', 'd_ctr4', 'd_ctr5', 'd_ctr6', 'd_ctr1', 'd_ctr2')
+    import random
+    r = random.Random(1956)
+    x = -76.0
+    while x < 78:
+        hh = r.choice((3, 4, 4, 5))
+        for row in range(10):
+            y = -12.6 + row * 2.8
+            for lev in range(hh - (1 if abs(y) > 11 else 0)):
+                b.boxz(r.choice(cols), x, x + 12.0, y - 1.25, y + 1.25, 14.0 + lev * 2.6, 14.0 + lev * 2.6 + 2.45)
+        x += 12.6
+    b.done()
+
+
+# ------------------------------------------------------------------ more record-holding skyscrapers, as close-up landmark models
+def piers(b, w, d, z0, z1, m, step=2.4, t=0.45, proud=0.35, dark='win', gap=0.9):
+    """Vertical piers standing proud of each face, with dark window strips between: the Gothic and Beaux-Arts look."""
+    for sgn in (-1, 1):
+        n = max(2, int(w / step))
+        for i in range(n + 1):
+            x = -w / 2 + i * w / n
+            b.boxz(m, x - t / 2, x + t / 2, sgn * d / 2 - (proud if sgn < 0 else 0), sgn * d / 2 + (proud if sgn > 0 else 0), z0, z1)
+            if i < n:
+                xc = x + w / n / 2
+                b.boxz(dark, xc - (w / n - t) * gap / 2, xc + (w / n - t) * gap / 2, sgn * d / 2 - 0.04, sgn * d / 2 + 0.04, z0 + 0.5, z1 - 0.5)
+        n = max(2, int(d / step))
+        for i in range(n + 1):
+            y = -d / 2 + i * d / n
+            b.boxz(m, sgn * w / 2 - (proud if sgn < 0 else 0), sgn * w / 2 + (proud if sgn > 0 else 0), y - t / 2, y + t / 2, z0, z1)
+            if i < n:
+                yc = y + d / n / 2
+                b.boxz(dark, sgn * w / 2 - 0.04, sgn * w / 2 + 0.04, yc - (d / n - t) * gap / 2, yc + (d / n - t) * gap / 2, z0 + 0.5, z1 - 0.5)
+
+
+def floor_bands(b, w, d, zs, m, proud=0.25, h=0.5):
+    for z in zs:
+        b.boxz(m, -w / 2 - proud, w / 2 + proud, -d / 2 - proud, d / 2 + proud, z, z + h)
+
+
+def pinnacle(b, x, y, z0, h, r, m, cap=None):
+    b.boxz(m, x - r, x + r, y - r, y + r, z0, z0 + h * 0.55)
+    b.cyl(cap or m, (x, y, z0 + h * 0.55), (x, y, z0 + h), r * 1.1, 0.03, 4, )
+
+
+@model('lm_woolworth')
+def m_woolworth():   # Cass Gilbert's "Cathedral of Commerce", 1913: cream terracotta, Gothic piers, copper crown, 241 m
+    b = B('building')
+    W, D, HB = 58.0, 52.0, 108.0
+    b.boxz('d_wool', -W / 2, W / 2, -D / 2, D / 2, 0, HB)
+    piers(b, W, D, 6, HB - 2, 'd_wool', step=2.9, t=0.9, proud=0.4, gap=0.5)
+    b.boxz('d_wool2', -W / 2 - 0.6, W / 2 + 0.6, -D / 2 - 0.6, D / 2 + 0.6, 0, 6)        # the arcaded base
+    floor_bands(b, W, D, (HB - 2,), 'd_wool2', 0.7, 2.0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            pinnacle(b, sx * (W / 2 - 1.2), sy * (D / 2 - 1.2), HB, 9, 1.0, 'd_wool', 'copper')
+    for sx in (-1, 1):   # small hip roofs on the base's wings
+        b.prism('copper', [(-D / 2, HB), (D / 2, HB), (D / 2 - 6, HB + 5), (-D / 2 + 6, HB + 5)], sx * W / 2 - (12 if sx > 0 else 0), sx * W / 2 + (12 if sx < 0 else 0), axes='yzx')
+    T = 27.0
+    b.boxz('d_wool', -T / 2, T / 2, -T / 2, T / 2, HB, 175)
+    piers(b, T, T, HB, 173, 'd_wool', step=2.7, t=0.9, proud=0.45, gap=0.5)
+    floor_bands(b, T, T, (140.0, 172.0), 'd_wool2', 0.5, 1.2)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            pinnacle(b, sx * (T / 2 - 0.9), sy * (T / 2 - 0.9), 175, 12, 1.1, 'd_wool', 'copper')
+    T2 = 22.0
+    b.boxz('d_wool', -T2 / 2, T2 / 2, -T2 / 2, T2 / 2, 175, 200)
+    piers(b, T2, T2, 175, 199, 'd_wool', step=2.2, t=0.8, proud=0.4, gap=0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            pinnacle(b, sx * (T2 / 2 - 0.8), sy * (T2 / 2 - 0.8), 200, 14, 1.0, 'd_wool', 'copper')
+    # the steep copper pyramid with its dormers, lantern and spire
+    b.lathe('copper', [(T2 / 2 * 1.414, 200), (7.0 * 1.414, 220), (3.2 * 1.414, 228)], 4, phase=math.pi / 4)
+    for k in range(4):
+        a = k * math.pi / 2
+        for zz, rr in ((204, 9.6), (212, 7.6), (219, 5.6)):
+            cx, cy = math.cos(a) * rr, math.sin(a) * rr
+            b.box('d_wool', cx, cy, zz + 1.2, 1.4 if k % 2 == 0 else 2.4, 2.4 if k % 2 == 0 else 1.4, 2.6)
+            b.box('d_gold', cx * 1.06, cy * 1.06, zz + 1.6, 0.25 if k % 2 == 0 else 1.2, 1.2 if k % 2 == 0 else 0.25, 1.2)
+    b.boxz('d_wool', -3.2, 3.2, -3.2, 3.2, 228, 233)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.cyl('d_gold', (sx * 3.2, sy * 3.2, 233), (sx * 3.2, sy * 3.2, 236), 0.4, 0.02, 4)
+    b.cyl('d_gold', (0, 0, 233), (0, 0, 241), 1.6, 0.05, 8)
+    b.done()
+
+
+@model('lm_singer')
+def m_singer():   # Ernest Flagg's Singer Building, 1908: brick and limestone tower with a bulbous mansard dome, 187 m
+    b = B('building')
+    b.boxz('stone', -30, 30, -20, 20, 0, 9)
+    b.boxz('d_singer', -30, 30, -20, 20, 9, 40)
+    floor_bands(b, 60, 40, (9.0, 25.0), 'stone', 0.3, 0.8)
+    b.prism('d_slate', [(-20.5, 40), (20.5, 40), (17, 45), (-17, 45)], -30.5, 30.5, axes='yzx')
+    facade_windows(b, [(-30, -20), (30, -20), (30, 20), (-30, 20)], 10, 39, 3.6, 3.4, m='win', wfrac=0.55, hfrac=0.6)
+    T = 20.0
+    b.boxz('d_singer', -T / 2 + 8, T / 2 + 8, -T / 2, T / 2, 45, 165)
+    for sx in (-1, 1):   # limestone quoins up the corners
+        for sy in (-1, 1):
+            b.boxz('stone', 8 + sx * (T / 2 - 0.7) - 0.85, 8 + sx * (T / 2 - 0.7) + 0.85, sy * (T / 2 - 0.7) - 0.85, sy * (T / 2 - 0.7) + 0.85, 45, 165)
+    for face in range(4):   # the tall recessed window bays, with big arched lights at the top
+        a = face * math.pi / 2
+        ca, sa = math.cos(a), math.sin(a)
+        for j in (-1, 0, 1):
+            u = j * 4.6
+            cx, cy = 8 + ca * (T / 2 + 0.03) - sa * u, ca * u + sa * (T / 2 + 0.03)
+            b.box('win', cx, cy, 104, 0.12 if ca else 2.4, 2.4 if ca else 0.12, 108)
+            b.box('win', cx, cy, 158.5, 0.14 if ca else 3.2, 3.2 if ca else 0.14, 9)
+    b.boxz('stone', 8 - T / 2 - 0.6, 8 + T / 2 + 0.6, -T / 2 - 0.6, T / 2 + 0.6, 164, 165.5)
+    # the dome: four curved mansard faces, round windows, a lantern and a flagpole
+    b.lathe('d_slate', [(T / 2 * 1.414, 165.5), (T / 2 * 1.3 * 1.414 / 1.2, 170), (T / 2 * 1.05 * 1.414 / 1.2, 175), (4.2 * 1.414, 179), (2.8 * 1.414, 180.5)], 4, cx=8, phase=math.pi / 4)
+    for face in range(4):
+        a = face * math.pi / 2
+        ca, sa = math.cos(a), math.sin(a)
+        for zz, rr in ((169.5, 11.0), (175.5, 8.4)):
+            b.cyl('stone', (8 + ca * (rr - 0.3), sa * (rr - 0.3), zz), (8 + ca * (rr + 0.25), sa * (rr + 0.25), zz), 1.1, None, 10)
+            b.cyl('win', (8 + ca * (rr + 0.2), sa * (rr + 0.2), zz), (8 + ca * (rr + 0.3), sa * (rr + 0.3), zz), 0.7, None, 10)
+    b.boxz('stone', 8 - 2.6, 8 + 2.6, -2.6, 2.6, 180.5, 184.5)
+    b.lathe('copper', [(2.9 * 1.414, 184.5), (0.5, 187)], 4, cx=8, phase=math.pi / 4)
+    b.cyl('pole', (8, 0, 187), (8, 0, 197), 0.2, 0.1, 6)
+    b.done()
+
+
+@model('lm_metlife')
+def m_metlife():   # the Metropolitan Life Tower, 1909: a marble campanile after St Mark's, with four giant clocks, 213 m
+    b = B('building')
+    W, D = 25.0, 23.0
+    b.boxz('d_marble', -W / 2, W / 2, -D / 2, D / 2, 0, 168)
+    piers(b, W, D, 4, 150, 'd_marble', step=3.1, t=0.9, proud=0.35, gap=0.55)
+    floor_bands(b, W, D, (4.0, 62.0, 98.0, 114.0, 148.0, 166.0), 'd_marble', 0.45, 1.0)
+    for face in range(4):   # the clock faces, 26.5 ft across
+        a = face * math.pi / 2
+        ca, sa = math.cos(a), math.sin(a)
+        px, py = ca * ((W / 2) if abs(ca) > 0.5 else 0), sa * ((D / 2) if abs(sa) > 0.5 else 0)
+        b.cyl('d_white', (px - ca * 0.1, py - sa * 0.1, 106), (px + ca * 0.3, py + sa * 0.3, 106), 4.1, None, 20)
+        b.bar('d_iron', (px + ca * 0.35, py + sa * 0.35, 106), (px + ca * 0.35, py + sa * 0.35, 109.2), 0.35)
+        b.bar('d_iron', (px + ca * 0.35, py + sa * 0.35, 106), (px + ca * 0.35 - sa * 2.2, py + sa * 0.35 + ca * 2.2, 106), 0.35)
+        for k in range(12):
+            t = k * math.pi / 6
+            ox, oz = math.cos(t) * 3.6, math.sin(t) * 3.6
+            b.box('d_iron', px + ca * 0.32 - sa * ox, py + sa * 0.32 + ca * ox, 106 + oz, 0.3, 0.3, 0.3)
+    # the loggia below the cornice
+    for face in range(4):
+        a = face * math.pi / 2
+        ca, sa = math.cos(a), math.sin(a)
+        L2 = (D if abs(ca) > 0.5 else W)
+        for j in range(5):
+            u = -L2 / 2 + (j + 0.5) * L2 / 5
+            if abs(ca) > 0.5:
+                px, py = ca * (W / 2 + 0.05), u
+            else:
+                px, py = u, sa * (D / 2 + 0.05)
+            b.box('win', px, py, 157, 0.15 if abs(ca) > 0.5 else 2.6, 2.6 if abs(ca) > 0.5 else 0.15, 8)
+    b.boxz('d_marble', -W / 2 - 1.0, W / 2 + 1.0, -D / 2 - 1.0, D / 2 + 1.0, 166, 168.5)
+    b.prism('d_slate', [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2)], 168.5, 170, axes='xyz')
+    b.lathe('d_slate', [((W / 2) * 1.414, 170), (4.0 * 1.414, 195)], 4, phase=math.pi / 4, sx=1.0, sy=D / W)
+    b.boxz('d_gold', -3.5, 3.5, -3.5, 3.5, 195, 202)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.cyl('d_gold', (sx * 3.5, sy * 3.5, 195), (sx * 3.5, sy * 3.5, 202), 0.45, 0.45, 6)
+    b.sphere('d_gold', (0, 0, 204), 3.0, 12, 8, 1, 1, 0.9)
+    b.cyl('d_gold', (0, 0, 206), (0, 0, 213), 0.5, 0.05, 6)
+    b.done()
+
+
+@model('lm_wtc')
+def m_wtc():   # the Twin Towers, 1970–1973: 110 floors each, narrow aluminium-clad columns; the North Tower's antenna from 1978
+    b = B('building')
+    S = 63.4
+    for (cx, cy, H) in ((-44.0, 63.0, 417.0), (44.0, -63.0, 415.0)):   # North Tower (with the antenna) and South Tower
+        b.boxz('d_alu2', cx - S / 2, cx + S / 2, cy - S / 2, cy + S / 2, 0, H)
+        n = 59
+        for sgn in (-1, 1):
+            for i in range(n):
+                t = -S / 2 + (i + 0.5) * S / n
+                b.boxz('d_alu', cx + t - 0.28, cx + t + 0.28, cy + sgn * S / 2 - 0.25, cy + sgn * S / 2 + 0.25, 18, H)
+                b.boxz('d_alu', cx + sgn * S / 2 - 0.25, cx + sgn * S / 2 + 0.25, cy + t - 0.28, cy + t + 0.28, 18, H)
+        for i in range(19):   # the "trident" columns at the base merge three into one
+            t = -S / 2 + (i + 0.5) * S / 19
+            for sgn in (-1, 1):
+                b.boxz('d_alu', cx + t - 0.9, cx + t + 0.9, cy + sgn * S / 2 - 0.3, cy + sgn * S / 2 + 0.3, 0, 18)
+                b.boxz('d_alu', cx + sgn * S / 2 - 0.3, cx + sgn * S / 2 + 0.3, cy + t - 0.9, cy + t + 0.9, 0, 18)
+        for z in (27.0, 155.0, 283.0, 404.0):   # mechanical floors: bands of louvres
+            b.boxz('d_alu2', cx - S / 2 - 0.3, cx + S / 2 + 0.3, cy - S / 2 - 0.3, cy + S / 2 + 0.3, z, z + 6.5)
+        b.boxz('d_alu', cx - S / 2, cx + S / 2, cy - S / 2, cy + S / 2, H, H + 0.6)
+    b.done()
+    a = B('antenna')
+    a.boxz('d_alu2', -44 - 7, -44 + 7, 63 - 7, 63 + 7, 417.6, 421)
+    a.cyl('d_alu', (-44, 63, 421), (-44, 63, 470), 2.4, 1.6, 8)
+    a.cyl('d_alu', (-44, 63, 470), (-44, 63, 527), 1.2, 0.3, 8)
+    for z in (440, 470, 500):
+        a.cyl('d_alu2', (-44, 63, z), (-44, 63, z + 1.5), 3.2, 3.2, 8)
+    a.done()
+
+
+@model('lm_owtc')
+def m_owtc():   # One World Trade Center, 2014: a square that twists into eight tall triangles; 1,776 ft with the spire
+    b = B('building')
+    S, z0, H = 61.0, 56.0, 417.0
+    b.boxz('d_owtc2', -S / 2, S / 2, -S / 2, S / 2, 0, z0)     # the base, clad in glass fins
+    for i in range(30):
+        t = -S / 2 + (i + 0.5) * S / 30
+        for sgn in (-1, 1):
+            b.boxz('d_owtc', t - 0.3, t + 0.3, sgn * S / 2 - 0.2, sgn * S / 2 + 0.2, 2, z0)
+            b.boxz('d_owtc', sgn * S / 2 - 0.2, sgn * S / 2 + 0.2, t - 0.3, t + 0.3, 2, z0)
+    bm = b.bm
+    R0 = S / 2
+    bot = [bm.verts.new((R0 * sx, R0 * sy, z0)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    rt = S * 0.5 / math.sqrt(2) * 1.1
+    top = [bm.verts.new((rt * math.cos(a), rt * math.sin(a), H)) for a in (-math.pi / 2, 0, math.pi / 2, math.pi)]
+    faces = []
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append(bm.faces.new([bot[i], bot[j], top[j]]))           # the tall triangles
+        faces.append(bm.faces.new([bot[i], top[j], top[i]]))
+    faces.append(bm.faces.new(top))
+    mi = b._mi('d_owtc')
+    for f in faces:
+        f.material_index = mi
+    # the edges where the triangles meet catch the light
+    for i in range(4):
+        j = (i + 1) % 4
+        b.bar('d_owtc2', bot[i].co[:], top[j].co[:], 0.6)
+        b.bar('d_owtc2', bot[j].co[:], top[j].co[:], 0.6)
+    b.boxz('d_owtc2', -rt * 0.72, rt * 0.72, -rt * 0.72, rt * 0.72, H, H + 3)
+    b.cyl('d_alu', (0, 0, H + 3), (0, 0, H + 20), 3.2, 3.2, 12)
+    b.cyl('d_alu', (0, 0, H + 20), (0, 0, 541.3), 1.5, 0.25, 8)
+    for z in (H + 30, H + 60, H + 90):
+        b.cyl('d_alu2', (0, 0, z), (0, 0, z + 1.2), 2.6, 2.6, 8)
+    b.done()
+
+
 print('done')

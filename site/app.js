@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initLife } from './life.js';
+import { createMusic } from './music.js';
 
 {
 const $ = s => document.querySelector(s);
@@ -1140,9 +1141,11 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       placed.push([sx, sy]); s.el.style.display = ''; s.el.style.transform = `translate(${sx}px,${sy}px)`;
     }
     const cdist0 = camera.position.distanceTo(controls.target), win = cdist0 < 5 ? 1e4 : cdist0 < 14 ? 120 : cdist0 < 40 ? 40 : 12;
+    const mxy = life && life.momentXY ? life.momentXY() : null;   // during a moment, keep markers off its subject
+    const nearM = (x, y) => mxy && Math.hypot(x - mxy[0], y - mxy[1]) < 0.9;
     for (const m of evMarks) {
       const age = ST.year - m.t;
-      if (!ST.layers.markers || age < 0 || age > win) { m.el.style.display = 'none'; continue; }
+      if (!ST.layers.markers || age < 0 || age > win || nearM(m.x, m.y)) { m.el.style.display = 'none'; continue; }
       PV.set(m.x, gy(m.x, m.y) + 0.03, -m.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
       if (PV.z > 1 || sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 26)) { m.el.style.display = 'none'; continue; }
@@ -1151,7 +1154,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       m.el.style.opacity = nw ? 1 : Math.max(0.55, 1 - age / 200);
     }
     const cb = [];
-    for (const c of callouts) { put(c.el, c.x, c.y, c.lm ? c.lm.top * bScale() / 1000 + 0.02 : 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else cb.push(r); }
+    for (const c of callouts) { if (mxy) { c.el.style.display = 'none'; continue; } put(c.el, c.x, c.y, c.lm ? c.lm.top * bScale() / 1000 + 0.02 : 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else cb.push(r); }
     const boxes = []; const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
     for (const L of lmLabels) {
       const l = L.l;
@@ -1458,7 +1461,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1499,6 +1502,8 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     ['Close-up: Statue of Liberty', { ll: [-74.0445, 40.6892], dist: 1.5, elev: 22, azim: 225 }], ['Close-up: Brooklyn Bridge', { ll: [-73.9969, 40.7061], dist: 2.2, elev: 24, azim: 250 }],
     ["Close-up: Hell's Kitchen & the West Side", { ll: [-73.996, 40.761], dist: 3.0, elev: 34, azim: 215 }], ['Close-up: Flatiron & Madison Square', { ll: [-73.9897, 40.7411], dist: 1.5, elev: 28, azim: 200 }],
     ['Close-up: Lower East Side, 1900 (miniature)', { ll: [-73.9887, 40.7182], dist: 1.25, elev: 26, azim: 205, year: [1880, 1931, 1900.5] }],
+    ['Close-up: Brooklyn Bridge, opening day 1883 (miniature)', { ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] }],
+    ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
   ];
 
@@ -1648,7 +1653,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       <h4>Captions</h4>
       <label class="sl"><span>Caption hold</span><input type="range" min="1" max="8" step="0.5" value="${ST.hold}" data-r="hold"><b>${ST.hold} s</b></label>
       <p class="kbd">How long a caption stays on the map after its year has passed.</p>
-      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves)</p>`;
+      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music</p>`;
   }
   $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = true; popV.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
   popS.addEventListener('click', ev => {
@@ -1675,6 +1680,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (ev.key === 'c' || ev.key === 'C') { ST.cam = ST.cam === 'cine' ? 'follow' : 'cine'; ST.blur = ST.cam === 'cine'; FOL.pausedUntil = 0; return note('Camera', ST.cam === 'cine' ? 'Cinematic' : 'Following the action'); }
     if (ev.key === 'b' || ev.key === 'B') { ST.blur = !ST.blur; return note('Look', ST.blur ? 'Miniature blur' : 'Sharp everywhere'); }
     if (ev.key === 'x' || ev.key === 'X') { setExhibit(!ST.exhibit); return; }
+    if (ev.key === 'm' || ev.key === 'M') { toggleMusic(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); $('#play').click(); }
     if (ev.key === 'ArrowRight') { ev.preventDefault(); stepYear(1); }
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepYear(-1); }
@@ -2148,7 +2154,7 @@ void main(){
   $('#mapsrc').addEventListener('click', () => { if (scanInfo.era) openMapView(scanInfo.era.id); else if (ERAS_M.length) openMapView(ERAS_M[0].id); });
 
   life = initLife({ scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '2', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '2', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [], maskMats: [lmMat, lmGhost],
     setBuildingMask: m => { if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
     bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
   updateSpot(); if (tab === 'story') renderPanel();
@@ -2186,7 +2192,12 @@ void main(){
   }
   requestAnimationFrame(frame);
   $('#exBtn').onclick = () => setExhibit(true);
+  // music: In the Hall of the Mountain King, synthesised in the browser (M)
+  const music = createMusic();
+  const musicBtn = $('#musicBtn');
+  const toggleMusic = () => { let on = false; try { on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } };
+  if (musicBtn) musicBtn.onclick = toggleMusic;
   $('#exhibit .exit').onclick = () => setExhibit(false);
-  window.__npt = { setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }

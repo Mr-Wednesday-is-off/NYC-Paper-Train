@@ -156,12 +156,12 @@
     { id: 'wtc', name: 'World Trade Center Twin Towers', lon: -74.01315, lat: 40.7112, rot: G, start: 1966.6, done: 1973.26, gone: 2001.693, noGhost: true, date: '1970–1973; destroyed September 11, 2001',
       h: [1368, 417], by: 'Minoru Yamasaki, for the Port Authority of New York and New Jersey', kind: 'Skyscrapers', record: "World's tallest buildings, 1970–1973",
       facts: ['Two 110-story towers. The North Tower (1,368 feet) passed the Empire State Building in 1970 to become the tallest building in the world; the South Tower (1,362 feet) followed.', 'Dirt dug out for the foundations was used to make new land in the Hudson — that is where Battery Park City came from.', 'On September 11, 2001, terrorists crashed hijacked airliners into both towers, and they collapsed. 2,753 people were killed at the World Trade Center. The PATH station and the subway lines below were destroyed and rebuilt.', 'Since 2011, the two pools of the 9/11 Memorial sit in the towers\' footprints.'],
-      parts: [['box', 63.4, 63.4, 417, -27, 74, 0], ['box', 63.4, 63.4, 415, 27, -74, 0], ['cyl', 1.5, 110, -27, 74, 417, 1, 6, { since: 1978.5 }]] },
+      parts: [['box', 63.4, 63.4, 417, -44, -63, 0], ['box', 63.4, 63.4, 415, 44, 63, 0], ['cyl', 1.5, 110, -44, -63, 417, 1, 6, { since: 1978.5 }]] },   // North Tower (with the antenna) to the north
 
     { id: 'memorial', name: 'National September 11 Memorial', lon: -74.01315, lat: 40.7112, rot: G, start: 2011.69, done: 2011.7, date: 'September 11, 2011',
       h: null, by: 'Michael Arad and Peter Walker', kind: 'Memorial',
       facts: ['Two pools, each nearly an acre, set into the footprints of the Twin Towers, with the largest man-made waterfalls in North America running down their sides.', 'The names of the 2,983 people killed on September 11, 2001 and in the 1993 World Trade Center bombing are cut into the bronze edges.'],
-      parts: [['pool', 60, 60, -27, 74], ['pool', 60, 60, 27, -74]] },
+      parts: [['pool', 60, 60, -44, -63], ['pool', 60, 60, 44, 63]] },
 
     { id: 'owtc', name: 'One World Trade Center', lon: -74.0133, lat: 40.7130, rot: G, start: 2006.32, done: 2014.84, date: 'November 3, 2014',
       h: [1368, 417], tip: [1776, 541], by: 'David Childs (Skidmore, Owings & Merrill)', kind: 'Skyscraper', excl: 45, record: 'Tallest building in the Western Hemisphere',

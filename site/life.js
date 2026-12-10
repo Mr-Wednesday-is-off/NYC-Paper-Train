@@ -67,14 +67,14 @@ export function initLife(C) {
   }
   const mats = new Map();
   function paper(name, own) {   // named parts take the app's palette; anything else keeps the colour it was modelled with
-    if (!mats.has(name)) mats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 }));
+    if (!mats.has(name)) mats.set(name, maskify(new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 })));
     return mats.get(name);
   }
   function dress(root, shadows = true) {
     root.traverse(m => {
       if (!m.isMesh) return;
       const n = m.material.name || '';
-      m.material = paper(n, m.material.color); m.userData.matName = n;
+      m.material = paper(n, m.material.color); m.userData.matName = n; m.customDepthMaterial = maskDepth;
       m.castShadow = shadows && !THIN.test(n) && !THIN.test(m.name); m.receiveShadow = true;
     });
     return root;
@@ -98,7 +98,7 @@ export function initLife(C) {
       root.traverse(m => {
         if (!m.isMesh) return;
         const g = toFloat(m.geometry); g.applyMatrix4(m.matrixWorld);
-        const n = g.attributes.position.count, nm = m.material.name || '', c = new THREE.Color(COLORS[nm] ?? 0xdddddd), tint = /^(tint|leaf|roof)/.test(nm) ? 1 : 0;
+        const n = g.attributes.position.count, nm = m.material.name || '', c = COLORS[nm] != null ? new THREE.Color(COLORS[nm]) : (m.material.color ? m.material.color.clone() : new THREE.Color(0xdddddd)), tint = /^(tint|leaf|roof)/.test(nm) ? 1 : 0;
         const col = new Float32Array(n * 4); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b, tint], i * 4);
         g.setAttribute('color', new THREE.BufferAttribute(col, 4)); geos.push(g);
       });
@@ -122,6 +122,39 @@ export function initLife(C) {
 #endif`;
   const tintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   tintMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', tintChunk); };
+  // inside the footprint of a raised diorama, the map's own models (bridges, boats, trains, trees) step aside
+  function maskify(mat) {
+    const prev = Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null;
+    mat.onBeforeCompile = (sh, r) => {
+      if (prev) prev(sh, r);
+      sh.uniforms.uMask = C.ribbonU.uMask; sh.uniforms.uMaskH = C.ribbonU.uMaskH;
+      sh.vertexShader = 'varying vec2 vMaskP;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  { vec4 mw = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    mw = instanceMatrix * mw;
+  #endif
+    mw = modelMatrix * mw; vMaskP = vec2( mw.x, -mw.z ); }`);
+      sh.fragmentShader = 'uniform vec4 uMask; uniform vec3 uMaskH; varying vec2 vMaskP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+  if ( uMaskH.z > 0.5 ) { vec2 dm = vMaskP - uMask.xy; if ( abs( dm.x * uMask.z + dm.y * uMask.w ) < uMaskH.x && abs( -dm.x * uMask.w + dm.y * uMask.z ) < uMaskH.y ) discard; }`);
+    };
+    const key = 'mask|' + (prev ? prev.toString() : '');
+    mat.customProgramCacheKey = () => key;
+    return mat;
+  }
+  maskify(tintMat);
+  const maskDepth = maskify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+  for (const m of C.maskMats || []) maskify(m);
+  // the dioramas' own materials: never masked, and they keep their modelled colours
+  const dioMats = new Map();
+  function dioMat(name, own) {
+    if (!dioMats.has(name)) {
+      const bulb = name === 'd_bulb';
+      dioMats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: bulb ? 0.5 : 0.85, metalness: 0, emissive: bulb ? 0x6b5a2a : 0x000000 }));
+    }
+    return dioMats.get(name);
+  }
+  const dioTint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  dioTint.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', tintChunk); };
   function instanced(geo, n, mat = tintMat) {
     const m = new THREE.InstancedMesh(geo, mat, n);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -215,41 +248,147 @@ export function initLife(C) {
   }
 
   // ---------------- boats ----------------
-  const BT = { ferry: null, sloop: null, ready: false };
+  // Harbour traffic follows routes found through the water: a search over a grid of the map's water joins a
+  // few anchor points, keeping to the middle of the channel, so boats run up the rivers instead of over land.
+  // Ships also tie up at the piers, and from 1956 container ships work Port Newark.
   const toKm = pts => pts.map(p => ll(p[0], p[1]));
-  const FER = (C.FERRIES || []).map(([n, a, b, pts]) => ({ n, o: dy(a), c: dy(b), path: makePath(toKm(pts)) }));
-  const SAILS = [   // harbour traffic before steam took over; Henry Hudson's Half Moon in 1609
-    { o: 1609, c: 1611, big: 1.6, path: makePath(toKm([[-74.04, 40.6], [-74.047, 40.655], [-74.03, 40.698], [-74.018, 40.74], [-74.0, 40.79], [-73.973, 40.835], [-73.945, 40.88]])) },
-    { o: 1624, c: 1880, path: makePath(toKm([[-74.06, 40.655], [-74.045, 40.68], [-74.025, 40.695], [-74.035, 40.672], [-74.06, 40.655]])) },
-    { o: 1624, c: 1880, path: makePath(toKm([[-74.018, 40.705], [-74.022, 40.73], [-74.015, 40.76], [-74.0, 40.79]])) },
-    { o: 1640, c: 1880, path: makePath(toKm([[-74.003, 40.701], [-73.985, 40.707], [-73.97, 40.722], [-73.963, 40.742], [-73.95, 40.762]])) },
-    { o: 1660, c: 1900, path: makePath(toKm([[-74.03, 40.62], [-74.04, 40.64], [-74.06, 40.645], [-74.075, 40.632]])) },
-    { o: 1700, c: 1880, path: makePath(toKm([[-74.07, 40.64], [-74.05, 40.664], [-74.03, 40.69]])) },
+  const BT = { ready: false, built: false, m: {}, lanes: {}, fer: [], docks: [], grid: null };
+  const VL = { sloop: 13, ferry: 64, freighter: 125, tug: 28, carfloat: 95, boxship: 210 };   // lengths in metres
+  const VCOUNT = { sloop: 12, ferry: 12, freighter: 18, tug: 10, carfloat: 8, boxship: 10 };
+  const FERRY_PTS = (C.FERRIES || []).map(([n, a, b, pts]) => ({ n, o: dy(a), c: dy(b), pts: pts.map(p => ll(p[0], p[1])) }));
+  const LANES = {   // anchor points (lon, lat), joined through the water
+    hudson: [[-74.045, 40.60], [-74.03, 40.69], [-74.017, 40.745], [-73.99, 40.80], [-73.955, 40.85], [-73.93, 40.905]],
+    east: [[-74.012, 40.699], [-73.997, 40.7055], [-73.975, 40.711], [-73.968, 40.735], [-73.955, 40.758], [-73.937, 40.778], [-73.915, 40.792], [-73.88, 40.799], [-73.84, 40.803], [-73.79, 40.80]],
+    kvk: [[-74.04, 40.655], [-74.09, 40.643], [-74.135, 40.652], [-74.148, 40.685]],
+    sea: [[-74.045, 40.60], [-74.02, 40.565], [-73.97, 40.53]],
+    harbor: [[-74.06, 40.655], [-74.045, 40.68], [-74.025, 40.695]],
+  };
+  const TRAFFIC = [   // [lane, vessel, from, to, how many, speed, colour, size]
+    ['hudson', 'sloop', 1609, 1611, 1, 0.8, null, 1.6],   // Henry Hudson's Half Moon
+    ['hudson', 'sloop', 1624, 1900, 2, 0.8], ['east', 'sloop', 1640, 1890, 2, 0.8], ['harbor', 'sloop', 1624, 1880, 2, 0.7], ['sea', 'sloop', 1660, 1880, 1, 0.8],
+    ['hudson', 'ferry', 1825, 1950, 1, 1.2, '#f3efe4'],   // river steamboats
+    ['hudson', 'freighter', 1875, 1975, 2, 1], ['east', 'freighter', 1875, 1965, 2, 1], ['sea', 'freighter', 1875, 2000, 3, 1], ['kvk', 'freighter', 1915, 1975, 1, 1],
+    ['hudson', 'tug', 1880, 2027, 2, 1.2, '#c8402f'], ['east', 'tug', 1880, 2027, 2, 1.2, '#2f4a7a'], ['kvk', 'tug', 1900, 2027, 1, 1.2, '#c8402f'],
+    ['sea', 'boxship', 1957, 2027, 2, 1], ['kvk', 'boxship', 1957, 2027, 2, 0.9],
   ];
-  Promise.all([merged('ferry'), merged('sloop')]).then(([f, s]) => { BT.ferry = instanced(f, 12); BT.sloop = instanced(s, 12); BT.ready = true; }).catch(e => console.warn('boats unavailable', e));
+  const DOCKS = [   // ships at their piers: lon, lat, vessel, from, to
+    [-74.0118, 40.7372, 'freighter', 1880, 1970], [-74.0108, 40.7442, 'freighter', 1880, 1970], [-74.0072, 40.7528, 'freighter', 1890, 1970],
+    [-74.0035, 40.6935, 'freighter', 1880, 1980], [-74.0135, 40.6830, 'freighter', 1880, 1980], [-74.0268, 40.7418, 'freighter', 1880, 1970],
+    [-74.1455, 40.6905, 'freighter', 1915, 1960], [-74.1505, 40.6820, 'boxship', 1956.3, 2027], [-74.1525, 40.6720, 'boxship', 1962, 2027], [-74.1545, 40.6630, 'boxship', 1975, 2027],
+  ];
+  Promise.all(Object.keys(VL).map(n => merged(n))).then(gs => {
+    Object.keys(VL).forEach((n, i) => { BT.m[n] = instanced(gs[i], VCOUNT[n]); BT.m[n].castShadow = true; });
+    BT.ready = true;
+  }).catch(e => console.warn('boats unavailable', e));
+
+  function buildWater() {   // the water grid, how far each cell is from land, and the route finder
+    const X0 = -17, Y0 = -23, S = 0.08, W = Math.ceil(34 / S), H = Math.ceil(46 / S);
+    const wet = new Uint8Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) wet[j * W + i] = HG(X0 + (i + 0.5) * S, Y0 + (j + 0.5) * S) <= 0.05 ? 1 : 0;
+    const D = new Float32Array(W * H);
+    for (let k = 0; k < W * H; k++) D[k] = wet[k] ? 1e6 : 0;
+    const R2 = Math.SQRT2;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (!D[k]) continue; let v = D[k];
+      if (i > 0) v = Math.min(v, D[k - 1] + 1); if (j > 0) { v = Math.min(v, D[k - W] + 1); if (i > 0) v = Math.min(v, D[k - W - 1] + R2); if (i < W - 1) v = Math.min(v, D[k - W + 1] + R2); } D[k] = v; }
+    for (let j = H - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) { const k = j * W + i; if (!D[k]) continue; let v = D[k];
+      if (i < W - 1) v = Math.min(v, D[k + 1] + 1); if (j < H - 1) { v = Math.min(v, D[k + W] + 1); if (i < W - 1) v = Math.min(v, D[k + W + 1] + R2); if (i > 0) v = Math.min(v, D[k + W - 1] + R2); } D[k] = v; }
+    const cell = (x, y) => { const i = Math.floor((x - X0) / S), j = Math.floor((y - Y0) / S); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; };
+    const ctr = k => [X0 + (k % W + 0.5) * S, Y0 + (Math.floor(k / W) + 0.5) * S];
+    function snap(x, y, minD = 2, maxD = 1e6, r = 14) {   // the nearest water cell at least minD cells from land
+      const k0 = cell(x, y); if (k0 < 0) return -1;
+      const i0 = k0 % W, j0 = Math.floor(k0 / W); let best = -1, bd = 1e9;
+      for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= W || j >= H) continue; const k = j * W + i;
+        if (D[k] >= minD && D[k] <= maxD) { const dd = di * di + dj * dj - D[k] * 0.02; if (dd < bd) { bd = dd; best = k; } } }
+      return best;
+    }
+    function route(a, b, minD) {   // A* from cell a to cell b through water, preferring the middle of the channel
+      const N = W * H, g = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+      const heap = [], push = (k, f) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+      const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top[1]; };
+      const bi = b % W, bj = Math.floor(b / W), hh = k => Math.hypot(k % W - bi, Math.floor(k / W) - bj);
+      g[a] = 0; push(a, hh(a));
+      const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, R2], [1, -1, R2], [-1, 1, R2], [-1, -1, R2]];
+      while (heap.length) {
+        const k = pop(); if (done[k]) continue; done[k] = 1; if (k === b) break;
+        const i = k % W, j = Math.floor(k / W);
+        for (const [di, dj, c] of NB) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue; const n = jj * W + ii;
+          if (done[n] || D[n] < minD) continue; const ng = g[k] + c * (1 + 3 / (0.5 + D[n])); if (ng < g[n]) { g[n] = ng; from[n] = k; push(n, ng + hh(n)); } }
+      }
+      if (from[b] < 0 && a !== b) return null;
+      const out = []; for (let k = b; k >= 0; k = from[k]) { out.push(ctr(k)); if (k === a) break; }
+      return out.reverse();
+    }
+    function smoothPath(pts) {   // thin the grid steps out, then round the corners
+      let p = pts.filter((_, i) => i % 4 === 0 || i === pts.length - 1);
+      for (let it = 0; it < 3; it++) { const q = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const [ax, ay] = p[i], [bx, by] = p[i + 1]; q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } q.push(p[p.length - 1]); p = q; }
+      return p;
+    }
+    function join(anchors, minD = 2) {
+      const ks = anchors.map(([x, y]) => snap(x, y, minD)); if (ks.some(k => k < 0)) return null;
+      let pts = [];
+      for (let i = 0; i < ks.length - 1; i++) { const seg = route(ks[i], ks[i + 1], minD) || route(ks[i], ks[i + 1], 1) || route(ks[i], ks[i + 1], 0.5); if (!seg) return null; pts = pts.concat(i ? seg.slice(1) : seg); }
+      return pts.length > 1 ? makePath(smoothPath(pts)) : null;
+    }
+    const gradHeading = k => { const i = k % W, j = Math.floor(k / W), d = (ii, jj) => D[Math.max(0, Math.min(H - 1, jj)) * W + Math.max(0, Math.min(W - 1, ii))]; return Math.atan2(d(i, j + 1) - d(i, j - 1), d(i + 1, j) - d(i - 1, j)) + Math.PI / 2; };
+    return { cell, ctr, snap, join, D, gradHeading, distAt: (x, y) => { const k = cell(x, y); return k < 0 ? 0 : D[k] * S; } };
+  }
+  function buildRoutes() {
+    if (!(HG(-0.33, 8.7) > 1)) return false;   // wait for the terrain (a point in Central Park should be land)
+    const G = BT.grid = buildWater();
+    for (const [name, a] of Object.entries(LANES)) { const P = G.join(a.map(p => ll(p[0], p[1]))); if (P) BT.lanes[name] = P; }
+    BT.fer = FERRY_PTS.map(f => ({ ...f, path: G.join(f.pts, 1) })).filter(f => f.path);
+    BT.docks = DOCKS.map(([lon, lat, v, o, c]) => { const [x, y] = ll(lon, lat), k = G.snap(x, y, 1, 3, 10); if (k < 0) return null; const [cx, cy] = G.ctr(k); return { x: cx, y: cy, h: G.gradHeading(k), v, o, c }; }).filter(Boolean);
+    BT.built = true; return true;
+  }
   const boatState = new Map();
   function updateBoats(now, dt) {
     if (!BT.ready) return;
     const y = ST.year, dist = camDist(), on = ST.layers.trains !== false && dist < 34 && !ST.flat;
-    BT.ferry.visible = BT.sloop.visible = on; if (!on) return;
-    const w = C.ribbonU.uWidth.value, k = Math.max(1, 0.32 * w * 1000 / 2.8), sc = k / 1000;
-    let nf = 0, ns = 0;
-    const run = (key, P, speed, pause) => {
-      let st = boatState.get(key); if (!st) { st = { d: Math.random() * P.len, dir: Math.random() > 0.5 ? 1 : -1, wait: 0 }; boatState.set(key, st); }
-      if (st.wait > 0) st.wait -= dt; else st.d += st.dir * speed * dt;
-      if (st.d > P.len) { st.d = P.len; st.dir = -1; st.wait = pause; } else if (st.d < 0) { st.d = 0; st.dir = 1; st.wait = pause; }
-      const a = P.at(st.d); return [a, a.h + (st.dir < 0 ? Math.PI : 0)];
-    };
-    FER.forEach((f, i) => {
+    for (const m of Object.values(BT.m)) m.visible = on;
+    if (!on) return;
+    if (!BT.built && !buildRoutes()) return;
+    const kb = Math.max(1.4, Math.min(23, dist * 0.9)), minL = 0.03 + dist * 0.012, maxL = Math.min(1.0, 0.15 + dist * 0.045);
+    const scaleFor = (v, size = 1) => { const L = VL[v] / 1000, Lv = Math.max(minL * Math.min(1, VL[v] / 60 + 0.4), Math.min(maxL, L * kb * size)); return [Lv / VL[v], Lv]; };
+    const cnt = {}; for (const n in VL) cnt[n] = 0;
+    const put = (v, x, yy, h, s, col) => { const m = BT.m[v], i = cnt[v]; if (i >= VCOUNT[v]) return; setInst(m, i, x, 0.004, yy, h, s, s * 1.2, col); cnt[v] = i + 1; };
+    const sp = 0.035 + dist * 0.008;
+    // through traffic: each boat runs the lane end to end, fading in and out at the ends, then comes back the other way
+    TRAFFIC.forEach(([lane, v, o, c, n, rel, col, size], ti) => {
+      const P = BT.lanes[lane]; if (!P || y < o || y >= c) return;
+      for (let j = 0; j < n; j++) {
+        const key = 't' + ti + '_' + j; let st = boatState.get(key);
+        if (!st) { st = { u: (j + Math.random() * 0.5) / n, dir: j % 2 ? -1 : 1 }; boatState.set(key, st); }
+        st.u += st.dir * sp * rel * dt / P.len;
+        if (st.u > 1) { st.u = 1; st.dir = -1; } else if (st.u < 0) { st.u = 0; st.dir = 1; }
+        const a = P.at(st.u * P.len), fade = smooth(0, 0.04, Math.min(st.u, 1 - st.u));
+        const [s] = scaleFor(v, size); const h = a.h + (st.dir < 0 ? Math.PI : 0);
+        put(v, a.x, a.y, h, s * Math.max(0.001, fade), col ?? null);
+        if (v === 'tug' && y < 1975 && j === 0) {   // a car float lashed alongside, carrying freight cars across the harbour
+          const [s2, Lv2] = scaleFor('carfloat'); const off = (Lv2 * 14 / 95 + s * 8000 / 1000) * 0.55;
+          put('carfloat', a.x - Math.sin(h) * off, a.y + Math.cos(h) * off, h, s2 * Math.max(0.001, fade), null);
+        }
+      }
+    });
+    // ferries: back and forth between their landings, pausing at each, never running up onto the shore
+    BT.fer.forEach((f, i) => {
       if (y < f.o || y >= f.c) return;
-      for (let j = 0; j < 2; j++) { const [a, h] = run('f' + i + j, f.path, 1.4 * w, 2.5); setInst(BT.ferry, nf++, a.x, 0.004, a.y, h, sc, sc * 1.2, /Staten/.test(f.n) && y >= 1981 ? '#e46a1f' : y >= 1880 ? '#f3efe4' : '#6a4a34'); }
+      const P = f.path, [s, Lv] = scaleFor('ferry'), lo = Math.min(P.len / 2, Lv * 0.55), hi = Math.max(P.len / 2, P.len - Lv * 0.55);
+      for (let j = 0; j < 2; j++) {
+        const key = 'f' + i + j; let st = boatState.get(key);
+        if (!st) { st = { d: lo + (hi - lo) * (j ? 0.75 : 0.25), dir: j ? -1 : 1, wait: 0 }; boatState.set(key, st); }
+        if (st.wait > 0) st.wait -= dt; else st.d += st.dir * sp * 1.2 * dt;
+        if (st.d > hi) { st.d = hi; st.dir = -1; st.wait = 3; } else if (st.d < lo) { st.d = lo; st.dir = 1; st.wait = 3; }
+        const a = P.at(st.d);
+        put('ferry', a.x, a.y, a.h + (st.dir < 0 ? Math.PI : 0), s, /Staten/.test(f.n) && y >= 1981 ? '#e46a1f' : y >= 1880 ? '#f3efe4' : '#6a4a34');
+      }
     });
-    SAILS.forEach((s, i) => {
-      if (y < s.o || y >= s.c) return;
-      const [a, h] = run('s' + i, s.path, 0.9 * w, 4); const ks = sc * 2.2 * (s.big || 1);
-      setInst(BT.sloop, ns++, a.x, 0.004, a.y, h, ks, ks * 1.2, null);
-    });
-    BT.ferry.count = nf; BT.sloop.count = ns; flush(BT.ferry); flush(BT.sloop);
+    // ships tied up at the piers (kept close to true size so they sit at the waterfront)
+    if (dist < 16) for (const d of BT.docks) {
+      if (y < d.o || y >= d.c) continue;
+      const s = Math.min(3, Math.max(1.2, dist * 0.35)) / 1000;
+      put(d.v, d.x, d.y, d.h, s, null);
+    }
+    for (const n in VL) { BT.m[n].count = cnt[n]; flush(BT.m[n]); }
   }
 
   // ---------------- trees ----------------
@@ -264,6 +403,7 @@ export function initLife(C) {
   float tk = clamp((uYear - aLife.x) / 6.0, 0., 1.) * (1.0 - clamp((uYear - aLife.y) / 5.0, 0., 1.));
   transformed *= tk; transformed.y *= uVS;`);
   };
+  maskify(treeMat);
   function treeGeo() {   // a faceted paper tree: icosahedron crown on a little trunk
     const crown = new THREE.IcosahedronGeometry(4.2, 0); crown.translate(0, 8.2, 0); crown.scale(1, 1.05, 1);
     const trunk = new THREE.CylinderGeometry(0.45, 0.6, 5, 5); trunk.translate(0, 2.5, 0);
@@ -396,7 +536,8 @@ export function initLife(C) {
 
   // ---------------- landmark models ----------------
   // Statue of Liberty (built in stages) and close-up skyscrapers that rise floor by floor
-  const LM_MODELS = { liberty: { model: 'liberty', rot: -45 }, flatiron: { model: 'lm_flatiron' }, esb: { model: 'lm_esb' }, chrysler: { model: 'lm_chrysler' } };
+  const LM_MODELS = { liberty: { model: 'liberty', rot: -45 }, flatiron: { model: 'lm_flatiron' }, esb: { model: 'lm_esb' }, chrysler: { model: 'lm_chrysler' },
+    singer: { model: 'lm_singer' }, metlife: { model: 'lm_metlife' }, woolworth: { model: 'lm_woolworth' }, wtc: { model: 'lm_wtc' }, owtc: { model: 'lm_owtc' } };
   const libStage = { p: null };
   for (const [id, cfg] of Object.entries(LM_MODELS)) {
     const l = C.lmById[id]; if (!l) continue;
@@ -408,6 +549,7 @@ export function initLife(C) {
           const k = Math.max(0.02, L.forceK ?? L.k ?? 1);
           for (const ch of root.children) ch.scale.y = k;
           if (parts.spire) parts.spire.visible = L.forceK != null ? L.forceK > 0.97 : y >= 1929.81;
+          if (parts.antenna) parts.antenna.visible = (L.forceK == null || L.forceK > 0.97) && y >= 1978.5;   // the North Tower's antenna, 1978
         }, cfg.rot);
         return;
       }
@@ -428,39 +570,168 @@ export function initLife(C) {
   }
 
   // ---------------- dioramas: miniature street scenes that rise out of the map when you come close ----------------
-  const DIORAMAS = (C.DIORAMAS || []).map(d => ({ ...d, g: null, root: null, loading: false, rise: 0, want: false, people: null, trains: null, labels: [] }));
+  // Each one is a Blender model in its own metres (X along its street, +Y to the left, Z up) on a stacked-paper stand.
+  // Objects whose names start with a phase prefix (dl_, ruin_, od_) show only in that phase's years.
+  // DIO_FX moves what lives in a scene: trains, boats, carriages, chute boats.
+  const DIORAMAS = (C.DIORAMAS || []).map(d => ({ ...d, g: null, root: null, loading: false, rise: 0, want: false, people: null, I: {}, labels: [], parts: [], off: [0, 0], half: [0, 0], c: d.xy }));
   const sheetTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#efe9dd'; x.fillRect(0, 0, 4, 64); for (let i = 0; i < 64; i += 4) { x.fillStyle = i % 16 === 0 ? 'rgba(0,0,0,.12)' : 'rgba(0,0,0,.055)'; x.fillRect(0, i, 4, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const Q2 = new THREE.Quaternion(), E2 = new THREE.Euler();
+  function setInstQ(m, i, x, h, y, yaw, pitch, s, color) {   // like setInst, with a nose-down pitch (boats on a chute)
+    E2.set(0, yaw, pitch, 'YXZ'); Q2.setFromEuler(E2); V.set(x, h, -y); S3.set(s, s, s);
+    M4.compose(V, Q2, S3); m.setMatrixAt(i, M4); if (color != null) { COL.set(color); m.setColorAt(i, COL); }
+  }
+  const hideInst = (m, i) => { M4.makeScale(0, 0, 0); m.setMatrixAt(i, M4); };
+  const edgeK = (x, half, lo, hi) => clamp01(Math.min(x - half - lo, hi - x - half) / 6 + 1);   // shrinks a mover as it sails off the stand
+  // a train of cars along X: head position, direction, consist [[mesh, length, colour]], visible between lo and hi
+  function runTrain(I, used, x0, dir, y, h, consist, lo, hi, yaw0 = 0) {
+    let o = 0;
+    for (const [name, len, col] of consist) {
+      const m = I[name], i = used[name] = (used[name] || 0);
+      const x = x0 - dir * (o + len / 2); o += len;
+      const k = edgeK(x, len / 2, lo, hi);
+      if (k <= 0) hideInst(m, i); else setInst(m, i, x, h, y, (dir > 0 ? 0 : Math.PI) + yaw0, k, k, col);
+      used[name] = i + 1;
+    }
+  }
+  function runTrainY(I, used, y0, dir, x, h, consist, lo, hi) {   // the same, running along Y
+    let o = 0;
+    for (const [name, len, col] of consist) {
+      const m = I[name], i = used[name] = (used[name] || 0);
+      const y = y0 - dir * (o + len / 2); o += len;
+      const k = edgeK(y, len / 2, lo, hi);
+      if (k <= 0) hideInst(m, i); else setInst(m, i, x, h, y, dir > 0 ? Math.PI / 2 : -Math.PI / 2, k, k, col);
+      used[name] = i + 1;
+    }
+  }
+  const ELCAR = '#5b4632';
+  const DIO_FX = {
+    les: {   // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
+      need: [['loco_dummy', 2], ['car_el', 8]],
+      update(d, T, y, I, used) {
+        const steam = y < 1903, per = 30, span = 150;
+        [[38.5, -1, 0], [42.5, 1, 13]].forEach(([yy, dir, off]) => {
+          const head = -span / 2 + ((T + off) % per) / per * span;   // walking-pace el, a train each way every half minute
+          runTrain(I, used, dir > 0 ? head : -head, dir, yy, 11.3, steam ? [['loco_dummy', 8.2, '#2f3b2c'], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]] : Array(4).fill(['car_el', 14.2, ELCAR]), -52, 52);
+        });
+      },
+    },
+    bridge: {   // cable cars (from September 1883), carriages on the roadways, the Fulton ferry, sailboats on the river
+      need: [['car_el', 4], ['carriage', 6], ['ferry', 2], ['sloop', 2]],
+      walkY(x, yy) { return Math.abs(x) < 13.5 ? Math.sign(yy) * 4.6 : yy; },   // the promenade splits around the tower's middle pier
+      update(d, T, y, I, used) {
+        const DH = 36.5, X0 = -92, X1 = 70;
+        if (y >= 1883.73) {
+          [[6, -1, 0], [-6, 1, 13]].forEach(([yy, dir, off]) => {
+            const span = 200, p = ((T + off) % 26) / 26, head = dir > 0 ? X0 - 20 + p * span : X1 + 20 - p * span;
+            runTrain(I, used, head, dir, yy, DH + 0.24, [['car_el', 14.2, '#6b4a32'], ['car_el', 14.2, '#6b4a32']], X0, X1);
+          });
+        }
+        const CAR = ['#2d2b28', '#5a2e24', '#2f3e4f'];
+        [[10.6, -1], [-10.6, 1]].forEach(([yy, dir], k) => {
+          for (let j = 0; j < 3; j++) {
+            const span = 176, p = ((T * 3.2 + j * span / 3 + k * 40) % span), x = dir > 0 ? X0 - 7 + p : X1 + 7 - p;
+            const kk = edgeK(x, 3.2, X0, X1), i = used.carriage = (used.carriage || 0);
+            if (kk <= 0) hideInst(I.carriage, i); else setInst(I.carriage, i, x, DH + 0.08, yy, dir > 0 ? 0 : Math.PI, kk, kk, CAR[(j + k) % 3]);
+            used.carriage++;
+          }
+        });
+        // the Fulton ferry: loads at the slip, steams off toward Manhattan, comes back; her sister waits in the next slip
+        const P = 80, t = T % P;
+        let fx = -3;
+        if (t > 14 && t < 40) fx = -3 - 125 * smooth(14, 40, t);
+        else if (t >= 40 && t < 52) fx = -200;
+        else if (t >= 52) fx = -128 + 125 * smooth(52, 78, t);
+        const fk = edgeK(fx, 32, X0, 200);
+        if (fk <= 0) hideInst(I.ferry, 0); else setInst(I.ferry, 0, fx, -0.1, -39, 0, fk, fk, '#f1ede2');
+        setInst(I.ferry, 1, -3, -0.1, -56, 0, 1, 1, '#f1ede2');
+        [[-58, 1, 0, 52], [-30, -1, 20, 64]].forEach(([xx, dir, off, per], i) => {
+          const p = ((T + off) % per) / per, yy = dir > 0 ? -80 + p * 155 : 75 - p * 155, k = edgeK(yy, 6.5, -68, 62);
+          if (k <= 0) hideInst(I.sloop, i); else setInst(I.sloop, i, xx, -0.05, yy, dir > 0 ? Math.PI / 2 : -Math.PI / 2, k, k, null);
+        });
+      },
+    },
+    coney: {   // trolleys on Surf Avenue, trains at the Culver Depot, Shoot-the-Chutes boats, a sailboat offshore
+      need: [['trolley', 4], ['car_el', 9], ['chuteboat', 2], ['sloop', 1]],
+      update(d, T, y, I, used) {
+        const X0 = -86, X1 = 86;
+        [[2.5, 1, 0, '#b5432f'], [2.5, 1, 15, '#2f5a3a'], [-2.5, -1, 7, '#2f5a3a'], [-2.5, -1, 22, '#b5432f']].forEach(([yy, dir, off, col]) => {
+          const span = 200, p = ((T + off) % 30) / 30, head = dir > 0 ? X0 - 14 + p * span : X1 + 14 - p * span;
+          runTrain(I, used, head, dir, yy, 0.12, [['trolley', 11, col]], X0, X1);
+        });
+        // the depot: trains waiting on two tracks, one arriving and leaving on a third
+        runTrainY(I, used, 20, -1, 54, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+        runTrainY(I, used, 20, -1, 68, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+        const t = T % 44, head = t < 12 ? 20 + 60 * (1 - smooth(0, 12, t)) : t < 30 ? 20 : 20 + 60 * smooth(30, 42, t);
+        runTrainY(I, used, head, -1, 61, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+        // Shoot-the-Chutes: Luna Park's always; Dreamland's while Dreamland stands
+        const chute = (i, x, ytop, ybot, dir, ztop, off, on) => {
+          const t = (T + off) % 12;
+          if (!on || t > 8.6) { hideInst(I.chuteboat, i); return; }
+          const pitch = Math.atan2(ztop - 0.35, Math.abs(ytop - ybot)), yaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+          if (t < 2.2) { const k = smooth(0, 0.6, t); setInstQ(I.chuteboat, i, x, ztop + 0.4, ytop, yaw, -pitch, k, '#d9a441'); }
+          else if (t < 4.2) { const u = ((t - 2.2) / 2.0) ** 2; setInstQ(I.chuteboat, i, x, ztop + 0.4 + (0.35 - ztop) * u, ytop + (ybot - ytop) * u, yaw, -pitch, 1, '#d9a441'); }
+          else { const u = t - 4.2, run = 7 * (1 - Math.exp(-u * 1.2)), hop = Math.abs(Math.sin(u * 5)) * Math.exp(-u * 1.6) * 0.9;
+            setInstQ(I.chuteboat, i, x, 0.1 + hop, ybot + dir * run, yaw, 0, clamp01((8.6 - t) / 0.6), '#d9a441'); }
+        };
+        chute(0, -56, 56, 36, -1, 16.4, 0, true);
+        chute(1, 25, -56, -38, 1, 15.4, 5, y >= 1904.37 && y < 1911.4);
+        const p = (T % 90) / 90, sx = X0 - 8 + p * 190, sk = edgeK(sx, 6.5, X0, X1);
+        if (sk <= 0) hideInst(I.sloop, 0); else setInst(I.sloop, 0, sx, -0.1, -88, 0, sk, sk, null);
+      },
+    },
+  };
+  function dressDio(root) {
+    root.traverse(m => {
+      if (!m.isMesh) return;
+      const n = m.material.name || '';
+      m.material = dioMat(n, m.material.color); m.castShadow = !/cable|suspender|bulb/.test(n + m.name) || n === 'd_cable' && /cables/.test(m.parent ? m.parent.name : ''); m.receiveShadow = true;
+    });
+    return root;
+  }
   function buildDiorama(d) {
     d.loading = true;
     const r = rng(d.id.length * 7919); d.walkers = [];
-    for (const [yy, n, mode] of d.lanes || []) for (let i = 0; i < n; i++) d.walkers.push([yy, mode === 'still' ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), r() * 100, mode === 'still']);
-    Promise.all([load(d.model), merged('person'), merged('loco_dummy'), merged('car_el')]).then(([root, pg, lg, cg]) => {
-      root = dress(root.clone(true));
-      const box = new THREE.Box3().setFromObject(root), sx = (box.max.x - box.min.x) / 1000 * d.k, sz = (box.max.z - box.min.z) / 1000 * d.k;
+    for (const [yy, n, mode, h = 0.16, xa = -50, xb = 50, y0 = -1e9, y1 = 1e9] of d.lanes || [])
+      for (let i = 0; i < n; i++) d.walkers.push({ y: yy, sp: mode === 'still' ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), ph: r() * 100, still: mode === 'still', h, xa, xb, y0, y1, face: r() * 6.283 });
+    const fx = DIO_FX[d.fx || d.id] || { need: [], update() {} };
+    Promise.all([load(d.model), merged('person'), ...fx.need.map(([n]) => merged(n))]).then(([root, pg, ...gs]) => {
+      root = dressDio(root.clone(true));
+      const box = new THREE.Box3().setFromObject(root), k = d.k / 1000;
+      const sx = (box.max.x - box.min.x) * k, sz = (box.max.z - box.min.z) * k, ox = (box.max.x + box.min.x) / 2, oz = (box.max.z + box.min.z) / 2;
+      d.off = [ox, -oz];   // the stand's centre in the model's own metres (X, Y)
       const g = new THREE.Group(), [cx, cy] = d.xy;
       g.position.set(cx, Math.max(0, HG(cx, cy)) * ST.exag / 1000, -cy); g.rotation.y = d.rot * Math.PI / 180;
       const side = sheetTex.clone(); side.repeat.set(1, d.base / 0.06); side.needsUpdate = true;
       const sideM = new THREE.MeshStandardMaterial({ map: side, roughness: 1 }), topM = new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 1 });
       const ped = new THREE.Mesh(new THREE.BoxGeometry(sx * 1.02, d.base, sz * 1.02), [sideM, sideM, topM, topM, sideM, sideM]);
-      ped.position.y = d.base / 2; ped.castShadow = ped.receiveShadow = true; g.add(ped);
-      root.scale.setScalar(d.k / 1000); root.position.y = d.base; g.add(root);
-      // people strolling the sidewalks and the market, and the el train overhead, all in the scene's own metres
-      const pm = new THREE.InstancedMesh(pg, tintMat, d.walkers.length); pm.castShadow = true; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(d.walkers.length * 3), 3); root.add(pm);
-      const lm = new THREE.InstancedMesh(lg, tintMat, 2), cm = new THREE.InstancedMesh(cg, tintMat, 8);
-      for (const m of [lm, cm]) { m.castShadow = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3), 3); m.frustumCulled = false; root.add(m); }
-      pm.frustumCulled = false;
-      d.people = pm; d.trains = [lm, cm]; d.root = root; d.g = g; d.half = [sx / 2, sz / 2];
+      ped.position.set(ox * k, d.base / 2, oz * k); ped.castShadow = ped.receiveShadow = true; g.add(ped);
+      root.scale.setScalar(k); root.position.y = d.base; g.add(root);
+      const pm = new THREE.InstancedMesh(pg, dioTint, Math.max(1, d.walkers.length)); pm.castShadow = true; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(pm.count * 3), 3); pm.frustumCulled = false; root.add(pm);
+      fx.need.forEach(([n, cnt], i) => {
+        const m = new THREE.InstancedMesh(gs[i], dioTint, cnt); m.castShadow = true; m.frustumCulled = false;
+        m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 3).fill(1), 3);
+        for (let j = 0; j < cnt; j++) hideInst(m, j);
+        root.add(m); d.I[n] = m;
+      });
+      d.fx = fx; d.people = pm; d.root = root; d.g = g; d.half = [sx / 2, sz / 2];
+      d.parts = root.children.filter(o => o.name);
+      const c = Math.cos(g.rotation.y), s2 = Math.sin(g.rotation.y);
+      d.c = [cx + (d.off[0] * c - d.off[1] * s2) * k, cy + (d.off[0] * s2 + d.off[1] * c) * k];
       g.scale.y = 0.0001; g.visible = false; scene.add(g);
-      d.labels = (d.tags || []).map(([text, x, y, h]) => { const el = document.createElement('div'); el.className = 'vlabel dio'; el.textContent = text; C.pinsEl.appendChild(el); return { el, x, y, h }; });
+      d.labels = (d.tags || []).map(([text, x, y, h, y0 = -1e9, y1 = 1e9]) => { const el = document.createElement('div'); el.className = 'vlabel dio'; el.textContent = text; C.pinsEl.appendChild(el); return { el, x, y, h, y0, y1 }; });
     }).catch(e => { console.warn('diorama', d.id, e); });
   }
   const QV = new THREE.Vector3();
   function updateDioramas(now, dt) {
     const y = ST.year, dist = camDist(), tx = controls.target.x, ty = -controls.target.z;
-    let mask = null;
+    let mask = null, best = null, bestD = 1e9;   // only the nearest one rises
+    if (ST.layers.landmarks && !ST.flat && dist < 6.5) for (const d of DIORAMAS) {
+      const dd = Math.hypot(tx - d.c[0], ty - d.c[1]);
+      if (y >= d.years[0] && y < d.years[1] && dd < Math.max(1.8, dist * 0.9) && dd < bestD) { best = d; bestD = dd; }
+    }
     for (const d of DIORAMAS) {
-      const [cx, cy] = d.xy;
-      d.want = ST.layers.landmarks && !ST.flat && y >= d.years[0] && y < d.years[1] && dist < 6.5 && Math.hypot(tx - cx, ty - cy) < Math.max(1.8, dist * 0.9);
+      const [cx, cy] = d.c;
+      d.want = d === best;
       if (d.want && !d.loading) buildDiorama(d);
       if (!d.g) continue;
       d.rise = Math.max(0, Math.min(1, d.rise + (d.want ? dt / 0.9 : -dt / 0.5)));
@@ -469,35 +740,25 @@ export function initLife(C) {
       if (!vis) continue;
       const t = d.rise, back = d.want ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : t * t;   // springs up, sinks quietly
       d.g.scale.y = Math.max(0.0001, back);
-      mask = { cx, cy, rot: d.rot * Math.PI / 180, hx: d.half[0] * 1.05, hy: d.half[1] * 1.05 };
-      // walkers: along the street axis, wrapping at the edges of the cutaway
+      mask = { cx, cy, rot: d.rot * Math.PI / 180, hx: d.half[0] * 1.04, hy: d.half[1] * 1.04 };
+      for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = y >= ph[1] && y < ph[2]; }
+      // people: walking along their lanes (wrapping at the lane's ends), or standing still
       const T = now / 1000;
-      d.walkers.forEach(([y0, sp, ph, still], i) => {
-        const L = 50, x = still ? ((ph * 97) % (2 * L)) - L : ((((ph * 37 + T * sp) % (2 * L)) + 2 * L) % (2 * L)) - L;
-        const bob = still ? 0 : Math.abs(Math.sin(T * 7 + i)) * 0.05;
-        setInst(d.people, i, x, 0.16 + bob, y0 + Math.sin(i * 1.7) * 0.6, sp < 0 ? Math.PI : 0, 1, 1, CLOTHES[i % CLOTHES.length]);
+      d.walkers.forEach((w, i) => {
+        if (y < w.y0 || y >= w.y1) { hideInst(d.people, i); return; }
+        const L = (w.xb - w.xa) / 2, mid = (w.xa + w.xb) / 2;
+        const x = mid + (w.still ? ((w.ph * 97) % (2 * L)) - L : ((((w.ph * 37 + T * w.sp) % (2 * L)) + 2 * L) % (2 * L)) - L);
+        const bob = w.still ? 0 : Math.abs(Math.sin(T * 7 + i)) * 0.05;
+        let yy = w.y + Math.sin(i * 1.7) * 0.6; if (d.fx.walkY) yy = d.fx.walkY(x, yy);
+        setInst(d.people, i, x, w.h + bob, yy, w.still ? w.face : w.sp < 0 ? Math.PI : 0, 1, 1, CLOTHES[i % CLOTHES.length]);
       });
       flush(d.people);
-      // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
-      const [lm, cm] = d.trains, steam = y < 1903, per = 30, span = 150;
-      let nc = 0;
-      [[38.5, -1, 0], [42.5, 1, 13]].forEach(([yy, dir, off], k) => {
-        const head = -span / 2 + ((T + off) % per) / per * span;   // walking-pace el, a train each way every half minute
-        const hx = dir > 0 ? head : -head;
-        const parts = steam ? [['l', 8.2], ['c', 14.2], ['c', 14.2], ['c', 14.2]] : [['c', 14.2], ['c', 14.2], ['c', 14.2], ['c', 14.2]];
-        let o = 0;
-        for (const [kind, len] of parts) {
-          const x = hx - dir * (o + len / 2); o += len;
-          const inside = Math.abs(x) < 52 - len / 2, sc = inside ? 1 : 0.0001;
-          if (kind === 'l') setInst(lm, k, x, 11.3, yy, dir > 0 ? 0 : Math.PI, sc, sc, '#2f3b2c');
-          else if (nc < 8) setInst(cm, nc++, x, 11.3, yy, dir > 0 ? 0 : Math.PI, sc, sc, '#5b4632');
-        }
-        if (!steam) setInst(lm, k, 0, -50, 0, 0, 0.0001, 0.0001, '#2f3b2c');
-      });
-      lm.count = 2; cm.count = nc; flush(lm); flush(cm);
-      // street names on the model
+      const used = {};
+      d.fx.update(d, T, y, d.I, used);
+      for (const m of Object.values(d.I)) flush(m);
+      // labels on the model
       for (const L of d.labels) {
-        if (t < 0.95) continue;
+        if (t < 0.95 || y < L.y0 || y >= L.y1) continue;
         QV.set(L.x, L.h, -L.y); d.root.localToWorld(QV); QV.project(camera);
         if (QV.z > 1) continue;
         L.el.style.display = ''; L.el.style.transform = `translate(${(QV.x * 0.5 + 0.5) * innerWidth}px,${(-QV.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`;
@@ -553,7 +814,7 @@ export function initLife(C) {
     async wall(m, vs) {
       const pl = C.WD.places.find(p => p.id === 'wall'), P = makePath(pl.line.slice().reverse());
       const plank = new THREE.BoxGeometry(1, 1, 1); plank.translate(0, 0.5, 0);
-      const pm = new THREE.InstancedMesh(plank, paper('trunk'), 200); pm.count = 0; scene.add(pm); VIG.objs.push(pm); pm.castShadow = true;
+      const pm = new THREE.InstancedMesh(plank, paper('trunk'), 200); pm.count = 0; pm.frustumCulled = false; scene.add(pm); VIG.objs.push(pm); pm.castShadow = true;
       const ppl = await crowd('person', 10);
       const n = Math.min(200, Math.floor(P.len / (0.0032 * vs * 0.6)));
       return t => {
@@ -570,7 +831,7 @@ export function initLife(C) {
       const bg = new THREE.PlaneGeometry(5.2, 0.35); bg.rotateX(-Math.PI / 2);
       const beam = vmesh(bg, new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.55, depthWrite: false }));
       const postG = new THREE.CylinderGeometry(0.5, 0.5, 1, 6); postG.translate(0, 0.5, 0);
-      const posts = new THREE.InstancedMesh(postG, paper('stone'), 400); posts.count = 0; scene.add(posts); VIG.objs.push(posts);
+      const posts = new THREE.InstancedMesh(postG, paper('stone'), 400); posts.count = 0; posts.frustumCulled = false; scene.add(posts); VIG.objs.push(posts);
       const grid = []; for (let j = 0; j < 32; j++) for (let i = -5; i <= 6; i++) { const d = j * L / 31, o = i * 0.27 - 0.2; const x = sx + ax[0] * d + px[0] * o, y = sy + ax[1] * d + px[1] * o; if (HG(x, y) > 0.5) grid.push([x, y, d]); }
       return t => {
         const d = L * smooth(0.6, 9, t), cx = sx + ax[0] * d, cy = sy + ax[1] * d;
@@ -584,8 +845,8 @@ export function initLife(C) {
       const car = await crowd('horsecar', 1), ppl = await crowd('person', 14);
       const spots = Array.from({ length: 14 }, (_, i) => { const a = P.at(P.len * (i + 0.5) / 14), o = (i % 2 ? 1 : -1) * 0.012 * vs * 0.5; return [a.x + Math.cos(a.h + Math.PI / 2) * o, a.y + Math.sin(a.h + Math.PI / 2) * o]; });
       return t => {
-        const a = P.at(P.len * smooth(0.5, 11, t));
-        setInst(car, 0, a.x, ground(a.x, a.y), a.y, a.h, 0.001 * vs, null, '#c9a34a'); car.count = 1; flush(car);
+        const ph = Math.max(0, t - 0.5) % 21, back = ph > 10.5, a = P.at(P.len * (back ? 1 - smooth(10.5, 21, ph) : smooth(0, 10.5, ph)));   // up the Bowery and back, for as long as the card is up
+        setInst(car, 0, a.x, ground(a.x, a.y), a.y, a.h + (back ? Math.PI : 0), 0.001 * vs, null, '#c9a34a'); car.count = 1; flush(car);
         walkers(ppl, spots, t, vs, { colors: CLOTHES, still: true });
       };
     },
@@ -610,7 +871,7 @@ export function initLife(C) {
     async eltrain(m, vs) {
       const s = SEGS.find(q => q.id === 'n9-1') || nearSeg(...ll(-74.0125, 40.709), 1868.6, 1);
       const car = await crowd('car_el', 1), ppl = await crowd('person', 16);
-      const via = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), paper('iron'), 80); scene.add(via); VIG.objs.push(via); via.count = 0;
+      const via = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), paper('iron'), 80); via.frustumCulled = false; scene.add(via); VIG.objs.push(via); via.count = 0;
       const P = s.path, spots = Array.from({ length: 16 }, (_, i) => { const a = P.at(P.len * (i + 0.5) / 16), o = (i % 2 ? 1 : -1) * 0.006 * vs; return [a.x + Math.cos(a.h + Math.PI / 2) * o, a.y + Math.sin(a.h + Math.PI / 2) * o]; });
       return t => {
         let n = 0; const N = 24;   // Harvey's single-track structure: a girder on one row of columns
@@ -635,8 +896,9 @@ export function initLife(C) {
       const per = Math.floor(N / bursts.length), dirs = []; for (let i = 0; i < per; i++) { const u = r() * 2 - 1, a = r() * 6.283, s2 = Math.sqrt(1 - u * u); dirs.push([s2 * Math.cos(a), u, s2 * Math.sin(a)]); }
       const ppl = await crowd('person', 30);
       return t => {
+        const tt = t % 12;   // the show repeats while the card is up
         bursts.forEach((b, bi) => {
-          const age = t - b.t, cx = br.cx + br.ux * b.u * 0.45, cy = br.cy + br.uy * b.u * 0.45, h0 = br.deckM * bs() + b.h;
+          const age = tt - b.t, cx = br.cx + br.ux * b.u * 0.45, cy = br.cy + br.uy * b.u * 0.45, h0 = br.deckM * bs() + b.h;
           for (let i = 0; i < per; i++) {
             const j = (bi * per + i), d = dirs[i], sp = 0.11 * (1 - Math.exp(-age * 2.5));
             const live = age > 0 && age < 2.4;
@@ -665,9 +927,9 @@ export function initLife(C) {
       const labs = B.map(([n]) => vlabel(n, 'boro'));
       return t => {
         B.forEach(([, lon, lat], i) => {
-          const [x, y] = ll(lon, lat), a = t - 0.8 - i * 1.3, k = clamp01(a / 1.6);
+          const [x, y] = ll(lon, lat), a0 = t - 0.8 - i * 1.3, a = a0 > 0 ? a0 % 8 : a0, k = clamp01(a / 1.6);
           rings[i].position.set(x, 0.25, -y); rings[i].scale.setScalar(0.3 + k * 4.5); rings[i].material.opacity = a > 0 ? 0.75 * (1 - k) : 0;
-          labs[i].x = x; labs[i].y = y; labs[i].h = 0.3; labs[i].show = a > 0; labs[i].el.classList.toggle('pop', a > 0);
+          labs[i].x = x; labs[i].y = y; labs[i].h = 0.3; labs[i].show = a0 > 0; labs[i].el.classList.toggle('pop', a0 > 0);
         });
       };
     },
@@ -685,7 +947,7 @@ export function initLife(C) {
         walkers(ppl, start.map(([x, y]) => [x + (hx - x) * go * 0.85, y + (hy - y) * go * 0.85]), t, vs, { colors: CLOTHES, r: 0.002 * vs * (1 - go) });
         fare.x = hx; fare.y = hy; fare.h = 0.12; fare.show = t > 2.5 && t < 10;
         if (P) {
-          const d = d0 + dir * (0.02 + Math.max(0, t - 3) * 0.022 * vs * 0.25);
+          const d = d0 + dir * (0.02 + (Math.max(0, t - 3) % 9) * 0.022 * vs * 0.25);   // a train leaves every nine seconds
           for (let k = 0; k < 5; k++) { const a = P.at(d - dir * k * 0.0162 * vs * 0.8); setInst(cars, k, a.x, trackY(s, a.x, a.y, a.i), a.y, a.h + (dir < 0 ? Math.PI : 0), 0.001 * vs * 0.8, null, '#6e2b22'); }
           cars.count = 5; flush(cars);
         }
@@ -696,7 +958,7 @@ export function initLife(C) {
       const high = pathFrom([[-74.0089, 40.7397], [-74.0071, 40.7436], [-74.0052, 40.7476], [-74.0038, 40.7512], [-74.0024, 40.7537]]);
       const loco = await crowd('loco_freight', 2), box = await crowd('boxcar', 10), rider = await crowd('rider', 1), ppl = await crowd('person', 12);
       const hl = 0.0034 * vs;   // a quick elevated viaduct for the High Line
-      const viaG = new THREE.BoxGeometry(1, 1, 1); const via = new THREE.InstancedMesh(viaG, paper('struct'), 40); scene.add(via); VIG.objs.push(via); via.count = 0;
+      const viaG = new THREE.BoxGeometry(1, 1, 1); const via = new THREE.InstancedMesh(viaG, paper('struct'), 40); via.frustumCulled = false; scene.add(via); VIG.objs.push(via); via.count = 0;
       const spots = Array.from({ length: 12 }, (_, i) => { const a = street.at(street.len * (i + 0.5) / 12), o = (i % 2 ? 1 : -1) * 0.01 * vs * 0.5; return [a.x + Math.cos(a.h + Math.PI / 2) * o, a.y + Math.sin(a.h + Math.PI / 2) * o]; });
       const train = (P, d, h, idx, alpha) => {
         const a = P.at(d); setInst(loco, idx, a.x, ground(a.x, a.y) + h, a.y, a.h, 0.001 * vs * 0.8 * alpha, null, '#2b2b2b');
@@ -710,9 +972,35 @@ export function initLife(C) {
         let n = 0; for (let i = 0; i <= 18; i++) { const a = high.at(high.len * i / 18), g0 = ground(a.x, a.y); M4.compose(V.set(a.x, g0 + hl * k2 - 0.0012 * vs * 0.5, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(high.len / 18 * 1.04, 0.0012 * vs * Math.max(0.01, k2), 0.0055 * vs * 0.5)); via.setMatrixAt(n++, M4);
           M4.compose(V.set(a.x, g0 + hl * k2 * 0.5, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(0.0012 * vs, Math.max(0.0001, hl * k2), 0.0012 * vs)); via.setMatrixAt(n++, M4); }
         via.count = n; via.instanceMatrix.needsUpdate = true;
-        train(high, high.len * 0.15 + Math.max(0, t - 8) * 0.014 * vs * 0.6, hl * k2, 1, Math.max(0.001, k2));
+        train(high, high.len * 0.15 + (Math.max(0, t - 8) % 11) * 0.014 * vs * 0.6, hl * k2, 1, Math.max(0.001, k2));
         loco.count = 2; box.count = 10; flush(loco); flush(box);
         walkers(ppl, spots, t, vs * 0.8, { colors: CLOTHES, still: true });
+      };
+    },
+    async hlpark(m, vs) {   // the old freight viaduct turns green, section by section, and fills with people
+      const high = pathFrom([[-74.0080, 40.7398], [-74.0071, 40.7436], [-74.0052, 40.7476], [-74.0045, 40.7500], [-74.0040, 40.7520], [-74.0030, 40.7536], [-74.0021, 40.7552], [-74.0040, 40.7560], [-74.0068, 40.7548]]);
+      const hl = 0.0034 * vs, box = new THREE.BoxGeometry(1, 1, 1);
+      const via = new THREE.InstancedMesh(box, paper('struct'), 60); via.count = 0; via.frustumCulled = false; scene.add(via); VIG.objs.push(via); via.castShadow = true;
+      const gm = maskify(new THREE.MeshStandardMaterial({ color: 0x86a95e, roughness: 0.95 }));
+      const beds = new THREE.InstancedMesh(box, gm, 90); beds.count = 0; beds.frustumCulled = false; scene.add(beds); VIG.objs.push(beds);
+      const trees = await crowd('tree', 22), ppl = await crowd('person', 40);
+      const r = rng(2009), bedU = Array.from({ length: 90 }, (_, i) => [(i + r()) / 90, (r() - 0.5) * 0.5, 0.4 + r() * 0.6]);
+      const sections = [[0, 0.42, 0], [0.42, 0.78, 1], [0.78, 1, 2]];   // 2009, 2011, 2014
+      return t => {
+        let n = 0; for (let i = 0; i <= 26; i++) { const a = high.at(high.len * i / 26), g0 = ground(a.x, a.y);
+          M4.compose(V.set(a.x, g0 + hl - 0.0006 * vs, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(high.len / 26 * 1.04, 0.0012 * vs, 0.0055 * vs * 0.5)); via.setMatrixAt(n++, M4);
+          M4.compose(V.set(a.x, g0 + hl * 0.5, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(0.0012 * vs, hl, 0.0012 * vs)); via.setMatrixAt(n++, M4); }
+        via.count = n; via.instanceMatrix.needsUpdate = true;
+        const open = u => { const sc = sections.find(q => u >= q[0] && u <= q[1]); return smooth(0.6 + sc[2] * 2.6, 2.2 + sc[2] * 2.6, t); };
+        let k = 0; for (const [u, o, sz] of bedU) { const g = open(u); if (g <= 0.01) continue; const a = high.at(high.len * u), g0 = ground(a.x, a.y);
+          M4.compose(V.set(a.x - Math.sin(a.h) * o * 0.0045 * vs, g0 + hl + 0.0002 * vs, -(a.y + Math.cos(a.h) * o * 0.0045 * vs)), Q.setFromAxisAngle(UP, a.h), S3.set(0.006 * vs * sz, 0.0006 * vs * g, 0.0016 * vs)); beds.setMatrixAt(k++, M4); }
+        beds.count = k; beds.instanceMatrix.needsUpdate = true;
+        for (let i = 0; i < 22; i++) { const u = (i + 0.5) / 22, g = open(u), a = high.at(high.len * u), side = i % 2 ? 1 : -1;
+          setInst(trees, i, a.x - Math.sin(a.h) * side * 0.0018 * vs, ground(a.x, a.y) + hl, a.y + Math.cos(a.h) * side * 0.0018 * vs, i, 0.00045 * vs * Math.max(0.001, g), null, '#6f9a4a'); }
+        trees.count = 22; flush(trees);
+        for (let i = 0; i < 40; i++) { const u = ((i / 40 + t * 0.006 * (i % 2 ? 1 : -1)) % 1 + 1) % 1, a = high.at(high.len * u), vis = open(u) > 0.9 ? 1 : 0.001;
+          setInst(ppl, i, a.x + Math.sin(a.h) * (i % 3 - 1) * 0.0009 * vs, ground(a.x, a.y) + hl + 0.0003 * vs, a.y - Math.cos(a.h) * (i % 3 - 1) * 0.0009 * vs, a.h + (i % 2 ? Math.PI : 0), 0.001 * vs * 0.8 * vis, null, CLOTHES[i % CLOTHES.length]); }
+        ppl.count = 40; flush(ppl);
       };
     },
     async highway(m, vs) {
@@ -757,7 +1045,7 @@ export function initLife(C) {
       const l = m.lm, prev = m.prev; const b = bs();
       const H = l.h[1], g0 = Math.max(0, HG(l.x, l.y)) * ST.exag / 1000;
       const ruler = vmesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: 0x1c1b19 }));
-      const tickG = new THREE.BoxGeometry(1, 1, 1); const ticks = new THREE.InstancedMesh(tickG, new THREE.MeshBasicMaterial({ color: 0x1c1b19 }), 20); scene.add(ticks); VIG.objs.push(ticks);
+      const tickG = new THREE.BoxGeometry(1, 1, 1); const ticks = new THREE.InstancedMesh(tickG, new THREE.MeshBasicMaterial({ color: 0x1c1b19 }), 20); ticks.frustumCulled = false; scene.add(ticks); VIG.objs.push(ticks);
       const off = 0.07 + (l.excl || 40) / 1000, rx = l.x + off * Math.cos((l.rot || 0) * Math.PI / 180 + Math.PI / 2), ry = l.y + off * Math.sin((l.rot || 0) * Math.PI / 180 + Math.PI / 2);
       const lab = vlabel('', 'ruler'), pl = prev ? vlabel(`Old record: ${prev.name.replace(/ \(.*\)$/, '')}, ${prev.h[0].toLocaleString()} ft`, 'old') : null;
       return t => {
@@ -802,7 +1090,7 @@ export function initLife(C) {
     card.querySelector('.mk').textContent = (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;
     card.querySelector('h2').textContent = m.title; card.querySelector('p').textContent = m.text;
     card.querySelector('.moff input').checked = !ST.moments; card.querySelector('.mmore').hidden = !C.momentHasMore(m);
-    VIG.hold = Math.min(16, Math.max(10, m.text.length * 0.06)) / Math.max(0.6, ST.camSpeed || 1);
+    VIG.hold = (m.hold ?? Math.min(16, Math.max(10, m.text.length * 0.06))) / Math.max(0.6, ST.camSpeed || 1);
     card.hidden = false; requestAnimationFrame(() => card.classList.add('on'));
     const vs = Math.max(3.4, Math.min(10, (m.dist || 2) * 4.6));
     try { const f = VIGNETTES[m.vig]; if (f) { const id = m; const u = await f(m, vs); if (VIG.m === id) VIG.upd = u; else clearVigObjs(); } } catch (e) { console.warn('vignette', m.vig, e); }
@@ -827,7 +1115,7 @@ export function initLife(C) {
       c.t = Math.min(1, c.t + dt / c.dur); const e = easeIO(c.t);
       const x = c.x0 + (c.x1 - c.x0) * e, y = c.y0 + (c.y1 - c.y0) * e;
       const d = Math.exp(c.l0 + (c.l1 - c.l0) * e + c.hop * Math.sin(Math.PI * e));
-      const az = c.az0 + (c.az1 - c.az0) * e + (c.t >= 1 ? 0 : 0) + Math.max(0, VIG.t - c.dur) * 0.035, el = c.el0 + (c.el1 - c.el0) * e;
+      const orb = VIG.m.orbit ?? 0.035, az = c.az0 + (c.az1 - c.az0) * e + Math.max(0, VIG.t - c.dur) * orb, el = c.el0 + (c.el1 - c.el0) * e + (VIG.m.orbit ? Math.sin(Math.max(0, VIG.t - c.dur) * 0.3) * 0.06 : 0);
       const gyv = Math.max(0, gy(x, y));
       controls.target.set(x, gyv, -y);
       camera.position.set(x + d * Math.cos(el) * Math.sin(az), gyv + d * Math.sin(el), -y - d * Math.cos(el) * Math.cos(az));
@@ -845,9 +1133,9 @@ export function initLife(C) {
       updateMoment(now, dt);
       updateTrains(now, dt); updateBoats(now, dt); updateTrees(); updateBridges(); updateDioramas(now, dt);
     },
-    nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, moments: ALL, momentById,
+    nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
     bridgeProfile, bridges: BR, trains: TR, trees: TREES, dioramas: DIORAMAS,
     seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
-    debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, objs: VIG.objs.length, labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
+    debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, objs: VIG.objs.length, objInfo: VIG.objs.map(o => [o.type, o.count, o.visible, o.material && o.material.type, o.instanceMatrix && Array.from(o.instanceMatrix.array.slice(12, 15)).map(v => +v.toFixed(3))]), labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
   };
 }

@@ -80,10 +80,62 @@ EVENTS.push(
   [1934, '', 'transit', 'The High Line opens', 'An elevated freight line lifts trains off the West Side\'s streets.', -74.0048, 40.748],
   [1963, '', 'city', 'Cross Bronx Expressway completed', 'The final piece opens with the Alexander Hamilton Bridge over the Harlem River.', -73.93, 40.846],
 );
+// The High Line, from freight line to park
+SPOTS.highline = {
+  title: 'The High Line: from freight trains to a park in the air', lon: -74.0048, lat: 40.748,
+  view: { label: 'See the park', ll: [-74.0048, 40.7475], dist: 1.6, elev: 30, azim: 210, year: [2009.44, 2027, 2015.5] },
+  body: [
+    'The High Line was built to get freight trains off the streets of the West Side. It was dedicated on June 29, 1934, as the first finished part of the West Side Improvement, and it ran right through some buildings so that milk, meat, produce and goods could be unloaded without crossing traffic.',
+    'Trucks took the business away. The southernmost section was torn down in the 1960s, and the last train ran in 1980: three cars of frozen turkeys.',
+    'The rest stood rusting and overgrown with wild plants. In October 1999 two neighbours, Joshua David and Robert Hammond, formed Friends of the High Line to save it.',
+    'The first section opened as a park on June 8, 2009, from Gansevoort Street to 20th Street. The next reached 30th Street on June 7, 2011, and the third reached 34th Street in September 2014; the Spur over Tenth Avenue followed in 2019. The park runs 1.45 miles (2.33 km). It was designed by James Corner Field Operations and Diller Scofidio + Renfro, with planting by Piet Oudolf.',
+    'By 2014 nearly five million people a year were walking it; by 2019, about eight million.',
+  ],
+  timeline: [[1934, 'Freight line dedicated (June 29)'], [1980, 'Last train: frozen turkeys'], [1999, 'Friends of the High Line formed'], [2009, 'First section opens as a park'], [2011, 'Second section opens'], [2014, 'Third section opens'], [2019, 'The Spur opens']],
+};
+EVENTS.push(
+  [1980, '', 'transit', 'The last train on the High Line', 'Three cars of frozen turkeys make the final run on the elevated freight line.', -74.0047, 40.7425],
+  [1999, '1999-10', 'park', 'Friends of the High Line', 'Joshua David and Robert Hammond start a campaign to save the abandoned viaduct.', -74.0051, 40.7455],
+  [2009, '2009-06-08', 'park', 'The High Line park opens', 'The first section, from Gansevoort Street to 20th Street, opens as a park on the old freight viaduct.', -74.0078, 40.7405],
+  [2011, '2011-06-07', 'park', 'The High Line reaches 30th Street', 'The second section of the park opens.', -74.0043, 40.7505],
+  [2014, '2014-09', 'park', 'The High Line reaches 34th Street', 'The third section opens; the park is now 1.45 miles long.', -74.0035, 40.7545],
+);
+
+// Coney Island, and more on the Brooklyn Bridge for its opening-day miniature
+SPOTS.coney = {
+  title: 'Coney Island, around 1910', lon: -73.977, lat: 40.5765,
+  view: { label: 'See Coney Island in 1910', ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] },
+  body: [
+    'Coney Island was New York\'s summer playground. Steam railroads reached it from 1864; by the 1900s the BRT had bought them, electrified them and run trolleys and elevated trains to the beach.',
+    'Frederic Thompson and Elmer "Skip" Dundy switched on Luna Park\'s lights on May 16, 1903: more than 200,000 bulbs on 132 towers and turrets. About 45,000 people came through the gates that night, and admission was ten cents. The 200-foot Electric Tower stood in the middle of its lagoon, and a Shoot-the-Chutes kept from Sea Lion Park, the park that stood here before, sent boats sliding into the water.',
+    'Across Surf Avenue, former state senator William H. Reynolds opened Dreamland on May 15, 1904, meaning to beat Luna Park with elegance: white buildings with touches of green and yellow, a million lights, and the Beacon Tower, about 375 feet tall, at the head of its lagoon. It had its own Shoot-the-Chutes, a replica of the canals of Venice, and an ocean pier with a ballroom.',
+    'Early on May 27, 1911, during repairs to the Hell Gate ride, a bucket of hot pitch was kicked over. Wind off the ocean spread the fire, low water pressure held the firefighters back, and almost everything burned; the tower fell just after 3 a.m. No one was killed, but about 60 animals died. Reynolds did not rebuild. The New York Aquarium has stood on the site since 1957.',
+    'Culver and Brighton trains ended at the Culver Depot, on Surf Avenue near West 5th Street, opened in 1875. In 1919 and 1920 they moved to the new elevated terminal at Stillwell Avenue, and the fare to Coney Island dropped from 10 cents to 5. To the west, past the edge of the miniature, was George C. Tilyou\'s Steeplechase Park (1897), rebuilt after a fire in 1907.',
+    'The miniature squeezes the stretch from about West 12th to West 5th Street onto one stand. Its buildings suggest the parks; they are not plans of them.',
+  ],
+  timeline: [[1875, 'Culver Depot opens'], [1897, 'Steeplechase Park opens'], [1903, 'Luna Park opens (May 16)'], [1904, 'Dreamland opens (May 15)'], [1907, 'Steeplechase burns and is rebuilt'], [1911, 'Dreamland burns (May 27)'], [1919, 'Stillwell Avenue terminal opens'], [1920, 'Culver trains move; the fare drops to 5 cents'], [1944, 'Luna Park burns'], [1957, 'The New York Aquarium opens on the Dreamland site']],
+};
+if (SPOTS.bbridge) {
+  SPOTS.bbridge.view = { label: 'See opening day, 1883', ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] };
+  SPOTS.bbridge.body = SPOTS.bbridge.body.concat([
+    'On opening day, May 24, 1883, President Chester A. Arthur and Mayor Franklin Edson came for the ceremony, with thousands of people on shore and ships crowding the river. Emily Warren Roebling was officially the first to cross. By the end of the day 1,800 vehicles and 150,300 people had crossed. An estimated 27 men died building it.',
+    'Six days later, on May 30, a stampede on the crowded bridge killed at least 12 people. On May 17, 1884, P. T. Barnum led 21 elephants across, with Jumbo in front.',
+    'Less than a week after the opening, the ferries reported a sharp drop in riders. The Fulton Ferry, which had crossed here since 1814, kept running until 1924.',
+    'In the miniature, carriages use the outer roadways, the cable cars run in the inner lanes from September 1883, and people walk on the raised promenade in the middle. The tower is built to its real size; the ferry house and the stores along the shore are typical of the waterfront, not portraits.',
+  ]);
+  SPOTS.bbridge.timeline = [[1870, 'Construction begins'], [1883, 'Opens (May 24); railway that September'], [1884, 'Barnum\'s elephants cross'], [1898, 'Elevated trains run through'], [1924, 'The Fulton Ferry stops'], [1944, 'Last elevated train crosses']];
+}
+
 EVENTS.push(
   [1863, '', 'city', '97 Orchard Street is built', 'Lukas Glockner, a Prussian-born immigrant, builds the tenement that is now the Tenement Museum.', -73.9899, 40.7188],
   [1890, '', 'city', 'How the Other Half Lives', 'Jacob Riis\'s book of photographs shows readers how people live in the tenements.', -73.9925, 40.7155],
   [1901, '', 'city', 'The Tenement House Act', 'New tenements must have outward-facing windows in every room, an open courtyard, ventilation and indoor toilets.', -73.9875, 40.7205],
+  [1883, '1883-05-30', 'bridge', 'Stampede on the bridge', 'Six days after the opening, a stampede on the crowded Brooklyn Bridge kills at least 12 people.', -73.9975, 40.7064],
+  [1884, '1884-05-17', 'bridge', 'Barnum\'s elephants', 'P. T. Barnum leads 21 elephants across the Brooklyn Bridge, with Jumbo in front.', -73.9958, 40.7050],
+  [1903, '1903-05-16', 'city', 'Luna Park lights up', 'More than 200,000 electric bulbs on 132 towers and turrets; about 45,000 people come the first night.', -73.97744, 40.57733],
+  [1904, '1904-05-15', 'city', 'Dreamland opens', 'Across Surf Avenue from Luna Park: white buildings, a million lights and the Beacon Tower, about 375 feet tall.', -73.97641, 40.57541],
+  [1911, '1911-05-27', 'city', 'Dreamland burns', 'The fire starts during repairs to a ride. No one is killed, but about 60 animals die, and the park is never rebuilt.', -73.9757, 40.5750],
+  [1920, '1920-05-01', 'transit', 'A nickel to Coney Island', 'Culver trains move to the new Stillwell Avenue terminal, and the fare to Coney Island drops from 10 cents to 5.', -73.98123, 40.57742],
 );
 EVENTS.sort((a, b) => a[0] - b[0] || String(a[1]).localeCompare(String(b[1])));
 
@@ -131,10 +183,12 @@ const MOMENTS = [
   { t: 1857.75, id: 'seneca', title: 'Seneca Village is gone', text: 'About 225 people lived here in 52 houses, with three churches and a school. The city took the land for Central Park; about 1,600 people in all were evicted from the park site.', ll: [-73.9697, 40.7843], dist: 1.3, elev: 34, azim: 210, vig: 'seneca' },
   { t: 1868.53, id: 'firstel', title: 'The first elevated railway', text: 'A cable-pulled car runs on stilts above Greenwich Street — the beginning of the el.', ll: [-74.0125, 40.709], dist: 1.4, elev: 26, azim: 220, vig: 'eltrain', fam: /Ninth|9th|Greenwich/ },
   { t: 1883.4, id: 'bbridge', title: 'The Brooklyn Bridge opens', text: 'May 24, 1883: the longest suspension bridge in the world joins New York and Brooklyn. Fireworks light up the river.', ll: [-73.9967, 40.7057], dist: 1.9, elev: 22, azim: 250, vig: 'fireworks' },
-  { t: 1886.82, id: 'liberty', title: 'Liberty Enlightening the World', text: 'October 28, 1886: the Statue of Liberty is dedicated, standing 305 feet from the ground to the tip of her torch.', ll: [-74.0445, 40.6892], dist: 0.9, elev: 18, azim: 240, vig: 'liberty' },
+  { t: 1903.37, id: 'luna', title: 'Luna Park lights up', text: 'May 16, 1903: at Coney Island, Luna Park switches on more than 200,000 electric bulbs on 132 towers and turrets, and about 45,000 people come through the gates. Admission is ten cents.', ll: [-73.97695, 40.57598], dist: 1.35, elev: 26, azim: 200 },
+  { t: 1886.82, id: 'liberty', title: 'Liberty Enlightening the World', text: 'October 28, 1886: the Statue of Liberty is dedicated, standing 305 feet from the ground to the tip of her torch.', ll: [-74.0445, 40.6892], dist: 0.8, elev: 15, azim: 240, vig: 'liberty', orbit: 0.24, hold: 24 },
   { t: 1898.01, id: 'greater', title: 'Greater New York', text: 'January 1, 1898: Manhattan, Brooklyn, the Bronx, Queens and Staten Island become one city of more than three million people.', ll: [-73.95, 40.7], dist: 60, elev: 55, azim: 180, vig: 'boroughs' },
   { t: 1904.83, id: 'subway', title: 'The subway opens!', text: 'October 27, 1904: the first subway runs from City Hall to 145th Street. The fare is five cents. More than 100,000 people rode it that first night.', ll: [-74.0069, 40.7134], dist: 0.9, elev: 26, azim: 200, vig: 'subway' },
   { t: 1934.5, id: 'highline', title: 'The High Line lifts the trains', text: 'For decades, men on horseback rode ahead of freight trains on Tenth and Eleventh Avenues waving red flags. Now an elevated line carries the freight above the streets.', ll: [-74.0045, 40.749], dist: 1.2, elev: 26, azim: 300, vig: 'cowboy' },
+  { t: 2009.44, id: 'hlpark', title: 'The High Line becomes a park', text: 'June 8, 2009: the old elevated freight line on the West Side, where the last train ran in 1980 with three cars of frozen turkeys, opens as a park in the air, planted with grasses, flowers and trees.', ll: [-74.0048, 40.7478], dist: 1.5, elev: 30, azim: 215, vig: 'hlpark' },
   { t: 1955.85, id: 'crossbronx', title: 'The Cross Bronx Expressway', text: 'Robert Moses\'s expressway cuts across the Bronx. In East Tremont, about 1,530 families lost their homes in a single mile, Robert Caro reported.', ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200, vig: 'highway' },
   { t: 2017.02, id: 'sas', title: 'The Second Avenue Subway, at last', text: 'January 1, 2017: 88 years after it was first planned, the Second Avenue Subway opens with three new stations.', ll: [-73.955, 40.776], dist: 2.2, elev: 32, azim: 200, vig: 'subway2' },
 ];
@@ -186,4 +240,18 @@ const DIORAMAS = [
   { id: 'les', model: 'dio_les', xy: [-0.7362, 1.469], rot: 75.2, k: 3, base: 0.035, years: [1880, 1931], spot: 'les',
     lanes: [[-34.8, 10], [-46.2, 9], [-39.2, 12, 'still'], [-41.2, 8], [34.8, 7], [46.2, 7]],
     tags: [['Orchard Street', 34, -40.5, 7], ['Allen Street', 34, 40.5, 15], ['97 Orchard Street stood on this block', -32, -18, 24], ['Second Avenue El', -30, 40.5, 15]] },
+  // the Brooklyn tower on opening day: model origin at the tower, X toward Brooklyn, +Y upstream
+  { id: 'bridge', model: 'dio_bridge', xy: [-1.2321, -0.0835], rot: -43.3, k: 2.5, base: 0.035, years: [1883.39, 1898], spot: 'bbridge',
+    phases: [['od_', 1883.39, 1883.6]],
+    lanes: [[1.3, 14, '', 40.2, -92, 70], [-1.3, 14, '', 40.2, -92, 70], [0.4, 12, '', 40.2, -92, 70, 1883.39, 1883.6], [-0.4, 12, '', 40.2, -92, 70, 1883.39, 1883.6],
+      [-18.5, 5, '', 1.36, 38, 70], [-29.5, 5, '', 1.36, 38, 70], [24, 3, 'still', 2.1, -10, 28]],
+    tags: [['Brooklyn tower, 276.5 ft', 0, 0, 98], ['Raised promenade', -62, 0, 45], ['Cable railway, from September 1883', -45, -6, 41, 1883.73], ['Fulton Ferry', 40, -47, 30], ['East River', -72, 44, 5]] },
+  // Coney Island: model origin on Surf Avenue's centre line, X east along the avenue, +Y north
+  { id: 'coney', model: 'dio_coney', xy: [0.27, -14.2802], rot: -17.8, k: 2.5, base: 0.03, years: [1903.37, 1920.33], spot: 'coney',
+    phases: [['dl_', 1904.37, 1911.4], ['ruin_', 1911.4, 9999]],
+    lanes: [[8.6, 14, '', 0.16, -86, 86], [-8.6, 14, '', 0.16, -86, 86], [26.5, 8, '', 0, -66, -6], [53, 5, '', 0, -52, -10], [-57.6, 8, '', 0.35, -86, 86],
+      [-64, 12, 'still', -0.02, -86, 86], [-68.5, 10, 'still', -0.02, -86, 86], [-66, 6, '', -0.02, -86, 86], [-79, 9, 'still', -0.95, -80, 80], [-82.5, 6, 'still', -0.95, -80, 80]],
+    tags: [['Luna Park, 1903', -34, 13, 36], ['Electric Tower, 200 ft', -34, 40, 66], ['Shoot-the-Chutes', -56, 58, 25], ['Surf Avenue', -72, 0, 4],
+      ['Dreamland, 1904–1911', 4, -14, 24, 1904.37, 1911.4], ['Beacon Tower, about 375 ft', 25, -25.5, 119, 1904.37, 1911.4], ['Dreamland burned on May 27, 1911', 25, -30, 12, 1911.4],
+      ['Culver Depot', 74, 38, 16], ['The beach', -30, -66, 5]] },
 ];
