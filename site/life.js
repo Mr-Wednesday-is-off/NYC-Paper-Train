@@ -282,9 +282,9 @@ export function initLife(C) {
   }).catch(e => console.warn('boats unavailable', e));
 
   function buildWater() {   // the water grid, how far each cell is from land, and the route finder
-    const X0 = -17, Y0 = -23, S = 0.08, W = Math.ceil(34 / S), H = Math.ceil(46 / S);
-    const wet = new Uint8Array(W * H);
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) wet[j * W + i] = HG(X0 + (i + 0.5) * S, Y0 + (j + 0.5) * S) <= 0.05 ? 1 : 0;
+    const X0 = -17, Y0 = -23, S = 0.05, W = Math.ceil(34 / S), H = Math.ceil(46 / S);
+    const wet = new Uint8Array(W * H), low = new Uint8Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const h = HG(X0 + (i + 0.5) * S, Y0 + (j + 0.5) * S); wet[j * W + i] = h <= 0.05 ? 1 : 0; low[j * W + i] = h < 4 ? 1 : 0; }
     const D = new Float32Array(W * H);
     for (let k = 0; k < W * H; k++) D[k] = wet[k] ? 1e6 : 0;
     const R2 = Math.SQRT2;
@@ -301,7 +301,8 @@ export function initLife(C) {
         if (D[k] >= minD && D[k] <= maxD) { const dd = di * di + dj * dj - D[k] * 0.02; if (dd < bd) { bd = dd; best = k; } } }
       return best;
     }
-    function route(a, b, minD) {   // A* from cell a to cell b through water, preferring the middle of the channel
+    function route(a, b, minD, wade = false) {   // A* from cell a to cell b through water, preferring the middle of the channel
+      // (wade: may cross a sliver of low shore at a high price, where the height map closes a narrow channel)
       const N = W * H, g = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
       const heap = [], push = (k, f) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
       const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top[1]; };
@@ -312,32 +313,46 @@ export function initLife(C) {
         const k = pop(); if (done[k]) continue; done[k] = 1; if (k === b) break;
         const i = k % W, j = Math.floor(k / W);
         for (const [di, dj, c] of NB) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue; const n = jj * W + ii;
-          if (done[n] || D[n] < minD) continue; const ng = g[k] + c * (1 + 3 / (0.5 + D[n])); if (ng < g[n]) { g[n] = ng; from[n] = k; push(n, ng + hh(n)); } }
+          if (done[n]) continue; const land = D[n] < minD; if (land && !(wade && low[n])) continue;
+          const ng = g[k] + c * (land ? 40 : 1 + 3 / (0.5 + D[n])); if (ng < g[n]) { g[n] = ng; from[n] = k; push(n, ng + hh(n)); } }
       }
       if (from[b] < 0 && a !== b) return null;
       const out = []; for (let k = b; k >= 0; k = from[k]) { out.push(ctr(k)); if (k === a) break; }
       return out.reverse();
     }
     function smoothPath(pts) {   // thin the grid steps out, then round the corners
-      let p = pts.filter((_, i) => i % 4 === 0 || i === pts.length - 1);
-      for (let it = 0; it < 3; it++) { const q = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const [ax, ay] = p[i], [bx, by] = p[i + 1]; q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } q.push(p[p.length - 1]); p = q; }
+      let p = pts.filter((_, i) => i % 5 === 0 || i === pts.length - 1);
+      for (let it = 0; it < 2; it++) { const q = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const [ax, ay] = p[i], [bx, by] = p[i + 1]; q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } q.push(p[p.length - 1]); p = q; }
       return p;
     }
     function join(anchors, minD = 2) {
       const ks = anchors.map(([x, y]) => snap(x, y, minD)); if (ks.some(k => k < 0)) return null;
       let pts = [];
-      for (let i = 0; i < ks.length - 1; i++) { const seg = route(ks[i], ks[i + 1], minD) || route(ks[i], ks[i + 1], 1) || route(ks[i], ks[i + 1], 0.5); if (!seg) return null; pts = pts.concat(i ? seg.slice(1) : seg); }
-      return pts.length > 1 ? makePath(smoothPath(pts)) : null;
+      for (let i = 0; i < ks.length - 1; i++) { const seg = route(ks[i], ks[i + 1], minD) || route(ks[i], ks[i + 1], 1) || route(ks[i], ks[i + 1], 0.5) || route(ks[i], ks[i + 1], 0.5, true); if (!seg) return null; pts = pts.concat(i ? seg.slice(1) : seg); }
+      if (pts.length < 2) return null;
+      const sp = smoothPath(pts), P = makePath(sp); P.pts = sp; return P;
     }
     const gradHeading = k => { const i = k % W, j = Math.floor(k / W), d = (ii, jj) => D[Math.max(0, Math.min(H - 1, jj)) * W + Math.max(0, Math.min(W - 1, ii))]; return Math.atan2(d(i, j + 1) - d(i, j - 1), d(i + 1, j) - d(i - 1, j)) + Math.PI / 2; };
-    return { cell, ctr, snap, join, D, gradHeading, distAt: (x, y) => { const k = cell(x, y); return k < 0 ? 0 : D[k] * S; } };
+    return { cell, ctr, snap, join, route, D, W, H, gradHeading, distAt: (x, y) => { const k = cell(x, y); return k < 0 ? 0 : D[k] * S; } };
   }
+  // The routes are worked out once and shipped in data/boats.json, so phones don't have to search the water grid
+  // on start-up; if the file is missing they are worked out here instead.
+  const RT = { tried: false, data: null };
+  fetch('data/boats.json').then(r => r.ok ? r.json() : null).then(j => { RT.data = j; }).catch(() => {}).finally(() => { RT.tried = true; });
+  const mk = pts => { const P = makePath(pts); P.pts = pts; return P; };
   function buildRoutes() {
+    if (!RT.tried) return false;
+    if (RT.data && RT.data.v === 1) {
+      for (const [name, pts] of Object.entries(RT.data.lanes)) BT.lanes[name] = mk(pts);
+      BT.fer = RT.data.fer.map(f => ({ ...f, path: mk(f.pts) }));
+      BT.docks = RT.data.docks;
+      BT.built = true; return true;
+    }
     if (!(HG(-0.33, 8.7) > 1)) return false;   // wait for the terrain (a point in Central Park should be land)
     const G = BT.grid = buildWater();
     for (const [name, a] of Object.entries(LANES)) { const P = G.join(a.map(p => ll(p[0], p[1]))); if (P) BT.lanes[name] = P; }
     BT.fer = FERRY_PTS.map(f => ({ ...f, path: G.join(f.pts, 1) })).filter(f => f.path);
-    BT.docks = DOCKS.map(([lon, lat, v, o, c]) => { const [x, y] = ll(lon, lat), k = G.snap(x, y, 1, 3, 10); if (k < 0) return null; const [cx, cy] = G.ctr(k); return { x: cx, y: cy, h: G.gradHeading(k), v, o, c }; }).filter(Boolean);
+    BT.docks = DOCKS.map(([lon, lat, v, o, c]) => { const [x, y] = ll(lon, lat), k = G.snap(x, y, 1, 4, 18); if (k < 0) return null; const [cx, cy] = G.ctr(k); return { x: cx, y: cy, h: G.gradHeading(k), v, o, c }; }).filter(Boolean);
     BT.built = true; return true;
   }
   const boatState = new Map();
@@ -1136,6 +1151,8 @@ export function initLife(C) {
     nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
     bridgeProfile, bridges: BR, trains: TR, trees: TREES, dioramas: DIORAMAS,
     seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
+    boatGrid: () => BT.grid, laneAnchors: LANES,
+    exportBoats: () => { const r4 = p => [+p[0].toFixed(4), +p[1].toFixed(4)]; return BT.built ? { v: 1, lanes: Object.fromEntries(Object.entries(BT.lanes).map(([k, P]) => [k, P.pts.map(r4)])), fer: BT.fer.map(f => ({ n: f.n, o: f.o, c: f.c, pts: f.path.pts.map(r4) })), docks: BT.docks.map(d => ({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), h: +d.h.toFixed(3), v: d.v, o: d.o, c: d.c })) } : null; },
     debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, objs: VIG.objs.length, objInfo: VIG.objs.map(o => [o.type, o.count, o.visible, o.material && o.material.type, o.instanceMatrix && Array.from(o.instanceMatrix.array.slice(12, 15)).map(v => +v.toFixed(3))]), labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
   };
 }

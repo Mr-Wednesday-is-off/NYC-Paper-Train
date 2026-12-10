@@ -32,7 +32,7 @@ def bundle():
 
 
 def assets():
-    files = ['data/lines.json', 'data/world.json', 'data/height.png', 'data/terrain.json', 'data/highways.json']
+    files = ['data/lines.json', 'data/world.json', 'data/height.png', 'data/terrain.json', 'data/highways.json', 'data/boats.json']
     files += ['data/models/' + f for f in sorted(os.listdir(os.path.join(SITE, 'data/models'))) if f.endswith('.glb')]
     vfs = {}
     if LITE:   # tell the app these were never downloaded, instead of letting it try the disk

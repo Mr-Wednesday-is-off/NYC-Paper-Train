@@ -199,7 +199,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 @media (max-width:600px){
   #title .name{display:none}
   #title .year{font-size:52px}
-  #title .era{font-size:14px;max-width:190px}
+  #title .era{font-size:14px;max-width:min(190px,calc(100vw - 258px))}
   #title .stats{display:none}
   #tools .opt{display:none}
   #dock{padding:8px 10px 6px;gap:2px 10px;left:10px;right:10px}
@@ -217,7 +217,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 #title .newk{display:inline-flex;align-items:center;gap:5px}#title .newk i{width:10px;height:10px;border-radius:2px;background:#f2b27a;display:inline-block}
 .mlabel.lm{font-weight:600;font-size:11.5px;color:rgba(28,27,25,.85);background:rgba(250,248,243,.78);padding:1px 6px;border-radius:999px;text-shadow:none}
 .lines h5{margin:14px 0 4px}
-@media (max-width:600px){#tools #tourBtn{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
+@media (max-width:600px){#tools #tourBtn,#tools #musicBtn{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
 @media (max-width:980px){#mapctl,body:not(.pclosed) #mapctl{right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 128px)}#panel.open~#mapctl{display:none}}
 @media (max-width:600px){#mapctl{bottom:calc(env(safe-area-inset-bottom,0px) + 112px);gap:6px}#mapctl button{width:36px;height:36px}}
 .mapsrc{cursor:pointer;pointer-events:auto}
@@ -254,6 +254,8 @@ body.pclosed #sheetbtn{display:inline-flex}
 .spotChip span{color:var(--ink2);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
 .spotChip b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spotChip em{font-style:normal;color:var(--ink2)}
+@media (max-width:600px){#spotChips{margin-top:46px}.spotChip{max-width:calc(100vw - 32px)}}   /* phones: below the second row of buttons */
+#popLayers>label:first-of-type{padding-right:36px}
 ul.pushes{list-style:none;padding:0;margin:4px 0 12px;display:grid;gap:2px}
 ul.pushes li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 ul.pushes .lnk{text-align:left}

@@ -121,6 +121,15 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
   stage.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 600);
+  // 32° tall is a gentle lens on a wide screen, but on a phone held upright it leaves only ~15° across: everything
+  // looks zoomed in and every camera move feels twitchy. In portrait, widen the lens so at least ~30° fits across.
+  function fitLens() {
+    const a = innerWidth / innerHeight;
+    camera.aspect = a;
+    camera.fov = a >= 1 ? 32 : Math.min(62, Math.max(32, 2 * Math.atan(Math.tan(15 * Math.PI / 180) / a) * 180 / Math.PI));
+    camera.updateProjectionMatrix();
+  }
+  fitLens();
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.35; controls.maxDistance = 150;
   controls.maxPolarAngle = 1.42; controls.screenSpacePanning = false; controls.zoomSpeed = 1.2;
@@ -1549,6 +1558,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
 
   // ---------- popovers ----------
   const popL = $('#popLayers'), popV = $('#popViews');
+  const music = createMusic();
   function placePop(pop, btn) { const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(16, innerWidth - r.right) + 'px'; }
   const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines'], ['scans', 'Scanned USGS survey maps'], ['buildings', "Buildings (today's, rising the year they were finished)"], ['btex', 'Building windows & colour'], ['landmarks', 'Landmark & bridge models'], ['highways', 'Expressways & parkways (opening years approximate)'], ['markers', 'Event markers'], ['trains', 'Moving trains & boats'], ['trees', 'Trees']];
   function drawLegend() {
@@ -1560,7 +1570,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     el.innerHTML = items.map(([c, n]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
   }
   function renderLayers() {
-    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
+    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><label><input type="checkbox" id="musicChk" ${music.on ? 'checked' : ''}><span>♪ Music: <i>In the Hall of the Mountain King</i> (Grieg, 1875)</span></label><div class="sep"></div><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
       ${[['auto', 'History (company, then 1979 colors)'], ['operator', 'Operating company'], ['modern', "Today's trunk-line colors"], ['structure', 'Structure: el, subway, surface']].map(([k, n]) => `<label><input type="radio" name="cm" value="${k}" ${ST.mode === k ? 'checked' : ''}>${n}</label>`).join('')}
       <div class="legend" id="legend" style="margin:6px 0 4px"></div><div class="sep"></div><h4>Show</h4>
       ${LAYER_NAMES.map(([k, n]) => { const na = (k === 'scans' && !ERAS_M.length) || (k === 'buildings' && !(BM && canGunzip)); return `<label${na ? ' class="na"' : ''}><input type="checkbox" data-l="${k}" ${ST.layers[k] ? 'checked' : ''} ${na ? 'disabled' : ''}>${n}${na ? ' <span class="kbd">(data not downloaded yet)</span>' : ''}</label>`; }).join('')}
@@ -1572,6 +1582,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const t = ev.target;
     if (t.name === 'cm') { ST.mode = t.value; updateColors(true); renderPanel(); }
     if (t.id === 'autoex') { ST.autoExag = t.checked; return; }
+    if (t.id === 'musicChk') { if (t.checked !== music.on) toggleMusic(); return; }
     if (t.dataset.l) { ST.layers[t.dataset.l] = t.checked; saveLayers(); applyLayers(); }
   });
   popL.addEventListener('input', ev => {
@@ -1769,7 +1780,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   drawMap(Math.floor(ST.year)); lastMapY = Math.floor(ST.year);
   lbar.style.width = '100%';
   setTimeout(() => { $('#loader').remove(); }, 150);
-  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); drawTimeline(); });
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); fitLens(); drawTimeline(); });
 
   // ---------- pacing: fast through quiet years, slow through busy ones ----------
   const ACT = new Float32Array(Y1 - Y0 + 3);
@@ -1937,7 +1948,8 @@ void main(){
   function blurAmount() {
     if (ST.flat || !(ST.blur || ST.exhibit || (life && life.momentActive()))) return 0;
     const off = camera.position.clone().sub(controls.target), el = Math.asin(Math.min(1, off.y / off.length())) * 180 / Math.PI;
-    return Math.max(0.25, 1 - el / 85) ** 1.1 * (MOBILE ? 7 : 11) * renderer.getPixelRatio();
+    const portrait = innerWidth < innerHeight ? 0.55 : 1;   // a tall screen sees from foreground to horizon: blur less of it
+    return Math.max(0.25, 1 - el / 85) ** 1.1 * (MOBILE ? 7 : 11) * portrait * renderer.getPixelRatio();
   }
   // ---------- exhibition mode: no interface, the model plays itself (cinematic camera, big moments, macro focus) ----------
   const EX = { prev: null, endT: 0, moveT: 0 };
@@ -1968,7 +1980,7 @@ void main(){
   let dofRT = null, dofOK = true;
   function renderFrame() {
     const amt = blurAmount();
-    if (amt >= 0.5 && dofOK) {   // render into a target that keeps depth, then blur by distance from the focus
+    if (amt >= 0.5 && dofOK && !MOBILE) {   // render into a target that keeps depth, then blur by distance from the focus (phones use the cheaper pass below)
       try {
         renderer.getDrawingBufferSize(DBS);
         if (!dofRT || dofRT.width !== DBS.x || dofRT.height !== DBS.y) {
@@ -1996,6 +2008,12 @@ void main(){
 
   // ---------- map buttons: save picture, compass, 2D/3D, zoom ----------
   const DEF_POLAR = controls.maxPolarAngle;
+  function setTouch3D() {   // on touch screens, one finger moves the map and two fingers zoom and turn it, like a map app
+    if (MOBILE || matchMedia('(pointer: coarse)').matches) { controls.touches.ONE = THREE.TOUCH.PAN; controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE; }
+    else { controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN; }
+  }
+  setTouch3D();
+  if (matchMedia('(pointer: coarse)').matches) { const k = document.querySelector('#tlnote .kbd'); if (k) k.textContent = 'One finger moves the map · two fingers zoom and turn it · tap a marker for its story'; }
   function setFlat(on) {
     ST.flat = on; $('#dimBtn').textContent = on ? '3D' : '2D'; $('#dimBtn').setAttribute('aria-label', on ? 'Switch to 3D' : 'Switch to flat 2D map');
     const off = camera.position.clone().sub(controls.target), d = off.length(), az = Math.atan2(off.x, -off.z) * 180 / Math.PI;
@@ -2004,7 +2022,7 @@ void main(){
       fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, 89.95, az), t1: controls.target.clone(), done: () => { controls.maxPolarAngle = 0.0001; } };
     } else {
       controls.maxPolarAngle = DEF_POLAR;
-      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE; controls.mouseButtons.RIGHT = THREE.MOUSE.PAN; controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE; controls.mouseButtons.RIGHT = THREE.MOUSE.PAN; setTouch3D();
       fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, 50, az), t1: controls.target.clone() };
     }
   }
@@ -2160,7 +2178,19 @@ void main(){
   updateSpot(); if (tab === 'story') renderPanel();
   $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
   let last = performance.now(), lastExT = 0;
+  // phones: adjust the rendering resolution to keep the frame rate smooth (down when frames run slow, back up when there is room)
+  const PR = { max: Math.min(devicePixelRatio, MOBILE ? 1.5 : 2), acc: 0, n: 0 };
+  PR.cur = PR.max;
+  function adaptResolution(ms) {
+    if (!MOBILE || document.hidden || ms > 250) return;
+    PR.acc += ms; PR.n++;
+    if (PR.acc < 2500) return;
+    const avg = PR.acc / PR.n; PR.acc = PR.n = 0;
+    const next = avg > 30 ? Math.max(0.85, PR.cur - 0.15) : avg < 19 ? Math.min(PR.max, PR.cur + 0.1) : PR.cur;
+    if (Math.abs(next - PR.cur) > 0.01) { PR.cur = next; renderer.setPixelRatio(next); renderer.setSize(innerWidth, innerHeight); }
+  }
   function frame(now) {
+    adaptResolution(now - last);
     const dt = Math.min(ST.dtMax || 0.1, (now - last) / 1000); last = now;
     if (ST.playing && !(life && life.momentActive())) {
       let ny = ST.year + dt * paceRate(ST.year) * ST.speed; if (ny >= Y1 + 0.95) { ny = Y1 + 0.95; setPlaying(false); if (ST.exhibit) EX.endT = now; }
@@ -2193,9 +2223,8 @@ void main(){
   requestAnimationFrame(frame);
   $('#exBtn').onclick = () => setExhibit(true);
   // music: In the Hall of the Mountain King, synthesised in the browser (M)
-  const music = createMusic();
   const musicBtn = $('#musicBtn');
-  const toggleMusic = () => { let on = false; try { on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } };
+  const toggleMusic = () => { let on = false; try { on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } const mc = document.getElementById('musicChk'); if (mc) mc.checked = on; };
   if (musicBtn) musicBtn.onclick = toggleMusic;
   $('#exhibit .exit').onclick = () => setExhibit(false);
   window.__npt = { HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
