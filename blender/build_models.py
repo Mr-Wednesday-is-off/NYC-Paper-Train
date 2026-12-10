@@ -2325,4 +2325,226 @@ def m_owtc():   # One World Trade Center, 2014: a square that twists into eight 
     b.done()
 
 
+# ------------------------------------------------------------------ City Hall station, 1904: a cut-away miniature
+DIO4 = {'d_gtile': '#f3eee2', 'd_gtile2': '#6f9a7a', 'd_gtile3': '#8a5a3a', 'd_soil': '#8b6b4b', 'd_soil2': '#76583c', 'd_amethyst': '#a691c4',
+        'd_amethyst2': '#cdbfe0', 'd_lawn': '#9db978', 'd_leaf': '#6f9152'}
+for k, v in DIO4.items():
+    PALETTE[k] = _lin(v)
+
+
+def sweep(b, m, C, profile, phi0, phi1, n=None):
+    """Sweep a closed (r, z) cross-section round the point C, from angle phi0 to phi1 (degrees, 0 = toward -Y):
+    a solid curved like the City Hall loop. Points sit at C + r * (sin(phi), -cos(phi))."""
+    bm = b.bm
+    if n is None:
+        n = max(1, int(abs(phi1 - phi0) / 2.5))
+    rings = []
+    for i in range(n + 1):
+        a = math.radians(phi0 + (phi1 - phi0) * i / n)
+        sa, ca = math.sin(a), math.cos(a)
+        rings.append([bm.verts.new((C[0] + r * sa, C[1] - r * ca, z)) for r, z in profile])
+    faces = []
+    P = len(profile)
+    for i in range(n):
+        A, Bv = rings[i], rings[i + 1]
+        for k in range(P):
+            faces.append(bm.faces.new([A[k], A[(k + 1) % P], Bv[(k + 1) % P], Bv[k]]))
+    faces.append(bm.faces.new(rings[0]))
+    faces.append(bm.faces.new(list(reversed(rings[-1]))))
+    mi = b._mi(m)
+    for f in faces:
+        f.material_index = mi
+
+
+def rect(r0, r1, z0, z1):
+    return [(r0, z0), (r1, z0), (r1, z1), (r0, z1)]
+
+
+@model('dio_cityhall')
+def m_dio_cityhall():
+    """City Hall station, the showpiece of the first subway (opened October 27, 1904), as a cut-away under City Hall
+    Park. The single track and the platform curve round the point C; the platform is on the outside of the curve,
+    nearest the viewer, under the inner half of Rafael Guastavino's tiled vaults (the outer half is cut away).
+    Street level is Z = 0; the model's bottom is Z = -13.4. +Y is toward City Hall (north)."""
+    import random
+    r = random.Random(1904)
+    C = (0.0, 55.0)
+    X0, X1, Y0, Y1 = -68.0, 68.0, -15.0, 40.0
+    RW, RT, RP0, RP1, RO = 52.0, 55.0, 57.2, 62.2, 62.8   # inner wall, track, platform edge and back, outer wall
+    ZF, ZR, ZP = -11.3, -11.0, -9.9                        # tunnel floor, rail top, platform top
+    PH0, PH1 = -35.4, 35.4                                  # the station's 240 ft
+    base = B('base')
+    base.boxz('d_soil2', X0, X1, Y0, Y1, -13.4, -13.0)
+    # the ground behind the curve, cut along the station's inner wall
+    RE = RW - 0.45
+    poly = [(RE * math.sin(math.radians(a)), C[1] - RE * math.cos(math.radians(a))) for a in [x * 0.5 for x in range(-146, 147, 4)]]
+    poly = [(x, min(y, Y1)) for x, y in poly] + [(49.8, Y1), (-49.8, Y1)]
+    base.prism('d_soil', poly, -13.0, -0.25, axes='xyz')
+    for z in (-10.5, -7.2, -4.0):   # strata on the cut face, where the tunnel runs on past the station
+        for a0, a1 in ((-73, PH0), (PH1, 73)):
+            sweep(base, 'd_soil2', C, rect(RE - 0.06, RE + 0.02, z, z + 0.35), a0, a1)
+    base.prism('d_lawn', poly, -0.25, 0.02, axes='xyz')
+    # ground in the front corners, with the stairway cut into the right-hand one
+    for a0, a1 in ((-52, -36), (36, 40.2), (43.8, 52)):
+        sweep(base, 'd_soil', C, rect(RO, 84 if a0 > 0 else 78, -13.0, -0.25), a0, a1)
+        sweep(base, 'd_lawn', C, rect(RO, 84 if a0 > 0 else 78, -0.25, 0.02), a0, a1)
+    sweep(base, 'd_soil', C, rect(76.5, 84, -13.0, -0.25), 40.2, 43.8)
+    sweep(base, 'd_lawn', C, rect(76.5, 84, -0.25, 0.02), 40.2, 43.8)
+    # the tunnel floor round the whole loop, and the track
+    sweep(base, 'd_ash', C, rect(RW - 0.4, RO + 0.4, -13.0, ZF), -72, 72)
+    for rr in (RT - 0.72, RT + 0.72):
+        sweep(base, 'd_rail', C, rect(rr - 0.05, rr + 0.05, ZF, ZR), -72, 72, 120)
+    for a in range(-71, 72, 2):   # ties
+        sweep(base, 'd_wood', C, rect(RT - 1.3, RT + 1.3, ZF - 0.05, ZF + 0.12), a - 0.2, a + 0.2, 1)
+    base.done()
+
+    st = B('station')
+    # the platform (with a landing at the right-hand end, where the stairs go up)
+    sweep(st, 'd_plaza', C, rect(RP0, RP1, ZF, ZP), PH0, 45)
+    sweep(st, 'd_white', C, rect(RP0 - 0.02, RP0 + 0.35, ZP, ZP + 0.02), PH0, 45)
+    # the inner wall: white tile, a brown band and a green one, marble below
+    sweep(st, 'd_gtile', C, rect(RW - 0.4, RW, ZF, -6.0), PH0, PH1)
+    sweep(st, 'd_marble', C, rect(RW - 0.02, RW + 0.06, ZF, -10.4), PH0, PH1)
+    sweep(st, 'd_gtile3', C, rect(RW - 0.02, RW + 0.05, -8.4, -8.1), PH0, PH1)
+    sweep(st, 'd_gtile2', C, rect(RW - 0.02, RW + 0.05, -6.5, -6.15), PH0, PH1)
+    # the outer wall, cut down to a low parapet so you can see in
+    sweep(st, 'd_gtile', C, rect(RP1, RO, ZP, -9.35), PH0, 45)
+    sweep(st, 'd_marble', C, rect(RP1 - 0.08, RO + 0.08, -9.35, -9.2), PH0, 45)
+    # three blue-on-white CITY HALL plaques (shown here on the wall across the track, where you can see them)
+    for a in (-22, 0, 22):
+        sweep(st, 'd_white', C, rect(RW, RW + 0.07, -9.0, -8.5), a - 1.6, a + 1.6, 2)
+        sweep(st, 'd_blue', C, rect(RW + 0.05, RW + 0.09, -8.85, -8.65), a - 1.2, a + 1.2, 2)
+    # Guastavino's vaults: the inner half of each, white tile with green ribs and brown borders
+    def vault_prof(off=0.0, th=0.35, t0=0.0, t1=1.0, n=8):
+        under, over = [], []
+        for i in range(n + 1):
+            t = t0 + (t1 - t0) * i / n
+            rr = RW + 5.6 * (1 - math.cos(t * math.pi / 2))
+            zz = -6.0 + 3.2 * math.sin(t * math.pi / 2)
+            under.append((rr, zz - off))
+            over.append((rr, zz - off + th))
+        return under + list(reversed(over))
+    sweep(st, 'd_gtile', C, vault_prof(), PH0, PH1, 60)
+    bay = (PH1 - PH0) / 12
+    for i in range(13):
+        a = PH0 + i * bay
+        sweep(st, 'd_gtile2', C, vault_prof(0.12, 0.2), a - 0.35, a + 0.35, 1)
+    sweep(st, 'd_gtile3', C, rect(RW + 0.02, RW + 0.22, -6.15, -5.95), PH0, PH1, 40)
+    for i in (2, 5, 8):   # three bays with leaded-glass skylights
+        a = PH0 + (i + 0.5) * bay
+        sweep(st, 'd_amethyst', C, vault_prof(0.04, 0.05, 0.62, 1.0, 4), a - bay * 0.32, a + bay * 0.32, 3)
+    for i in range(12):   # nickel chandeliers in the centre of every vault
+        a = math.radians(PH0 + (i + 0.5) * bay)
+        cx, cy = C[0] + 56.3 * math.sin(a), C[1] - 56.3 * math.cos(a)
+        st.cyl('d_alu', (cx, cy, -3.3), (cx, cy, -4.6), 0.05, None, 4)
+        st.cyl('d_alu', (cx, cy, -4.6), (cx, cy, -4.75), 0.55, 0.55, 10)
+        for k in range(6):
+            b2 = k * math.pi / 3
+            st.box('d_bulb', cx + 0.55 * math.cos(b2), cy + 0.55 * math.sin(b2), -4.5, 0.2, 0.2, 0.2)
+    # the earth over the vaults, cut along their crown
+    fill = [(RW - 0.4, -0.25), (57.6, -0.25), (57.6, -2.45)]
+    for i in range(8, -1, -1):
+        t = i / 8
+        fill.append((RW + 5.6 * (1 - math.cos(t * math.pi / 2)), -6.0 + 3.2 * math.sin(t * math.pi / 2) + 0.35))
+    fill.append((RW - 0.4, -5.65))
+    sweep(st, 'd_soil', C, fill, PH0, PH1, 60)
+    sweep(st, 'd_lawn', C, rect(RW - 0.4, 57.6, -0.25, 0.02), PH0, PH1, 30)
+    for i in (2, 5, 8):   # the skylights' glass at street level
+        a = PH0 + (i + 0.5) * bay
+        sweep(st, 'd_amethyst2', C, rect(55.6, 57.5, 0.0, 0.35), a - bay * 0.3, a + bay * 0.3, 2)
+    # beyond the platform the loop runs on in plain tunnel: brick arches
+    arch = []
+    for k in range(9):
+        t = k / 8
+        arch.append((RW + (RO - RW) * (0.5 - 0.5 * math.cos(t * math.pi)), -7.0 + 3.4 * math.sin(t * math.pi)))
+    arch_prof = arch + [(x, z + 0.45) for x, z in reversed(arch)]
+    for a in list(range(-70, -36, 5)) + list(range(38, 71, 5)):
+        sweep(st, 'd_brick2', C, arch_prof, a - 0.6, a + 0.6, 1)
+        for rr in (RW - 0.1, RO):
+            sweep(st, 'd_brick2', C, rect(rr, rr + 0.5, ZF, -7.0), a - 0.6, a + 0.6, 1)
+    # the stairway up to the street, tiled yellow, green and blue
+    nst = 24
+    for i in range(nst):
+        r0 = RO + i * (76.5 - RO) / nst
+        sweep(st, 'd_plaza', C, rect(r0, r0 + (76.5 - RO) / nst + 0.05, -13.0, ZP + (0.0 - ZP) * (i + 1) / nst), 40.3, 43.7, 1)
+    for a, sd in ((40.2, 1), (43.8, -1)):
+        sweep(st, 'd_sign2', C, rect(RO, 76.5, -9.6, -1.0), a - 0.12, a + 0.12, 1)
+        sweep(st, 'd_gtile2', C, rect(RO, 76.5, -3.0, -2.6), a - 0.14, a + 0.14, 1)
+        sweep(st, 'd_blue', C, rect(RO, 76.5, -1.6, -1.2), a - 0.14, a + 0.14, 1)
+    st.done()
+
+    k = B('kiosk')   # the cast-iron and glass entrance kiosk over the stairs
+    a = math.radians(42)
+    kx, ky = C[0] + 79.0 * math.sin(a), C[1] - 79.0 * math.cos(a)
+    k.box('d_iron', kx, ky, 0.15, 4.4, 4.4, 0.3, a)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            ox, oy = sx * 1.9, sy * 1.9
+            k.cyl('d_iron', (kx + ox * math.cos(a) - oy * math.sin(a), ky + ox * math.sin(a) + oy * math.cos(a), 0.3), (kx + ox * math.cos(a) - oy * math.sin(a), ky + ox * math.sin(a) + oy * math.cos(a), 3.2), 0.12, None, 6)
+    k.box('win', kx, ky, 1.9, 3.8, 3.8, 2.4, a)
+    k.lathe('d_iron', [(2.9, 3.2), (2.7, 3.6), (1.8, 4.6), (0.6, 5.3), (0.15, 6.2)], 4, cx=kx, cy=ky, phase=a + math.pi / 4)
+    k.sphere('d_gold', (kx, ky, 6.3), 0.25, 6, 4)
+    k.done()
+
+    ch = B('city_hall')   # New York City Hall (1812), behind: a marble centre with a cupola and two wings
+    ch.boxz('d_marble', -9, 9, 25, 37, 0, 15)
+    ch.boxz('d_marble', -9.5, 9.5, 24.6, 37.4, 14.4, 15.2)
+    for i in range(6):   # the portico
+        x = -6.25 + i * 2.5
+        ch.cyl('d_marble', (x, 24.2, 0.6), (x, 24.2, 7.4), 0.42, 0.38, 10)
+    ch.boxz('d_marble', -7.5, 7.5, 23.4, 25.0, 7.4, 8.4)
+    ch.boxz('d_marble', -7.5, 7.5, 23.4, 25.0, 0, 0.6)
+    for xa, xb in ((-31, -9), (9, 31)):
+        ch.boxz('d_marble', xa, xb, 26, 36, 0, 13)
+        ch.boxz('d_marble', xa - 0.4, xb + 0.4, 25.6, 36.4, 12.6, 13.3)
+        for row in (1.2, 5.6, 9.6):
+            for i in range(6):
+                x = xa + 1.8 + i * (xb - xa - 3.6) / 5
+                ch.boxz('win', x - 0.6, x + 0.6, 25.95, 26.0, row, row + 2.4)
+        for i in range(int((xb - xa) / 1.1)):   # balustrade
+            x = xa + 0.5 + i * 1.1
+            ch.boxz('d_marble', x - 0.15, x + 0.15, 25.7, 25.95, 13.3, 14.2)
+    for row in (1.2, 5.6, 9.6):
+        for x in (-7.5, 7.5):
+            ch.boxz('win', x - 0.6, x + 0.6, 24.95, 25.0, row, row + 2.4)
+    ch.boxz('d_marble', -3.2, 3.2, 27.8, 34.2, 15.2, 19.0)   # the cupola, with a clock
+    ch.cyl('d_white', (0, 27.75, 17.2), (0, 27.7, 17.2), 1.2, None, 14)
+    ch.cyl('d_marble', (0, 31, 19), (0, 31, 23.5), 2.6, 2.4, 8)
+    for kk in range(8):
+        aa = kk * math.pi / 4
+        ch.cyl('d_marble', (2.65 * math.cos(aa), 31 + 2.65 * math.sin(aa), 19), (2.55 * math.cos(aa), 31 + 2.55 * math.sin(aa), 23.5), 0.22, 0.2, 6)
+    ch.sphere('copper', (0, 31, 23.5), 2.5, 12, 6, 1, 1, 0.8)
+    ch.cyl('d_marble', (0, 31, 25.4), (0, 31, 26.6), 0.6, 0.5, 8)
+    ch.cyl('d_gold', (0, 31, 26.6), (0, 31, 28.4), 0.3, 0.2, 6)     # Justice on top
+    ch.sphere('d_gold', (0, 31, 28.7), 0.3, 6, 4)
+    ch.done()
+
+    pk = B('park')
+    for x0, x1, yy in ((-30, 30, 19.0),):
+        pk.boxz('d_plaza', x0, x1, yy - 1.6, yy + 1.6, 0.0, 0.06)
+    pk.boxz('d_plaza', -2, 2, 19, 24, 0.0, 0.06)
+    spots = [(-24, 10), (-14, 13), (14, 12), (25, 9), (-36, 18), (36, 17), (-6, 9), (6, 8.5), (-40, 30), (40, 30)]
+    for (x, y) in spots:
+        if math.hypot(x - C[0], y - C[1]) > RW - 3:
+            continue
+        h = r.uniform(7, 10)
+        pk.cyl('trunk', (x, y, 0), (x, y, h * 0.55), 0.3, 0.22, 6)
+        pk.sphere('d_leaf', (x, y, h * 0.72), r.uniform(2.6, 3.4), 8, 6, 1, 1, 0.85)
+    for x in range(-28, 29, 8):   # gas lamps along the path
+        pk.cyl('d_iron', (x, 17.2, 0), (x, 17.2, 3.6), 0.06, 0.05, 6)
+        pk.boxz('d_lamp', x - 0.2, x + 0.2, 17.0, 17.4, 3.6, 4.1)
+    pk.done()
+
+    od = B('od_opening')   # October 27, 1904: bunting on City Hall and flags by the kiosk
+    for i in range(30):
+        x = -30 + i * 2.0
+        od.prism(('d_red', 'd_white', 'd_blue')[i % 3], [(x - 0.8, 13.3), (x + 0.8, 13.3), (x, 12.2)], 25.4, 25.5, axes='xzy')
+    for dx in (-3.2, 3.2):
+        fx, fy = kx + dx, ky - 3.5
+        od.cyl('pole', (fx, fy, 0), (fx, fy, 7.5), 0.08, 0.06, 6)
+        od.boxz('d_red', fx, fx + 2.6, fy - 0.03, fy + 0.03, 5.8, 7.4)
+        od.boxz('d_blue', fx, fx + 1.1, fy - 0.04, fy + 0.04, 6.6, 7.4)
+    od.done()
+
+
 print('done')

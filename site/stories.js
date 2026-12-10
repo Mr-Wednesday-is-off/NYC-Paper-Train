@@ -80,6 +80,24 @@ EVENTS.push(
   [1934, '', 'transit', 'The High Line opens', 'An elevated freight line lifts trains off the West Side\'s streets.', -74.0048, 40.748],
   [1963, '', 'city', 'Cross Bronx Expressway completed', 'The final piece opens with the Alexander Hamilton Bridge over the Harlem River.', -73.93, 40.846],
 );
+// City Hall station: the first subway's showpiece
+Object.assign(SPOTS.cityhall, {
+  title: 'City Hall station: the first subway\'s showpiece',
+  view: { label: 'See the station in 1904', ll: [-74.0066, 40.7128], dist: 0.75, elev: 30, azim: 200, year: [1904.82, 2027, 1904.85] },
+  body: [
+    'The first subway began and ended here, on a loop of track under City Hall Park. City Hall station opened with the line on October 27, 1904. Ceremonies began at 1 p.m., and at 2:34 p.m. the first train left the station with Mayor George B. McClellan Jr. at the controls. More than 15,000 people had passes for the first rides; 27,000 rode free until 6 p.m., and another 125,000 paid to ride in the next six hours.',
+    'It was the line\'s showpiece. Heins & LaFarge were the architects, and Rafael Guastavino covered the roof with twelve tiled vaults: white tile with green and brown borders. Twelve nickel-finished chandeliers hang from the vaults, and three of them once let in daylight through leaded-glass skylights. It is the only one of the original stations in the Romanesque Revival style.',
+    'Its single track runs along a curved platform 240 feet long, built for five-car trains. Because the platform curves and the cars are straight, there was a two-foot gap between the train doors and the platform edge.',
+    'That was its undoing. The city wanted ten-car trains, and the Brooklyn Bridge station, about 600 feet away, was far busier: in its last year City Hall had 255,000 riders, against 14 million at Brooklyn Bridge. It closed on December 31, 1945.',
+    'The station is still there. 6 trains use the loop to turn around, so riders who stay on past Brooklyn Bridge can glimpse the platform, and the New York Transit Museum has run tours.',
+    'The miniature cuts the ground away so you can see in. It shows the inner half of the vaults; the stairway and kiosk are placed for clarity, not exactly where they stood.',
+  ],
+  timeline: [[1904, 'Opens with the first subway (October 27)'], [1945, 'Closes (December 31)'], [1979, 'Transit Museum tour for the 75th anniversary'], [2026, '6 trains still loop through']],
+});
+EVENTS.push(
+  [1945, '1945-12-31', 'transit', 'City Hall station closes', 'Its curved platform is too short for ten-car trains. 6 trains still loop through it today.', -74.0071, 40.7123],
+);
+
 // The High Line, from freight line to park
 SPOTS.highline = {
   title: 'The High Line: from freight trains to a park in the air', lon: -74.0048, lat: 40.748,
@@ -246,6 +264,13 @@ const DIORAMAS = [
     lanes: [[1.3, 14, '', 40.2, -92, 70], [-1.3, 14, '', 40.2, -92, 70], [0.4, 12, '', 40.2, -92, 70, 1883.39, 1883.6], [-0.4, 12, '', 40.2, -92, 70, 1883.39, 1883.6],
       [-18.5, 5, '', 1.36, 38, 70], [-29.5, 5, '', 1.36, 38, 70], [24, 3, 'still', 2.1, -10, 28]],
     tags: [['Brooklyn tower, 276.5 ft', 0, 0, 98], ['Raised promenade', -62, 0, 45], ['Cable railway, from September 1883', -45, -6, 41, 1883.73], ['Fulton Ferry', 40, -47, 30], ['East River', -72, 44, 5]] },
+  // City Hall station, 1904: a cut-away under City Hall Park; the loop curves round a point 55 m north of the platform
+  { id: 'cityhall', model: 'dio_cityhall', xy: [-2.2527, 0.8435], rot: -25, k: 2.5, base: 0.0335, stand: false, years: [1904.82, 2027], spot: 'cityhall',
+    phases: [['od_', 1904.82, 1904.92]],
+    lanes: [[59.4, 12, 'arc', -9.9, -34, 34, 1904.82, 1946], [60.8, 8, 'arcstill', -9.9, -34, 34, 1904.82, 1946], [58.4, 10, 'arc', -9.9, -33, 33, 1904.82, 1904.92],
+      [19, 8, '', 0.06, -28, 28], [20.2, 6, '', 0.06, -28, 28], [12, 8, 'still', 0.02, -26, 26, 1904.82, 1904.92]],
+    tags: [['City Hall station, 1904', -28.2, 2.0, -7.5, 0, 1946], ['Guastavino tile vaults', -7.7, 0.5, -2.4], ['Leaded-glass skylight', 14.9, 0.5, 1.4], ['Platform: 240 ft, for five-car trains', 27.7, 0.7, -8.8, 0, 1946],
+      ['Entrance kiosk', 52.9, -3.7, 8, 0, 1946], ['Closed December 31, 1945', -28.2, 2.0, -7.5, 1946], ['6 trains still loop through', -38.9, 16.1, -5, 1946]] },
   // Coney Island: model origin on Surf Avenue's centre line, X east along the avenue, +Y north
   { id: 'coney', model: 'dio_coney', xy: [0.27, -14.2802], rot: -17.8, k: 2.5, base: 0.03, years: [1903.37, 1920.33], spot: 'coney',
     phases: [['dl_', 1904.37, 1911.4], ['ruin_', 1911.4, 9999]],

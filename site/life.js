@@ -70,11 +70,11 @@ export function initLife(C) {
     if (!mats.has(name)) mats.set(name, maskify(new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 })));
     return mats.get(name);
   }
-  function dress(root, shadows = true) {
+  function dress(root, shadows = true, whole = false) {   // whole: a landmark model, hidden all at once under a diorama rather than clipped
     root.traverse(m => {
       if (!m.isMesh) return;
       const n = m.material.name || '';
-      m.material = paper(n, m.material.color); m.userData.matName = n; m.customDepthMaterial = maskDepth;
+      if (whole) { m.material = dioMat(n, m.material.color); m.userData.matName = n; } else { m.material = paper(n, m.material.color); m.userData.matName = n; m.customDepthMaterial = maskDepth; }
       m.castShadow = shadows && !THIN.test(n) && !THIN.test(m.name); m.receiveShadow = true;
     });
     return root;
@@ -143,13 +143,12 @@ export function initLife(C) {
   }
   maskify(tintMat);
   const maskDepth = maskify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
-  for (const m of C.maskMats || []) maskify(m);
   // the dioramas' own materials: never masked, and they keep their modelled colours
   const dioMats = new Map();
   function dioMat(name, own) {
     if (!dioMats.has(name)) {
-      const bulb = name === 'd_bulb';
-      dioMats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: bulb ? 0.5 : 0.85, metalness: 0, emissive: bulb ? 0x6b5a2a : 0x000000 }));
+      const bulb = name === 'd_bulb', flame = name === 'flame';
+      dioMats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? 0x6b5a2a : flame ? 0x6a4a10 : 0x000000 }));
     }
     return dioMats.get(name);
   }
@@ -523,7 +522,7 @@ export function initLife(C) {
       root = root.clone(true); dress(root);
       const box = new THREE.Box3().setFromObject(root); br.half = Math.max(-box.min.x, box.max.x) / 1000;
       for (const ch of root.children) br.parts[ch.name || ('p' + Object.keys(br.parts).length)] = ch;
-      if (br.lm) { C.attachLandmark(br.lm.id, root, y => stageParts(br, (y - br.start) / Math.max(0.1, br.open - br.start))); br.g = br.lm.g; }
+      if (br.lm) { C.attachLandmark(br.lm.id, root, y => stageParts(br, (y - br.start) / Math.max(0.1, br.open - br.start))); br.g = br.lm.g; br.lm.clipOK = true; }   // bridges are clipped at a diorama's edge, not hidden
       else { const g = new THREE.Group(); g.add(root); g.rotation.y = br.rot; g.visible = false; scene.add(g); br.g = g; }
       br.key = ''; C.bridgesChanged();
     }).catch(e => { console.warn('bridge model', br.model, e); });
@@ -557,7 +556,7 @@ export function initLife(C) {
   for (const [id, cfg] of Object.entries(LM_MODELS)) {
     const l = C.lmById[id]; if (!l) continue;
     load(cfg.model).then(root => {
-      root = root.clone(true); dress(root);
+      root = root.clone(true); dress(root, true, true);
       const parts = {}; for (const ch of root.children) parts[ch.name] = ch;
       if (id !== 'liberty') {   // rises with construction; the Chrysler spire appears all at once, as it did on October 23, 1929
         C.attachLandmark(id, root, (y, L) => {
@@ -665,6 +664,25 @@ export function initLife(C) {
         });
       },
     },
+    cityhall: {   // round the City Hall loop: a five-car train stops at the curved platform (until 1945), then just loops through
+      need: [['car_el', 5]],
+      C: [0, 55], R: 55,
+      bend(s, r) { const a = s / r; return [r * Math.sin(a), 55 - r * Math.cos(a), a]; },
+      update(d, T, y, I) {
+        const R = 55, D2R = Math.PI / 180, open = y < 1946;
+        let head = null;
+        if (open) { const t = T % 40; head = t < 11 ? -95 + 128 * (1 - (1 - t / 11) ** 2) : t < 23 ? 33 : t < 33 ? 33 + 77 * ((t - 23) / 10) ** 2 : null; }
+        else { const t = T % 26; head = t < 16 ? -95 + 205 * t / 16 : null; }
+        const col = y < 1946 ? '#6b3a2a' : y < 1985 ? '#56695c' : y < 2001 ? '#a8342a' : '#c4c8cc';
+        for (let i = 0; i < 5; i++) {
+          if (head == null) { hideInst(I.car_el, i); continue; }
+          const ad = head - (i + 0.5) * 13.4 / R / D2R, k = clamp01((70 - Math.abs(ad)) / 6);
+          if (k <= 0) { hideInst(I.car_el, i); continue; }
+          const a = ad * D2R;
+          setInst(I.car_el, i, R * Math.sin(a), -11.0, 55 - R * Math.cos(a), a, 0.9 * k, 0.9 * k, col);
+        }
+      },
+    },
     coney: {   // trolleys on Surf Avenue, trains at the Culver Depot, Shoot-the-Chutes boats, a sailboat offshore
       need: [['trolley', 4], ['car_el', 9], ['chuteboat', 2], ['sloop', 1]],
       update(d, T, y, I, used) {
@@ -707,7 +725,7 @@ export function initLife(C) {
     d.loading = true;
     const r = rng(d.id.length * 7919); d.walkers = [];
     for (const [yy, n, mode, h = 0.16, xa = -50, xb = 50, y0 = -1e9, y1 = 1e9] of d.lanes || [])
-      for (let i = 0; i < n; i++) d.walkers.push({ y: yy, sp: mode === 'still' ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), ph: r() * 100, still: mode === 'still', h, xa, xb, y0, y1, face: r() * 6.283 });
+      for (let i = 0; i < n; i++) { const still = /still/.test(mode); d.walkers.push({ y: yy, sp: still ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), ph: r() * 100, still, arc: /arc/.test(mode), h, xa, xb, y0, y1, face: r() * 6.283 }); }
     const fx = DIO_FX[d.fx || d.id] || { need: [], update() {} };
     Promise.all([load(d.model), merged('person'), ...fx.need.map(([n]) => merged(n))]).then(([root, pg, ...gs]) => {
       root = dressDio(root.clone(true));
@@ -718,8 +736,10 @@ export function initLife(C) {
       g.position.set(cx, Math.max(0, HG(cx, cy)) * ST.exag / 1000, -cy); g.rotation.y = d.rot * Math.PI / 180;
       const side = sheetTex.clone(); side.repeat.set(1, d.base / 0.06); side.needsUpdate = true;
       const sideM = new THREE.MeshStandardMaterial({ map: side, roughness: 1 }), topM = new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 1 });
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(sx * 1.02, d.base, sz * 1.02), [sideM, sideM, topM, topM, sideM, sideM]);
-      ped.position.set(ox * k, d.base / 2, oz * k); ped.castShadow = ped.receiveShadow = true; g.add(ped);
+      if (d.stand !== false) {
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(sx * 1.02, d.base, sz * 1.02), [sideM, sideM, topM, topM, sideM, sideM]);
+        ped.position.set(ox * k, d.base / 2, oz * k); ped.castShadow = ped.receiveShadow = true; g.add(ped);
+      }
       root.scale.setScalar(k); root.position.y = d.base; g.add(root);
       const pm = new THREE.InstancedMesh(pg, dioTint, Math.max(1, d.walkers.length)); pm.castShadow = true; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(pm.count * 3), 3); pm.frustumCulled = false; root.add(pm);
       fx.need.forEach(([n, cnt], i) => {
@@ -765,6 +785,7 @@ export function initLife(C) {
         const x = mid + (w.still ? ((w.ph * 97) % (2 * L)) - L : ((((w.ph * 37 + T * w.sp) % (2 * L)) + 2 * L) % (2 * L)) - L);
         const bob = w.still ? 0 : Math.abs(Math.sin(T * 7 + i)) * 0.05;
         let yy = w.y + Math.sin(i * 1.7) * 0.6; if (d.fx.walkY) yy = d.fx.walkY(x, yy);
+        if (w.arc && d.fx.bend) { const [bx, by, a] = d.fx.bend(x, yy); setInst(d.people, i, bx, w.h + bob, by, w.still ? w.face : a + (w.sp < 0 ? Math.PI : 0), 1, 1, CLOTHES[i % CLOTHES.length]); return; }
         setInst(d.people, i, x, w.h + bob, yy, w.still ? w.face : w.sp < 0 ? Math.PI : 0, 1, 1, CLOTHES[i % CLOTHES.length]);
       });
       flush(d.people);

@@ -859,6 +859,9 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     g.userData.lm = l; l.g = g; g.visible = false; lmGroup.add(g);
   }
   let lmKey = '';
+  const DMASK = { key: '', m: null };
+  const underDiorama = l => { const m = DMASK.m; if (!m || l.clipOK) return false; const dx = l.x - m.cx, dy = l.y - m.cy, c = Math.cos(m.rot), s2 = Math.sin(m.rot);
+    return Math.abs(dx * c + dy * s2) < m.hx + 0.02 && Math.abs(-dx * s2 + dy * c) < m.hy + 0.02; };
   function updateLandmarks(force) {
     const y = ST.year, on = ST.layers.landmarks, ex = ST.exag / 1000, bs = bScale() / 1000;
     const key = [on, Math.round(y * 50), ST.exag, ST.layers.ghosts].join('|');
@@ -872,7 +875,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
         if (y >= l.end) { k = 0; if (ST.layers.ghosts && !l.noGhost) ghost = true; }
       }
       l.k = k; l.ghost = ghost;
-      g.visible = k > 0.001 || ghost || (on && l.forceK != null);
+      g.visible = (k > 0.001 || ghost || (on && l.forceK != null)) && !underDiorama(l);
       if (!g.visible) continue;
       g.position.set(l.x, Math.max(0, HG(l.x, l.y)) * ex, -l.y);
       g.scale.set(0.001, bs * (ghost || l.stage ? 1 : (l.forceK ?? k)), 0.001);
@@ -1511,6 +1514,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     ['Close-up: Statue of Liberty', { ll: [-74.0445, 40.6892], dist: 1.5, elev: 22, azim: 225 }], ['Close-up: Brooklyn Bridge', { ll: [-73.9969, 40.7061], dist: 2.2, elev: 24, azim: 250 }],
     ["Close-up: Hell's Kitchen & the West Side", { ll: [-73.996, 40.761], dist: 3.0, elev: 34, azim: 215 }], ['Close-up: Flatiron & Madison Square', { ll: [-73.9897, 40.7411], dist: 1.5, elev: 28, azim: 200 }],
     ['Close-up: Lower East Side, 1900 (miniature)', { ll: [-73.9887, 40.7182], dist: 1.25, elev: 26, azim: 205, year: [1880, 1931, 1900.5] }],
+    ['Close-up: City Hall station, 1904 (miniature)', { ll: [-74.0066, 40.7128], dist: 0.75, elev: 30, azim: 200, year: [1904.82, 2027, 1904.85] }],
     ['Close-up: Brooklyn Bridge, opening day 1883 (miniature)', { ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] }],
     ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
@@ -1570,7 +1574,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     el.innerHTML = items.map(([c, n]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
   }
   function renderLayers() {
-    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><label><input type="checkbox" id="musicChk" ${music.on ? 'checked' : ''}><span>♪ Music: <i>In the Hall of the Mountain King</i> (Grieg, 1875)</span></label><div class="sep"></div><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
+    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><label><input type="checkbox" id="musicChk" ${music.on ? 'checked' : ''}><span>♪ Music: <i>In the Hall of the Mountain King</i> (Grieg, 1875)</span></label><label><input type="checkbox" id="fpsChk" ${FPS.on ? 'checked' : ''}><span>Show the frame rate (for testing speed)</span></label><div class="sep"></div><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
       ${[['auto', 'History (company, then 1979 colors)'], ['operator', 'Operating company'], ['modern', "Today's trunk-line colors"], ['structure', 'Structure: el, subway, surface']].map(([k, n]) => `<label><input type="radio" name="cm" value="${k}" ${ST.mode === k ? 'checked' : ''}>${n}</label>`).join('')}
       <div class="legend" id="legend" style="margin:6px 0 4px"></div><div class="sep"></div><h4>Show</h4>
       ${LAYER_NAMES.map(([k, n]) => { const na = (k === 'scans' && !ERAS_M.length) || (k === 'buildings' && !(BM && canGunzip)); return `<label${na ? ' class="na"' : ''}><input type="checkbox" data-l="${k}" ${ST.layers[k] ? 'checked' : ''} ${na ? 'disabled' : ''}>${n}${na ? ' <span class="kbd">(data not downloaded yet)</span>' : ''}</label>`; }).join('')}
@@ -1583,6 +1587,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (t.name === 'cm') { ST.mode = t.value; updateColors(true); renderPanel(); }
     if (t.id === 'autoex') { ST.autoExag = t.checked; return; }
     if (t.id === 'musicChk') { if (t.checked !== music.on) toggleMusic(); return; }
+    if (t.id === 'fpsChk') { showFps(t.checked); return; }
     if (t.dataset.l) { ST.layers[t.dataset.l] = t.checked; saveLayers(); applyLayers(); }
   });
   popL.addEventListener('input', ev => {
@@ -2172,8 +2177,11 @@ void main(){
   $('#mapsrc').addEventListener('click', () => { if (scanInfo.era) openMapView(scanInfo.era.id); else if (ERAS_M.length) openMapView(ERAS_M[0].id); });
 
   life = initLife({ scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '2', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [], maskMats: [lmMat, lmGhost],
-    setBuildingMask: m => { if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
+    MOBILE, b64: !!(BM && BM.b64), ver: '2', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    setBuildingMask: m => {
+      const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
+      if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
+      if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
     bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
   updateSpot(); if (tab === 'story') renderPanel();
   $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
@@ -2189,7 +2197,20 @@ void main(){
     const next = avg > 30 ? Math.max(0.85, PR.cur - 0.15) : avg < 19 ? Math.min(PR.max, PR.cur + 0.1) : PR.cur;
     if (Math.abs(next - PR.cur) > 0.01) { PR.cur = next; renderer.setPixelRatio(next); renderer.setSize(innerWidth, innerHeight); }
   }
+  // a frame-rate meter for testing (add ?fps to the address, or tick it in Layers): frames per second, the slowest
+  // frame in the last half second, the drawing resolution, and how many draw calls each frame takes
+  const FPS = { on: false, el: null, n: 0, t0: 0, worst: 0 };
+  function showFps(on) {
+    FPS.on = on;
+    if (on && !FPS.el) { FPS.el = document.createElement('div'); FPS.el.id = 'fpsMeter'; FPS.el.textContent = '… fps'; document.body.appendChild(FPS.el); }
+    if (FPS.el) FPS.el.hidden = !on;
+  }
+  if (new URLSearchParams(location.search).has('fps')) showFps(true);
   function frame(now) {
+    if (FPS.on) {
+      FPS.n++; FPS.worst = Math.max(FPS.worst, now - last);
+      if (now - FPS.t0 > 500) { const fps = FPS.n * 1000 / (now - FPS.t0); FPS.el.textContent = `${fps.toFixed(0)} fps · slowest ${FPS.worst.toFixed(0)} ms · ${renderer.getPixelRatio().toFixed(2)}× · ${renderer.info.render.calls} draws`; FPS.n = 0; FPS.t0 = now; FPS.worst = 0; }
+    }
     adaptResolution(now - last);
     const dt = Math.min(ST.dtMax || 0.1, (now - last) / 1000); last = now;
     if (ST.playing && !(life && life.momentActive())) {
