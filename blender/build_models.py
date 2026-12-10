@@ -639,6 +639,215 @@ def m_chrysler():   # Chrysler Building, 1930: terraced stainless-steel crown an
     s.done()
 
 
+# ------------------------------------------------------------------ dioramas: miniature street scenes on a plinth
+def _lin(h):   # sRGB hex to linear, so colours survive the trip into three.js unchanged
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+DIO = {   # these keep their own colour in the app (they are not re-coloured by name)
+    'd_brick1': '#9c4a36', 'd_brick2': '#b0663f', 'd_brick3': '#7d4232', 'd_brick4': '#b98a62', 'd_brick5': '#8f5e4a', 'd_brick6': '#a65a44',
+    'd_trim': '#e8dfcf', 'd_win': '#2b2e33', 'd_shop': '#3c4a55', 'd_iron': '#232323', 'd_roof': '#55504a', 'd_chim': '#6e3a2c',
+    'd_aw1': '#b23a2a', 'd_aw2': '#3f6e4a', 'd_aw3': '#d9a441', 'd_aw4': '#3b5b8a', 'd_aw5': '#e7e1d2', 'd_sign1': '#1f2a36', 'd_sign2': '#6b1f1f', 'd_sign3': '#d8c9a3',
+    'd_cobble': '#6f685e', 'd_walk': '#c4bbab', 'd_curb': '#9d9486', 'd_yard': '#8d8270', 'd_fence': '#6a5440', 'd_shed': '#7d6a52',
+    'd_cloth1': '#f4f1ea', 'd_cloth2': '#c0392b', 'd_cloth3': '#3a6ea5', 'd_cloth4': '#e1b84a', 'd_cloth5': '#7a8f5a',
+    'd_wood': '#7a5a3a', 'd_good1': '#5e8f3a', 'd_good2': '#e08a2c', 'd_good3': '#b8322a', 'd_good4': '#d9cfa0', 'd_umb': '#e9e2d0',
+    'd_el': '#3a3d40', 'd_lamp': '#f2e6b8', 'd_horse': '#6b4428', 'd_wagon': '#5a4632', 'd_base': '#efe9dd',
+}
+for k, v in DIO.items():
+    PALETTE[k] = _lin(v)
+
+
+def tenement(b, x0, x1, yf, sgn, depth, floors, brick, r, front=True, shop=True, escape=True):
+    """A New York tenement. Its front is the plane y = yf; the building runs away from the street in direction sgn.
+    out = -sgn points from the facade toward the street."""
+    out = -sgn
+    y0, y1 = sorted((yf, yf + sgn * depth))
+    gf, fh = 4.2, 3.2
+    H = gf + (floors - 1) * fh
+    w = x1 - x0
+    b.boxz(brick, x0 + 0.02, x1 - 0.02, y0, y1, 0, H)
+    b.boxz('d_roof', x0 + 0.25, x1 - 0.25, y0 + 0.25, y1 - 0.25, H, H + 0.12)
+    for side in (x0 + 0.05, x1 - 0.35):   # party-wall parapets
+        b.boxz(brick, side, side + 0.3, y0, y1, H, H + 0.7)
+    for _ in range(r.choice((1, 2, 2, 3))):
+        cx = r.uniform(x0 + 0.6, x1 - 1.2); cy = r.uniform(y0 + 1.5, y1 - 2.5)
+        b.boxz('d_chim', cx, cx + 0.75, cy, cy + 0.75, H, H + 1.8)
+    if floors >= 6 and r.random() < 0.35:   # a rooftop water tank
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2 + sgn * 3
+        for dx in (-0.9, 0.9):
+            for dy in (-0.9, 0.9):
+                b.boxz('d_wood', cx + dx - 0.08, cx + dx + 0.08, cy + dy - 0.08, cy + dy + 0.08, H, H + 2.2)
+        b.cyl('d_wood', (cx, cy, H + 2.2), (cx, cy, H + 5.0), 1.5, 1.4, 10)
+        b.cyl('d_roof', (cx, cy, H + 5.0), (cx, cy, H + 5.9), 1.5, 0.15, 10)
+    # the backs: plainer windows, and fire escapes on some
+    yr = yf + sgn * depth
+    rb = max(2, round(w / 2.4))
+    for fl in range(1, floors):
+        z = gf + (fl - 1) * fh
+        for i in range(rb):
+            cx = x0 + (i + 0.5) * w / rb
+            ya, yb2 = sorted((yr, yr + sgn * 0.04))
+            b.boxz('d_win', cx - 0.4, cx + 0.4, ya, yb2, z + 0.85, z + 2.25)
+    if r.random() < 0.45:
+        for fl in range(1, floors):
+            z = gf + (fl - 1) * fh
+            ya, yb2 = sorted((yr, yr + sgn * 0.95))
+            b.boxz('d_iron', x0 + 0.8, x1 - 0.8, ya, yb2, z - 0.05, z + 0.03)
+            ye = yr + sgn * 0.93
+            b.boxz('d_iron', x0 + 0.8, x1 - 0.8, ye - 0.025, ye + 0.025, z + 0.95, z + 1.0)
+    if not front:
+        return H
+    f = yf + out * 0.02   # just proud of the brick
+    def fb(m, xa, xb, za, zb, proud):
+        ya, yb = sorted((yf, yf + out * proud))
+        b.boxz(m, xa, xb, ya, yb, za, zb)
+    bays = max(3, round(w / 1.9))
+    for fl in range(1, floors):
+        z = gf + (fl - 1) * fh
+        for i in range(bays):
+            cx = x0 + (i + 0.5) * w / bays
+            fb('d_win', cx - 0.42, cx + 0.42, z + 0.85, z + 2.35, 0.04)
+            fb('d_trim', cx - 0.55, cx + 0.55, z + 2.38, z + 2.62, 0.1)
+            fb('d_trim', cx - 0.5, cx + 0.5, z + 0.74, z + 0.85, 0.08)
+    # cornice with brackets
+    fb('d_trim' if r.random() < 0.55 else 'd_iron', x0, x1, H - 0.35, H + 0.35, 0.75)
+    for i in range(int(w / 1.2) + 1):
+        cx = x0 + 0.3 + i * (w - 0.6) / max(1, int(w / 1.2))
+        fb('d_trim', cx - 0.09, cx + 0.09, H - 0.9, H - 0.35, 0.5)
+    if shop:
+        fb('d_shop', x0 + 0.35, x1 - 0.35, 0.5, 3.3, 0.06)
+        fb('d_win', x0 + w * 0.42, x0 + w * 0.58, 0.0, 2.7, 0.08)
+        fb(r.choice(('d_sign1', 'd_sign2', 'd_sign3')), x0 + 0.3, x1 - 0.3, 3.4, 4.0, 0.14)
+        if r.random() < 0.6:   # a canvas awning
+            aw = r.choice(('d_aw1', 'd_aw2', 'd_aw3', 'd_aw4', 'd_aw5'))
+            ya, yb = yf + out * 0.15, yf + out * 1.5
+            b.prism(aw, [(ya, 3.35), (yb, 2.75), (yb, 2.6), (ya, 3.2)], x0 + 0.3, x1 - 0.3, axes='yzx')
+    else:
+        fb('d_trim', x0, x1, 0, 0.9, 0.05)
+        fb('d_win', x0 + w * 0.4, x0 + w * 0.6, 0.9, 3.1, 0.06)
+    if escape:   # the iron fire escapes that cover the fronts
+        ex0, ex1 = x0 + 0.5, x1 - 0.5
+        for fl in range(1, floors):
+            z = gf + (fl - 1) * fh
+            ya, yb = sorted((f, f + out * 1.05))
+            b.boxz('d_iron', ex0, ex1, ya, yb, z - 0.05, z + 0.03)
+            ye = f + out * 1.02
+            b.boxz('d_iron', ex0, ex1, ye - 0.025, ye + 0.025, z + 0.95, z + 1.0)
+            for xx in (ex0, ex1):
+                b.boxz('d_iron', xx - 0.025, xx + 0.025, ya, yb, z + 0.95, z + 1.0)
+            for k in range(4):
+                xx = ex0 + k * (ex1 - ex0) / 3
+                b.boxz('d_iron', xx - 0.015, xx + 0.015, ye - 0.015, ye + 0.015, z, z + 1.0)
+            if fl < floors - 1:   # the ladder up to the next balcony
+                la, lb = (ex0 + 0.4, ex0 + 1.6) if fl % 2 else (ex1 - 0.4, ex1 - 1.6)
+                ym = f + out * 0.55
+                b.bar('d_iron', (la, ym, z + 0.05), (lb, ym, z + fh), 0.06)
+        ym = f + out * 0.55
+        b.bar('d_iron', (ex0 + 0.6, ym, 0.8), (ex0 + 0.6, ym, gf - 0.05), 0.05)
+    return H
+
+
+@model('dio_les')
+def m_dio_les():
+    """Orchard and Allen Streets on the Lower East Side, around 1900, at true size (metres).
+    X runs north along the streets; +Y is west. From west to east: houses on Allen Street's west side,
+    Allen Street under the Second Avenue El, the block between Allen and Orchard (tenements back to back
+    around their yards), Orchard Street's pushcart market, houses on Orchard's east side."""
+    import random
+    r = random.Random(1900)
+    L = 52.0
+    bricks = ['d_brick1', 'd_brick2', 'd_brick3', 'd_brick4', 'd_brick5', 'd_brick6']
+    base = B('base')
+    base.boxz('d_base', -L, L, -62, 62, -1.2, 0)
+    # streets: Allen (Y 33..48) and Orchard (Y -48..-33)
+    for (ya, yb) in ((33, 48), (-48, -33)):
+        base.boxz('d_walk', -L, L, ya, ya + 3.4, 0, 0.16); base.boxz('d_walk', -L, L, yb - 3.4, yb, 0, 0.16)
+        base.boxz('d_curb', -L, L, ya + 3.4, ya + 3.6, 0, 0.18); base.boxz('d_curb', -L, L, yb - 3.6, yb - 3.4, 0, 0.18)
+        base.boxz('d_cobble', -L, L, ya + 3.6, yb - 3.6, 0, 0.06)
+    base.boxz('d_yard', -L, L, -8, 8, 0, 0.1)
+    base.done()
+
+    bld = B('buildings')
+    def row(yf, sgn, depth, front_shop=True, floors=(5, 6)):
+        x = -L
+        while x < L - 1:
+            w = min(L - x, r.choice((7.0, 7.6, 7.6, 7.6, 8.2)))
+            tenement(bld, x, x + w, yf, sgn, depth, r.choice(floors) if isinstance(floors, tuple) else floors, r.choice(bricks), r,
+                     shop=front_shop and r.random() < 0.85, escape=r.random() < 0.75)
+            x += w
+    row(48, +1, 13)        # west side of Allen Street, facing east
+    row(33, -1, 25)        # block between: facing Allen
+    row(-33, +1, 25)       # block between: facing Orchard (97 Orchard Street stood in this row)
+    row(-48, -1, 13)       # east side of Orchard Street, facing west
+    # rear yards: fences, sheds and laundry strung between the backs of the two rows
+    for x in range(-52, 53, 8):
+        bld.boxz('d_fence', x - 0.05, x + 0.05, -8, 8, 0, 1.8)
+    for x in range(-48, 49, 8):
+        if r.random() < 0.6:
+            bld.boxz('d_shed', x - 1.2, x + 1.2, -7.5 if r.random() < .5 else 5.5, -5.5 if r.random() < .5 else 7.5, 0, 2.2)
+    bld.done()
+
+    lau = B('laundry')
+    cloths = ['d_cloth1', 'd_cloth1', 'd_cloth2', 'd_cloth3', 'd_cloth4', 'd_cloth5']
+    for x in range(-48, 49, 6):
+        for z in (7.5, 10.7, 13.9):
+            if r.random() < 0.55:
+                continue
+            xa = x + r.uniform(-1.5, 1.5)
+            lau.cyl('d_iron', (xa, 8, z), (xa + r.uniform(-1, 1), -8, z), 0.02, None, 4)
+            for k in range(r.randint(3, 7)):
+                t = r.uniform(0.1, 0.9); yy = 8 - 16 * t; xx = xa + (t - 0.5) * 0.3
+                lau.box(r.choice(cloths), xx, yy, z - 0.45, 0.04, r.uniform(0.5, 0.9), r.uniform(0.5, 0.9))
+    lau.done()
+
+    el = B('el')   # the Second Avenue El over Allen Street
+    for x in range(-48, 49, 12):
+        for y in (36.6, 44.4):
+            el.boxz('d_el', x - 0.22, x + 0.22, y - 0.22, y + 0.22, 0, 9.3)
+        el.boxz('d_el', x - 0.3, x + 0.3, 35.6, 45.4, 9.3, 9.9)
+        el.bar('d_el', (x, 36.6, 6.0), (x, 39.0, 9.3), 0.12); el.bar('d_el', (x, 44.4, 6.0), (x, 42.0, 9.3), 0.12)
+    for y in (37.2, 39.6, 41.4, 43.8):
+        el.boxz('d_el', -L, L, y - 0.18, y + 0.18, 9.9, 11.0)
+        for x in range(-52, 52, 3):
+            el.bar('d_el', (x, y, 9.95), (x + 3, y, 10.95), 0.05)
+    el.boxz('d_wood', -L, L, 36.4, 44.6, 11.0, 11.14)
+    for y in (38.5 - 0.72, 38.5 + 0.72, 42.5 - 0.72, 42.5 + 0.72):
+        el.boxz('d_iron', -L, L, y - 0.04, y + 0.04, 11.14, 11.3)
+    el.done()
+
+    st = B('street')   # Orchard Street's pushcart market, gas lamps, a wagon
+    for side, yc in ((1, -37.4), (-1, -43.6)):
+        x = -49.0
+        while x < 49:
+            x += r.uniform(2.6, 4.2)
+            if r.random() < 0.15:
+                continue
+            st.boxz('d_wood', x - 0.95, x + 0.95, yc - 0.45, yc + 0.45, 0.62, 0.86)
+            for ww in (-0.45, 0.45):
+                st.cyl('d_iron', (x, yc + ww - 0.04, 0.42), (x, yc + ww + 0.04, 0.42), 0.42, None, 10)
+            st.bar('d_wood', (x - 0.95, yc, 0.8), (x - 1.8, yc, 0.95), 0.06)
+            for k in range(r.randint(3, 6)):
+                gx = x + r.uniform(-0.75, 0.75); gy = yc + r.uniform(-0.3, 0.3)
+                st.boxz(r.choice(('d_good1', 'd_good2', 'd_good3', 'd_good4')), gx - 0.18, gx + 0.18, gy - 0.16, gy + 0.16, 0.86, 0.86 + r.uniform(0.15, 0.35))
+            if r.random() < 0.3:
+                st.cyl('d_wood', (x, yc, 0.86), (x, yc, 2.4), 0.03, None, 4)
+                st.cyl('d_umb', (x, yc, 2.1), (x, yc, 2.55), 1.0, 0.05, 8)
+    for (ya, yb) in ((33, 48), (-48, -33)):
+        for x in range(-44, 45, 22):
+            for y in (ya + 3.0, yb - 3.0):
+                st.cyl('d_iron', (x, y, 0.16), (x, y, 3.6), 0.06, 0.05, 6)
+                st.boxz('d_lamp', x - 0.22, x + 0.22, y - 0.22, y + 0.22, 3.6, 4.1)
+                st.cyl('d_iron', (x, y, 4.1), (x, y, 4.35), 0.3, 0.02, 6)
+    horse(st, 14.0, -40.5, 0.06, 1.0)
+    for i in range(2):
+        st.boxz('d_wagon', 9.0, 12.6, -41.4, -39.6, 0.9, 1.5)
+    for xx in (9.6, 12.0):
+        for yy in (-41.5, -39.5):
+            st.cyl('d_iron', (xx, yy - 0.05, 0.55), (xx, yy + 0.05, 0.55), 0.55, None, 10)
+    st.done()
+
+
 # ------------------------------------------------------------------ bridges
 def cable_pts(x0, z0, x1, z1, sag, n=24):
     """A parabolic cable from (x0, z0) to (x1, z1) whose lowest point dips `sag` below the chord."""

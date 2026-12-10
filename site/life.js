@@ -11,7 +11,7 @@ const COLORS = {
   horse: 0x6b4428, mane: 0x2a1c12, skin: 0xd9ae8c, hat: 0x222020, legs: 0x34343a, flag: 0xc8231b, pole: 0x6b5638,
   roofd: 0x5a4c44, trunk: 0x6a4a2e, cabin: 0xf3efe4, stack: 0x2a2a2a, sail: 0xf6f2e6, hull: 0x5a4030,
   stone: 0xece5d6, granite: 0xe6dccb, struct: 0xd2d6d9, cable: 0x55575a, deck: 0xa39c90, flame: 0xf2c14e,
-  copper: 0x7fbfa6, glass: 0x6a737c, wall: 0xf0ebe0, tint: 0xffffff, tint2: 0xffffff, leaf: 0xffffff,
+  copper: 0x7fbfa6, glass: 0x9aa3aa, wall: 0xf0ebe0, tint: 0xffffff, tint2: 0xffffff, leaf: 0xffffff,
 };
 const THIN = /cable|susp|stay/;
 const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -66,15 +66,15 @@ export function initLife(C) {
     return cache.get(name);
   }
   const mats = new Map();
-  function paper(name) {
-    if (!mats.has(name)) mats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 }));
+  function paper(name, own) {   // named parts take the app's palette; anything else keeps the colour it was modelled with
+    if (!mats.has(name)) mats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 }));
     return mats.get(name);
   }
   function dress(root, shadows = true) {
     root.traverse(m => {
       if (!m.isMesh) return;
       const n = m.material.name || '';
-      m.material = paper(n); m.userData.matName = n;
+      m.material = paper(n, m.material.color); m.userData.matName = n;
       m.castShadow = shadows && !THIN.test(n) && !THIN.test(m.name); m.receiveShadow = true;
     });
     return root;
@@ -183,6 +183,8 @@ export function initLife(C) {
     const lift = (C.LIFT[p[2]] ?? 0.02) * C.ribbonU.uElH.value;
     return (p[3] > 0.5 ? 0 : gy(x, y)) + 0.014 + lift;
   }
+  let MASK = null;   // the footprint of a raised diorama: nothing else is drawn inside it
+  const inMask = (x, y) => { if (!MASK) return false; const dx = x - MASK.cx, dy = y - MASK.cy, c = Math.cos(MASK.rot), s = Math.sin(MASK.rot); return Math.abs(dx * c + dy * s) < MASK.hx && Math.abs(-dx * s + dy * c) < MASK.hy; };
   function updateTrains(now, dt) {
     if (!TR.ready) return;
     const y = ST.year, dist = camDist();
@@ -204,7 +206,7 @@ export function initLife(C) {
       if (t.dir > 0 && t.d < L) t.d = L; if (t.dir < 0 && t.d > P.len - L) t.d = P.len - L;
       cars.forEach(([n, col], ci) => {
         const a = P.at(t.d - t.dir * offs[ci]);
-        const m = TR.mesh[n]; if (cnt[n] >= MAXT * 6) return;
+        const m = TR.mesh[n]; if (cnt[n] >= MAXT * 6 || inMask(a.x, a.y)) return;
         const yaw = a.h + (t.dir < 0 ? Math.PI : 0);
         setInst(m, cnt[n]++, a.x, trackY(s, a.x, a.y, a.i), a.y, yaw, sc, sc, col);
       });
@@ -423,6 +425,85 @@ export function initLife(C) {
         copperM.color.copy(A).lerp(B, smooth(1895, 1915, y));
       }, cfg.rot);
     }).catch(e => console.warn('landmark model', id, e));
+  }
+
+  // ---------------- dioramas: miniature street scenes that rise out of the map when you come close ----------------
+  const DIORAMAS = (C.DIORAMAS || []).map(d => ({ ...d, g: null, root: null, loading: false, rise: 0, want: false, people: null, trains: null, labels: [] }));
+  const sheetTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#efe9dd'; x.fillRect(0, 0, 4, 64); for (let i = 0; i < 64; i += 4) { x.fillStyle = i % 16 === 0 ? 'rgba(0,0,0,.12)' : 'rgba(0,0,0,.055)'; x.fillRect(0, i, 4, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  function buildDiorama(d) {
+    d.loading = true;
+    const r = rng(d.id.length * 7919); d.walkers = [];
+    for (const [yy, n, mode] of d.lanes || []) for (let i = 0; i < n; i++) d.walkers.push([yy, mode === 'still' ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), r() * 100, mode === 'still']);
+    Promise.all([load(d.model), merged('person'), merged('loco_dummy'), merged('car_el')]).then(([root, pg, lg, cg]) => {
+      root = dress(root.clone(true));
+      const box = new THREE.Box3().setFromObject(root), sx = (box.max.x - box.min.x) / 1000 * d.k, sz = (box.max.z - box.min.z) / 1000 * d.k;
+      const g = new THREE.Group(), [cx, cy] = d.xy;
+      g.position.set(cx, Math.max(0, HG(cx, cy)) * ST.exag / 1000, -cy); g.rotation.y = d.rot * Math.PI / 180;
+      const side = sheetTex.clone(); side.repeat.set(1, d.base / 0.06); side.needsUpdate = true;
+      const sideM = new THREE.MeshStandardMaterial({ map: side, roughness: 1 }), topM = new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 1 });
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(sx * 1.02, d.base, sz * 1.02), [sideM, sideM, topM, topM, sideM, sideM]);
+      ped.position.y = d.base / 2; ped.castShadow = ped.receiveShadow = true; g.add(ped);
+      root.scale.setScalar(d.k / 1000); root.position.y = d.base; g.add(root);
+      // people strolling the sidewalks and the market, and the el train overhead, all in the scene's own metres
+      const pm = new THREE.InstancedMesh(pg, tintMat, d.walkers.length); pm.castShadow = true; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(d.walkers.length * 3), 3); root.add(pm);
+      const lm = new THREE.InstancedMesh(lg, tintMat, 2), cm = new THREE.InstancedMesh(cg, tintMat, 8);
+      for (const m of [lm, cm]) { m.castShadow = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3), 3); m.frustumCulled = false; root.add(m); }
+      pm.frustumCulled = false;
+      d.people = pm; d.trains = [lm, cm]; d.root = root; d.g = g; d.half = [sx / 2, sz / 2];
+      g.scale.y = 0.0001; g.visible = false; scene.add(g);
+      d.labels = (d.tags || []).map(([text, x, y, h]) => { const el = document.createElement('div'); el.className = 'vlabel dio'; el.textContent = text; C.pinsEl.appendChild(el); return { el, x, y, h }; });
+    }).catch(e => { console.warn('diorama', d.id, e); });
+  }
+  const QV = new THREE.Vector3();
+  function updateDioramas(now, dt) {
+    const y = ST.year, dist = camDist(), tx = controls.target.x, ty = -controls.target.z;
+    let mask = null;
+    for (const d of DIORAMAS) {
+      const [cx, cy] = d.xy;
+      d.want = ST.layers.landmarks && !ST.flat && y >= d.years[0] && y < d.years[1] && dist < 6.5 && Math.hypot(tx - cx, ty - cy) < Math.max(1.8, dist * 0.9);
+      if (d.want && !d.loading) buildDiorama(d);
+      if (!d.g) continue;
+      d.rise = Math.max(0, Math.min(1, d.rise + (d.want ? dt / 0.9 : -dt / 0.5)));
+      const vis = d.rise > 0.001; d.g.visible = vis;
+      for (const L of d.labels) L.el.style.display = 'none';
+      if (!vis) continue;
+      const t = d.rise, back = d.want ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : t * t;   // springs up, sinks quietly
+      d.g.scale.y = Math.max(0.0001, back);
+      mask = { cx, cy, rot: d.rot * Math.PI / 180, hx: d.half[0] * 1.05, hy: d.half[1] * 1.05 };
+      // walkers: along the street axis, wrapping at the edges of the cutaway
+      const T = now / 1000;
+      d.walkers.forEach(([y0, sp, ph, still], i) => {
+        const L = 50, x = still ? ((ph * 97) % (2 * L)) - L : ((((ph * 37 + T * sp) % (2 * L)) + 2 * L) % (2 * L)) - L;
+        const bob = still ? 0 : Math.abs(Math.sin(T * 7 + i)) * 0.05;
+        setInst(d.people, i, x, 0.16 + bob, y0 + Math.sin(i * 1.7) * 0.6, sp < 0 ? Math.PI : 0, 1, 1, CLOTHES[i % CLOTHES.length]);
+      });
+      flush(d.people);
+      // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
+      const [lm, cm] = d.trains, steam = y < 1903, per = 30, span = 150;
+      let nc = 0;
+      [[38.5, -1, 0], [42.5, 1, 13]].forEach(([yy, dir, off], k) => {
+        const head = -span / 2 + ((T + off) % per) / per * span;   // walking-pace el, a train each way every half minute
+        const hx = dir > 0 ? head : -head;
+        const parts = steam ? [['l', 8.2], ['c', 14.2], ['c', 14.2], ['c', 14.2]] : [['c', 14.2], ['c', 14.2], ['c', 14.2], ['c', 14.2]];
+        let o = 0;
+        for (const [kind, len] of parts) {
+          const x = hx - dir * (o + len / 2); o += len;
+          const inside = Math.abs(x) < 52 - len / 2, sc = inside ? 1 : 0.0001;
+          if (kind === 'l') setInst(lm, k, x, 11.3, yy, dir > 0 ? 0 : Math.PI, sc, sc, '#2f3b2c');
+          else if (nc < 8) setInst(cm, nc++, x, 11.3, yy, dir > 0 ? 0 : Math.PI, sc, sc, '#5b4632');
+        }
+        if (!steam) setInst(lm, k, 0, -50, 0, 0, 0.0001, 0.0001, '#2f3b2c');
+      });
+      lm.count = 2; cm.count = nc; flush(lm); flush(cm);
+      // street names on the model
+      for (const L of d.labels) {
+        if (t < 0.95) continue;
+        QV.set(L.x, L.h, -L.y); d.root.localToWorld(QV); QV.project(camera);
+        if (QV.z > 1) continue;
+        L.el.style.display = ''; L.el.style.transform = `translate(${(QV.x * 0.5 + 0.5) * innerWidth}px,${(-QV.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`;
+      }
+    }
+    MASK = mask; C.setBuildingMask(mask);
   }
 
   // ---------------- vignette helpers ----------------
@@ -762,10 +843,10 @@ export function initLife(C) {
   return {
     update(now, dt) {
       updateMoment(now, dt);
-      updateTrains(now, dt); updateBoats(now, dt); updateTrees(); updateBridges();
+      updateTrains(now, dt); updateBoats(now, dt); updateTrees(); updateBridges(); updateDioramas(now, dt);
     },
     nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, moments: ALL, momentById,
-    bridgeProfile, bridges: BR, trains: TR, trees: TREES,
+    bridgeProfile, bridges: BR, trains: TR, trees: TREES, dioramas: DIORAMAS,
     seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
     debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, objs: VIG.objs.length, labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
   };

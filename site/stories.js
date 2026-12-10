@@ -44,6 +44,19 @@ Object.assign(SPOTS, {
     ],
     timeline: [[1934, 'Becomes Parks Commissioner'], [1936, 'Triborough Bridge'], [1948, 'Cross Bronx construction begins'], [1955, 'First long section opens'], [1963, 'Cross Bronx completed'], [1968, 'Out of power']],
   },
+  les: {
+    title: 'The Lower East Side, around 1900', lon: -73.99, lat: 40.7184,
+    view: { label: 'See the street in 1900', ll: [-73.9887, 40.7182], dist: 1.25, elev: 26, azim: 205, year: [1880, 1931, 1900.5] },
+    body: [
+      'By 1900 the blocks east of the Bowery were packed with tenements: five- and six-storey brick buildings where families crowded into small apartments above street-level shops. Most newcomers were Eastern European Jews; Italians, Greeks, Hungarians, Poles, Romanians, Russians, Slovaks and Ukrainians lived here too, often in their own enclaves.',
+      'Orchard Street was a market street, with pushcart vendors along the curbs and storefronts below the apartments. One block west, the Second Avenue El ran above Allen Street from 1880. The street was so narrow then that the el blocked out most of its light.',
+      'Laws tried to bring in light and air. An 1867 law required fire escapes, the iron balconies on the fronts. An 1879 law required every room to have a window facing fresh air rather than an inner hallway; the narrow air shafts built to meet it proved unsanitary. Jacob Riis\'s photographs in How the Other Half Lives (1890) shocked readers, and the Tenement House Act of 1901 required new buildings to have outward-facing windows in every room, an open courtyard, ventilation and indoor toilets.',
+      '97 Orchard Street was built in 1863 by Lukas Glockner, a Prussian-born immigrant, and housed families until 1935, when the landlord evicted the residents, boarded the upper windows and sealed the upper floors, leaving only the shops open. The Tenement Museum, founded there in 1988 by Ruth J. Abram and Anita Jacobson, estimates that about 15,000 people from more than 20 nations lived in its two buildings over the years.',
+      'Allen Street was widened in the early 1930s by tearing down the buildings on its east side, the block you see between the el and the yards. The el itself came down in 1942.',
+      'The miniature is an illustration, not a survey: its tenements are typical of the period, not portraits of particular buildings.',
+    ],
+    timeline: [[1863, '97 Orchard Street built'], [1867, 'Fire escapes required'], [1879, 'A window in every room required'], [1880, 'Second Avenue El opens over Allen Street'], [1890, 'How the Other Half Lives'], [1901, 'Tenement House Act'], [1935, '97 Orchard Street sealed'], [1942, 'The el comes down'], [1988, 'Tenement Museum founded']],
+  },
   deathave: {
     title: 'Death Avenue and the West Side cowboys', lon: -74.0045, lat: 40.752,
     body: [
@@ -66,6 +79,11 @@ EVENTS.push(
   [1948, '', 'city', 'Cross Bronx Expressway begins', 'Robert Moses\'s expressway starts cutting across the Bronx; it takes until 1963 to finish.', -73.89, 40.84],
   [1934, '', 'transit', 'The High Line opens', 'An elevated freight line lifts trains off the West Side\'s streets.', -74.0048, 40.748],
   [1963, '', 'city', 'Cross Bronx Expressway completed', 'The final piece opens with the Alexander Hamilton Bridge over the Harlem River.', -73.93, 40.846],
+);
+EVENTS.push(
+  [1863, '', 'city', '97 Orchard Street is built', 'Lukas Glockner, a Prussian-born immigrant, builds the tenement that is now the Tenement Museum.', -73.9899, 40.7188],
+  [1890, '', 'city', 'How the Other Half Lives', 'Jacob Riis\'s book of photographs shows readers how people live in the tenements.', -73.9925, 40.7155],
+  [1901, '', 'city', 'The Tenement House Act', 'New tenements must have outward-facing windows in every room, an open courtyard, ventilation and indoor toilets.', -73.9875, 40.7205],
 );
 EVENTS.sort((a, b) => a[0] - b[0] || String(a[1]).localeCompare(String(b[1])));
 
@@ -157,4 +175,15 @@ const HIGHWAYS = [
   { re: /^Nassau Expressway$/, open: 1971 },
   { re: /^Pulaski Skyway$/, open: 1932 },
   { re: /^New Jersey Turnpike$/, open: 1951 },
+];
+
+
+// Miniature street scenes ("dioramas") that rise out of the map when you come close in the right years.
+// xy is in the model's km grid; rot is the street direction in degrees (counter-clockwise from east);
+// k is how much the scene is enlarged; base is the plinth height (km). lanes: [y in metres, people, 'still'];
+// tags: [label, x, y, height] in the scene's own metres.
+const DIORAMAS = [
+  { id: 'les', model: 'dio_les', xy: [-0.7362, 1.469], rot: 75.2, k: 3, base: 0.035, years: [1880, 1931], spot: 'les',
+    lanes: [[-34.8, 10], [-46.2, 9], [-39.2, 12, 'still'], [-41.2, 8], [34.8, 7], [46.2, 7]],
+    tags: [['Orchard Street', 34, -40.5, 7], ['Allen Street', 34, 40.5, 15], ['97 Orchard Street stood on this block', -12, -18, 26], ['Second Avenue El', -30, 40.5, 15]] },
 ];
