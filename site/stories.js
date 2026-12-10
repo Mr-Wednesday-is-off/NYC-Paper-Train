@@ -185,5 +185,5 @@ const HIGHWAYS = [
 const DIORAMAS = [
   { id: 'les', model: 'dio_les', xy: [-0.7362, 1.469], rot: 75.2, k: 3, base: 0.035, years: [1880, 1931], spot: 'les',
     lanes: [[-34.8, 10], [-46.2, 9], [-39.2, 12, 'still'], [-41.2, 8], [34.8, 7], [46.2, 7]],
-    tags: [['Orchard Street', 34, -40.5, 7], ['Allen Street', 34, 40.5, 15], ['97 Orchard Street stood on this block', -12, -18, 26], ['Second Avenue El', -30, 40.5, 15]] },
+    tags: [['Orchard Street', 34, -40.5, 7], ['Allen Street', 34, 40.5, 15], ['97 Orchard Street stood on this block', -32, -18, 24], ['Second Avenue El', -30, 40.5, 15]] },
 ];
