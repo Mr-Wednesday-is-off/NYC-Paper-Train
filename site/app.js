@@ -258,6 +258,13 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
         for (let t = -0.8; t < 0.8; t += 0.05) { m.beginPath(); m.moveTo(cx + t - 0.6, cy - 0.6); m.lineTo(cx + t + 0.6, cy + 0.6); m.stroke(); }
         m.restore(); m.strokeStyle = 'rgba(120,70,40,.9)'; m.lineWidth = lw(2); m.stroke(pl.p);
       }
+      else if (kd === 'field') {   // a potter's field: pale earth with rows of little marks
+        m.save(); m.fillStyle = 'rgba(165,150,120,.38)'; m.fill(pl.p); m.clip(pl.p); m.strokeStyle = 'rgba(90,80,65,.45)'; m.lineWidth = lw(0.9);
+        const r0 = pl.poly[0][0]; let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9; for (const [qx, qy] of r0) { bx0 = Math.min(bx0, qx); by0 = Math.min(by0, qy); bx1 = Math.max(bx1, qx); by1 = Math.max(by1, qy); }
+        m.beginPath(); for (let qy = by0; qy < by1; qy += 0.018) for (let qx = bx0 + ((qy * 97) % 0.01); qx < bx1; qx += 0.02) { m.moveTo(qx - 0.003, qy); m.lineTo(qx + 0.003, qy); m.moveTo(qx, qy - 0.002); m.lineTo(qx, qy + 0.005); } m.stroke();
+        m.restore(); m.setLineDash([lw(3), lw(3)]); m.strokeStyle = 'rgba(90,80,65,.6)'; m.lineWidth = lw(1.2); m.stroke(pl.p); m.setLineDash([]);
+      }
+      else if (kd === 'parade') { m.fillStyle = 'rgba(205,180,125,.55)'; m.fill(pl.p); m.strokeStyle = 'rgba(150,120,70,.6)'; m.lineWidth = lw(1.3); m.stroke(pl.p); }
       else if (kd === 'building' || kd === 'building2') { m.fillStyle = kd === 'building' ? 'rgba(60,50,40,.88)' : 'rgba(110,95,80,.78)'; m.fill(pl.p); }
       else if (kd === 'fort') { m.strokeStyle = 'rgba(80,60,40,.9)'; m.lineWidth = lw(3); m.stroke(pl.p); }
     }
@@ -1144,9 +1151,9 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       if (PV.z > 1 || PV.x < -1.1 || PV.x > 1.1 || PV.y < -1.1 || PV.y > 1.1) { el.style.display = 'none'; return; }
       el.style.display = ''; el.style.transform = `translate(${(PV.x * 0.5 + 0.5) * wpx}px,${(-PV.y * 0.5 + 0.5) * hpx}px)`;
     };
-    const placed = [];
+    const placed = [], quiet = !!(life && life.momentQuiet && life.momentQuiet());   // a moment that fills the screen hides the map's labels and pins
     for (const s of spotEls) {
-      if (!ST.layers.spots || ST.year < s.first) { s.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.spots || ST.year < s.first) { s.el.style.display = 'none'; continue; }
       PV.set(s.x, gy(s.x, s.y) + 0.05, -s.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
       if (PV.z > 1 || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 44)) { s.el.style.display = 'none'; continue; }
@@ -1157,7 +1164,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const nearM = (x, y) => mxy && Math.hypot(x - mxy[0], y - mxy[1]) < 0.9;
     for (const m of evMarks) {
       const age = ST.year - m.t;
-      if (!ST.layers.markers || age < 0 || age > win || nearM(m.x, m.y)) { m.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.markers || age < 0 || age > win || nearM(m.x, m.y)) { m.el.style.display = 'none'; continue; }
       PV.set(m.x, gy(m.x, m.y) + 0.03, -m.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
       if (PV.z > 1 || sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 26)) { m.el.style.display = 'none'; continue; }
@@ -1170,7 +1177,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const boxes = []; const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
     for (const L of lmLabels) {
       const l = L.l;
-      if (!ST.layers.landmarks || !ST.layers.labels || cdist > (ST.view === 'paper' ? 26 : 9) || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.landmarks || !ST.layers.labels || cdist > (ST.view === 'paper' ? 26 : 9) || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
       PV.set(l.x, lmTopY(l) + 0.03, -l.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx - 8, hw = L.w * 4.1 + 6, hh = 9;
@@ -1178,7 +1185,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       boxes.push([sx, sy, hw, hh]); L.el.style.display = ''; L.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
     }
     for (const L of labelEls) {
-      if (!ST.layers.labels || yr < L.a || yr >= L.b + 1) { L.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.labels || yr < L.a || yr >= L.b + 1) { L.el.style.display = 'none'; continue; }
       PV.set(L.x, gy(L.x, L.y) + 0.02, -L.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx; const hw = L.w * parseFloat(L.el.style.fontSize) * 0.36 + 6, hh = 10;
@@ -1387,7 +1394,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (story.kind === 'lm') return bk + lmCard(story.id);
     if (story.kind === 'spot') {
       const s = SPOTS[story.id];
-      return bk + `<h3>${esc(s.title)}</h3>${s.view ? `<div class="storybtns"><button class="btn" data-act="spotview" data-id="${esc(story.id)}">${esc(s.view.label || 'Fly there')}</button></div>` : ''}${s.body.map(p => `<p>${esc(p)}</p>`).join('')}<h5>Timeline</h5><ul class="chron">${s.timeline.map(([y, t]) => `<li style="--c:#1c1b19"><b>${y}</b> — ${esc(t)} <button class="btn" style="min-height:28px;padding:2px 8px;font-size:12px" data-act="year" data-y="${y + 0.95}">Go</button></li>`).join('')}</ul>`;
+      return bk + `<h3>${esc(s.title)}</h3>${(s.views || (s.view ? [s.view] : [])).length ? `<div class="storybtns">${(s.views || [s.view]).map((v, i) => `<button class="btn" data-act="spotview" data-id="${esc(story.id)}" data-i="${i}">${esc(v.label || 'Fly there')}</button>`).join('')}</div>` : ''}${s.body.map(p => `<p>${esc(p)}</p>`).join('')}<h5>Timeline</h5><ul class="chron">${s.timeline.map(([y, t]) => `<li style="--c:#1c1b19"><b>${y}</b> — ${esc(t)} <button class="btn" style="min-height:28px;padding:2px 8px;font-size:12px" data-act="year" data-y="${y + 0.95}">Go</button></li>`).join('')}</ul>`;
     }
     if (story.kind === 'event') {
       const e = story.e, mo = momentForEvent(e);
@@ -1448,7 +1455,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     else if (act === 'lmfly') { const l = lmById[b.dataset.id]; if (l) flyLm(l); }
     else if (act === 'spotgo') showSpot(b.dataset.id);
     else if (act === 'spotlight') openStory({ kind: 'spotlight', id: b.dataset.id });
-    else if (act === 'spotview') { const v = SPOTS[b.dataset.id].view; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); stopTour(); FOL.pausedUntil = performance.now() + 15000; flyTo(v); if (sheetMode()) closePanel(); }
+    else if (act === 'spotview') { const sp = SPOTS[b.dataset.id], v = (sp.views || [sp.view])[+b.dataset.i || 0]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); stopTour(); FOL.pausedUntil = performance.now() + 15000; flyTo(v); if (sheetMode()) closePanel(); }
     else if (act === 'chapter') playChapter(b.dataset.id);
     else if (act === 'moment') watchMoment(b.dataset.id);
     else if (act === 'crossgo') { const c = CR.find(q => q.name === b.dataset.id); if (c) openStory({ kind: 'cross', c }); }
@@ -1473,12 +1480,12 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
   function watchMoment(id) { if (!life) return; const m = life.momentById[id]; if (!m) return; stopTour(); setPlaying(false); setYear(m.t + 0.002); if (sheetMode()) closePanel(); life.startMoment(m, { manual: true }); }
-  function momentEnded(m, manual) { wallMesh.visible = ST.year >= 1653 && ST.year < 1699; FOL.force = true; FOL.pausedUntil = 0; FOL.shot = null; if (!manual && ST.playing) setYear(m.t + 0.003, true); }
+  function momentEnded(m, manual) { wallMesh.visible = ST.year >= 1653 && ST.year < 1699; FOL.force = true; FOL.pausedUntil = 0; FOL.shot = null; if (!manual && ST.playing) setYear(Math.max(m.t + 0.003, m.after || 0), true); else if (m.after && ST.year < m.after) setYear(m.after); if (m.after) { drawMap(ST.year); lastMapY = Math.floor(ST.year); mapDirty = false; } }
   function fmtYear(t) { const y = Math.floor(t), mo = Math.min(11, Math.floor((t - y) * 12)); return t - y < 0.01 ? String(y) : `${MONTHS[mo]} ${y}`; }
   function builtAt(x, y) {
     if (!builtVals) return undefined;
@@ -1563,6 +1570,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   // ---------- popovers ----------
   const popL = $('#popLayers'), popV = $('#popViews');
   const music = createMusic();
+  try { ST.sfx = localStorage.getItem('npt-sfx') !== '0'; } catch (e) { ST.sfx = true; }
   function placePop(pop, btn) { const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(16, innerWidth - r.right) + 'px'; }
   const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines'], ['scans', 'Scanned USGS survey maps'], ['buildings', "Buildings (today's, rising the year they were finished)"], ['btex', 'Building windows & colour'], ['landmarks', 'Landmark & bridge models'], ['highways', 'Expressways & parkways (opening years approximate)'], ['markers', 'Event markers'], ['trains', 'Moving trains & boats'], ['trees', 'Trees']];
   function drawLegend() {
@@ -1574,7 +1582,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     el.innerHTML = items.map(([c, n]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
   }
   function renderLayers() {
-    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><label><input type="checkbox" id="musicChk" ${music.on ? 'checked' : ''}><span>♪ Music: <i>In the Hall of the Mountain King</i> (Grieg, 1875)</span></label><label><input type="checkbox" id="fpsChk" ${FPS.on ? 'checked' : ''}><span>Show the frame rate (for testing speed)</span></label><div class="sep"></div><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
+    popL.innerHTML = `<button class="popx" aria-label="Close">×</button><label><input type="checkbox" id="musicChk" ${music.on ? 'checked' : ''}><span>♪ Music: <i>In the Hall of the Mountain King</i> (Grieg, 1875)</span></label><label><input type="checkbox" id="sfxChk" ${ST.sfx ? 'checked' : ''}><span>Sound effects (a fanfare now and then)</span></label><label><input type="checkbox" id="fpsChk" ${FPS.on ? 'checked' : ''}><span>Show the frame rate (for testing speed)</span></label><div class="sep"></div><h4>${ST.view === 'paper' ? 'Paper map view' : 'Transit view'} · layers are remembered for each view</h4><div class="sep"></div><h4>Color lines by</h4>
       ${[['auto', 'History (company, then 1979 colors)'], ['operator', 'Operating company'], ['modern', "Today's trunk-line colors"], ['structure', 'Structure: el, subway, surface']].map(([k, n]) => `<label><input type="radio" name="cm" value="${k}" ${ST.mode === k ? 'checked' : ''}>${n}</label>`).join('')}
       <div class="legend" id="legend" style="margin:6px 0 4px"></div><div class="sep"></div><h4>Show</h4>
       ${LAYER_NAMES.map(([k, n]) => { const na = (k === 'scans' && !ERAS_M.length) || (k === 'buildings' && !(BM && canGunzip)); return `<label${na ? ' class="na"' : ''}><input type="checkbox" data-l="${k}" ${ST.layers[k] ? 'checked' : ''} ${na ? 'disabled' : ''}>${n}${na ? ' <span class="kbd">(data not downloaded yet)</span>' : ''}</label>`; }).join('')}
@@ -1587,7 +1595,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     if (t.name === 'cm') { ST.mode = t.value; updateColors(true); renderPanel(); }
     if (t.id === 'autoex') { ST.autoExag = t.checked; return; }
     if (t.id === 'musicChk') { if (t.checked !== music.on) toggleMusic(); return; }
-    if (t.id === 'fpsChk') { showFps(t.checked); return; }
+    if (t.id === 'fpsChk') { showFps(t.checked); return; } if (t.id === 'sfxChk') { ST.sfx = t.checked; try { localStorage.setItem('npt-sfx', t.checked ? '1' : '0'); } catch (e) { } return; }
     if (t.dataset.l) { ST.layers[t.dataset.l] = t.checked; saveLayers(); applyLayers(); }
   });
   popL.addEventListener('input', ev => {
@@ -1644,7 +1652,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
 
   // ---------- playback ----------
   const playIcon = $('#playIcon');
-  function setPlaying(p) { ST.playing = p; playIcon.setAttribute('d', p ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M5 3l12 7-12 7z'); $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (!p) mapDirty = true; }
+  function setPlaying(p) { ST.playing = p; try { music.hold(!p); } catch (e) { } playIcon.setAttribute('d', p ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M5 3l12 7-12 7z'); $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (!p) mapDirty = true; }
   $('#play').onclick = () => { stopTour(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(ST.smart ? Y0 : 1830); setPlaying(!ST.playing); };
   const SPEEDS = [0.5, 1, 2, 4];
   Object.assign(ST, { smart: true, cam: 'follow', blur: false, camSpeed: 1, hold: 3, flat: false, moments: true, spotlights: true });
@@ -1704,8 +1712,10 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   const banner = $('#banner'); let bannerT = 0;
   const BANNERS = [[1653.5, 'The wall', 'New Amsterdam builds its wall'], [1811.2, '1811', 'The grid is drawn'], [1868.5, 'July 1868', 'The first elevated railway'], [1883.4, 'May 1883', 'The Brooklyn Bridge opens'], [1898.0, 'January 1, 1898', 'Greater New York: five boroughs'], [1904.82, 'October 27, 1904', 'The subway opens'], [1932.7, 'September 1932', 'The IND opens'], [1940.42, 'June 1940', 'Unification: the city owns every line'], [1955.37, 'May 1955', 'The last Manhattan el closes'], [2017.0, 'January 1, 2017', 'Second Avenue Subway']];
   let mapDirty = true, lastMapY = -1, lastMapT = 0, lastFloor = -1;
+  const PLACE_T = [...new Set(P.places.flatMap(p => [p.since, p.until]).filter(v => v != null && v % 1 !== 0))];   // fractional years when a place appears or goes
   function setYear(y, fromPlay) {
-    const prev = ST.year; y = Math.max(Y0, Math.min(Y1 + 0.99, y)); ST.year = y; ribbonU.uYear.value = y;
+    const prev = ST.year;
+    for (const t of PLACE_T) if ((prev < t) !== (Math.max(Y0, Math.min(Y1 + 0.99, y)) < t)) { mapDirty = true; break; } y = Math.max(Y0, Math.min(Y1 + 0.99, y)); ST.year = y; ribbonU.uYear.value = y;
     if (fromPlay) for (const [by, t, s] of BANNERS) if (prev < by && y >= by && !(ST.moments && life && life.moments.some(m => Math.abs(m.t - by) < 0.4))) { banner.innerHTML = `<span>${esc(t)}</span><b>${esc(s)}</b>`; banner.classList.add('on'); bannerT = performance.now(); }
     const f = Math.floor(y);
     $('#yr').textContent = f; $('#era').textContent = eraOf(y);
@@ -2176,8 +2186,8 @@ void main(){
   addEventListener('keydown', ev => { if (!MV.el.hidden && ev.key === 'Escape') { ev.stopImmediatePropagation(); closeMapView(); } }, true);
   $('#mapsrc').addEventListener('click', () => { if (scanInfo.era) openMapView(scanInfo.era.id); else if (ERAS_M.length) openMapView(ERAS_M[0].id); });
 
-  life = initLife({ scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '2', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  life = initLife({ fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '3', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
@@ -2245,7 +2255,7 @@ void main(){
   $('#exBtn').onclick = () => setExhibit(true);
   // music: In the Hall of the Mountain King, synthesised in the browser (M)
   const musicBtn = $('#musicBtn');
-  const toggleMusic = () => { let on = false; try { on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } const mc = document.getElementById('musicChk'); if (mc) mc.checked = on; };
+  const toggleMusic = () => { let on = false; try { if (!music.on) music.hold(false); on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } const mc = document.getElementById('musicChk'); if (mc) mc.checked = on; };
   if (musicBtn) musicBtn.onclick = toggleMusic;
   $('#exhibit .exit').onclick = () => setExhibit(false);
   window.__npt = { HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };

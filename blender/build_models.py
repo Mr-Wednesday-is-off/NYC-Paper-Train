@@ -1194,7 +1194,7 @@ DIO2 = {
     'd_luna1': '#f6eedb', 'd_luna2': '#d4573b', 'd_luna3': '#e7b24c', 'd_luna4': '#4f8a8b',
     'd_dream1': '#fbfaf5', 'd_dream2': '#7aa36a', 'd_dream3': '#e6c35a', 'd_bulb': '#fff3c6',
     'd_frame1': '#cdb894', 'd_frame2': '#a7bba9', 'd_frame3': '#ddd0b5', 'd_frame4': '#c99e86', 'd_shingle': '#76665a',
-    'd_roofl': '#d6cdbb', 'd_umb1': '#d24b3c', 'd_umb2': '#f1e9d6', 'd_umb3': '#3f6aa0', 'd_umb4': '#e3b448', 'd_char': '#2e2a27', 'd_ash': '#85807a',
+    'd_roofl': '#d6cdbb', 'd_umb1': '#d24b3c', 'd_umb2': '#f1e9d6', 'd_umb3': '#3f6aa0', 'd_umb4': '#e3b448', 'd_char': '#2e2a27', 'd_ash': '#85807a', 'd_track': '#6e4b32', 'd_cyred': '#c23b2e',
 }
 for k, v in DIO2.items():
     PALETTE[k] = _lin(v)
@@ -1652,6 +1652,101 @@ def m_dio_bridge():
     sh.done()
 
 
+WW_POS = (-66.0, -40.0, 24.0)       # the Wonder Wheel's hub in the Coney Island miniature (X, Y, Z)
+CY_TRACK = (-18.0, 14.0, -35.0, 12.0)  # the Cyclone: straights from X = xa to xb at Y = yc +- R, round ends of radius R
+# the Cyclone's height along its circuit: (metres travelled from the station, height); the app uses the same table
+CY_PROFILE = [(0, 2.2), (8, 2.2), (30, 24.0), (44, 2.0), (60, 15.0), (69.7, 6.0), (78, 14.0), (88, 4.0), (95, 10.0),
+              (101.7, 3.5), (112, 9.0), (125, 3.0), (139.4, 2.2)]
+
+
+def cyclone_track(step=1.4):
+    """Points around the Cyclone's circuit: (x, y, z, heading x, heading y). It starts at the station on the north
+    straight heading east, climbs the lift, drops into the east turn, runs the hills of the south straight and comes
+    round the west turn. Heights come from CY_PROFILE, eased between the listed points."""
+    xa, xb, yc, R = CY_TRACK
+    Ls, La = xb - xa, math.pi * R
+    P = 2 * Ls + 2 * La
+    out = []
+    n = int(P / step)
+    for i in range(n):
+        d = P * i / n
+        if d < Ls:
+            x, y, hx, hy = xa + d, yc + R, 1, 0
+        elif d < Ls + La:
+            a = (d - Ls) / R
+            x, y, hx, hy = xb + R * math.sin(a), yc + R * math.cos(a), math.cos(a), -math.sin(a)
+        elif d < 2 * Ls + La:
+            x, y, hx, hy = xb - (d - Ls - La), yc - R, -1, 0
+        else:
+            a = (d - 2 * Ls - La) / R
+            x, y, hx, hy = xa - R * math.sin(a), yc - R * math.cos(a), -math.cos(a), math.sin(a)
+        for (d0, z0), (d1, z1) in zip(CY_PROFILE, CY_PROFILE[1:]):
+            if d0 <= d <= d1:
+                f = (d - d0) / (d1 - d0)
+                z = z0 + (z1 - z0) * (1 - math.cos(math.pi * f)) / 2
+                break
+        out.append((x, y, z, hx, hy))
+    return out
+
+
+@model('wwrim')
+def m_wwrim():   # the Wonder Wheel's wheel, 150 ft to the top: centred on its hub, turning about Y
+    b = B('wwrim')
+    R, Ri, Y = 19.5, 7.0, 1.5
+    for y in (-Y, Y):
+        pts = [(R * math.cos(2 * math.pi * k / 48), y, R * math.sin(2 * math.pi * k / 48)) for k in range(49)]
+        b.tube('d_white', pts, 0.28, 5)
+        pts = [(Ri * math.cos(2 * math.pi * k / 24), y, Ri * math.sin(2 * math.pi * k / 24)) for k in range(25)]
+        b.tube('d_white', pts, 0.2, 5)
+        for k in range(16):
+            a = 2 * math.pi * k / 16
+            b.bar('d_white', (1.0 * math.cos(a), y * 0.6, 1.0 * math.sin(a)), (R * math.cos(a), y, R * math.sin(a)), 0.2)
+            a2 = a + math.pi / 16
+            b.bar('d_white', (Ri * math.cos(a), y, Ri * math.sin(a)), (R * math.cos(a2), y, R * math.sin(a2)), 0.12)
+        for k in range(48):   # the lights round the rim
+            a = 2 * math.pi * (k + 0.5) / 48
+            b.box('d_bulb', (R + 0.35) * math.cos(a), y, (R + 0.35) * math.sin(a), 0.35, 0.35, 0.35)
+    for k in range(16):   # the curving rails the swinging cars slide along
+        a0 = 2 * math.pi * (k + 0.5) / 16
+        pts = []
+        for j in range(7):
+            t = j / 6
+            rr = 10 + 9 * t
+            a = a0 + 0.35 * math.sin(math.pi * t)
+            pts.append((rr * math.cos(a), 0, rr * math.sin(a)))
+        b.tube('d_red', pts, 0.12, 4)
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        b.bar('d_white', (R * math.cos(a), -Y, R * math.sin(a)), (R * math.cos(a), Y, R * math.sin(a)), 0.25)
+    b.cyl('d_iron', (0, -2.2, 0), (0, 2.2, 0), 1.3, None, 12)
+    b.done()
+
+
+@model('wwcar')
+def m_wwcar():   # a Wonder Wheel gondola, hanging from its pivot (the origin)
+    b = B('wwcar')
+    b.bar('d_iron', (0, -1.2, 0), (0, 1.2, 0), 0.18)
+    for sy in (-0.9, 0.9):
+        b.bar('d_iron', (0, sy, 0), (0, sy, -0.7), 0.1)
+    b.boxz('d_bulb', -1.1, 1.1, -1.05, 1.05, -0.95, -0.7)
+    b.boxz('tint', -1.0, 1.0, -0.95, 0.95, -2.8, -0.95)
+    b.boxz('d_win', -1.02, 1.02, -0.97, 0.97, -1.9, -1.15)
+    b.boxz('d_bulb', -1.05, 1.05, -1.0, 1.0, -2.95, -2.8)
+    b.done()
+
+
+@model('cycar')
+def m_cycar():   # a Cyclone car (about 3.4 m) with its riders, arms up
+    b = B('cycar')
+    b.boxz('tint', -1.7, 1.7, -0.8, 0.8, 0.25, 0.85)
+    b.boxz('d_iron', -1.5, 1.5, -0.7, 0.7, 0.0, 0.25)
+    b.prism('tint', [(1.7, 0.25), (2.0, 0.55), (1.7, 1.0)], -0.8, 0.8, axes='xzy')
+    for i, x in enumerate((-0.8, 0.6)):
+        for j, y in enumerate((-0.38, 0.38)):
+            figure(b, x, y, 0.45, CLOTHS[(i * 2 + j + 1) % len(CLOTHS)], 0.9)
+    b.done()
+
+
 @model('dio_coney')
 def m_dio_coney():
     """Coney Island around 1910, at true size but compressed: the stretch from about West 12th to West 5th Street.
@@ -1822,6 +1917,8 @@ def m_dio_coney():
     for w, fl in ((9, 2), (7, 2), (10, 3), (8, 2), (9, 2), (12, 3)):
         frame_bldg(so, x, x + w, -10.2, -1, 12, fl, r.choice(('d_frame1', 'd_frame2', 'd_frame3', 'd_frame4')), 'd_shingle', r, porch=fl == 3)
         x += w + 0.5
+    so.done()
+    so = B('pc_southwest')   # the carousel and the hotel: cleared in 1919 for the Wonder Wheel
     cxr, cyr = -58.0, -33.0   # the carousel pavilion
     so.cyl('d_frame3', (cxr, cyr, 0), (cxr, cyr, 4.6), 8.0, 8.0, 16)
     for k in range(16):
@@ -1837,6 +1934,8 @@ def m_dio_coney():
     so.cyl('pole', (cxr, cyr, 12.5), (cxr, cyr, 15.5), 0.08, 0.06, 6)
     so.boxz('d_red', cxr - 0.04, cxr + 0.04, cyr, cyr + 2.2, 14.2, 15.4)
     frame_bldg(so, -45, -28, -26, -1, 16, 3, 'd_frame3', 'd_shingle', r, porch=True, sign=False)   # a hotel with verandas
+    so.done()
+    so = B('south_west2')
     for y0 in (-50.0, -55.0):   # bathhouses: rows of little changing rooms
         for k in range(16):
             bx = -84 + k * 3.4
@@ -1968,6 +2067,53 @@ def m_dio_coney():
     dl.prism(D2, [(52.6, 8.5), (73.4, 8.5), (69, 11.0), (57, 11.0)], -92.4, -82.6, axes='xzy')
     bulbs(dl, (53, -82.7, 8.7), (73, -82.7, 8.7), 16, 0.26)
     dl.done()
+
+    # ---- the 1920s: the Wonder Wheel (1920) and the Cyclone (1927) ----
+    ww = B('ww_frame')   # the Wonder Wheel's towers and boarding platform; the wheel itself (wwrim) turns in the app
+    WX, WY, HZ = WW_POS
+    ww.boxz('d_plank', WX - 8, WX + 8, WY - 7, WY + 7, 0, 0.9)
+    ww.boxz('d_frame3', WX + 5, WX + 8, WY - 7, WY - 4, 0.9, 3.4)
+    ww.prism('d_red', [(WY - 7.3, 3.4), (WY - 3.7, 3.4), (WY - 5.5, 4.6)], WX + 4.7, WX + 8.3, axes='yzx')
+    for sy in (-3.3, 3.3):
+        for sx in (-1, 1):
+            ww.bar('d_white', (WX + sx * 10.5, WY + sy, 0.9), (WX, WY + sy * 0.85, HZ), 0.55)
+            for k in range(1, 5):
+                t0 = k / 5.0
+                ww.bar('d_white', (WX + sx * 10.5 * (1 - t0), WY + sy * (1 - 0.15 * t0), 0.9 + (HZ - 0.9) * t0), (WX - sx * 10.5 * (1 - t0) * 0.0, WY + sy * (1 - 0.15 * t0), 0.9 + (HZ - 0.9) * t0 * 0.6), 0.16)
+        ww.bar('d_white', (WX - 10.5, WY + sy, 0.9), (WX + 10.5, WY + sy, 0.9), 0.35)
+        ww.bar('d_white', (WX - 6.3, WY + sy * 0.94, 0.9 + (HZ - 0.9) * 0.4), (WX + 6.3, WY + sy * 0.94, 0.9 + (HZ - 0.9) * 0.4), 0.25)
+    ww.cyl('d_iron', (WX, WY - 3.5, HZ), (WX, WY + 3.5, HZ), 0.55, None, 10)
+    ww.done()
+
+    cy = B('cy_cyclone')   # the Cyclone, 1927: a wooden track on a white steel frame
+    track = cyclone_track()
+    n = len(track)
+    for i in range(n):
+        x, y, z, hx, hy = track[i]
+        x2, y2, z2, _, _ = track[(i + 1) % n]
+        px, py = -hy * 0.8, hx * 0.8   # half the track's width, sideways
+        for s2 in (-1, 1):
+            cy.bar('d_track', (x + s2 * px, y + s2 * py, z), (x2 + s2 * px, y2 + s2 * py, z2), 0.32)
+        cy.bar('d_track', (x, y, z - 0.12), (x2, y2, z2 - 0.12), 0.9)
+        if i % 2 == 0:   # a bent: two posts, a cap and a cross-brace
+            for s2 in (-1, 1):
+                cy.bar('d_white', (x + s2 * px * 1.25, y + s2 * py * 1.25, 0), (x + s2 * px * 1.25, y + s2 * py * 1.25, z - 0.25), 0.22)
+            cy.bar('d_white', (x - px * 1.3, y - py * 1.3, z - 0.3), (x + px * 1.3, y + py * 1.3, z - 0.3), 0.2)
+            if z > 4:
+                cy.bar('d_white', (x - px * 1.25, y - py * 1.25, 0.3), (x + px * 1.25, y + py * 1.25, z - 0.5), 0.12)
+            if i % 6 == 0 and z > 7:
+                for zz in range(3, int(z) - 1, 4):
+                    cy.bar('d_white', (x - px * 1.25, y - py * 1.25, zz), (x + px * 1.25, y + py * 1.25, zz), 0.12)
+    # the station and its sign on Surf Avenue side
+    xa, xb, yc, R = CY_TRACK
+    cy.boxz('d_frame4', xa - 1, xa + 10, yc + R - 3.4, yc + R + 3.4, 0, 1.6)
+    cy.boxz('d_white', xa - 1.2, xa + 10.2, yc + R - 3.6, yc + R + 3.6, 5.6, 6.0)
+    for xx in (xa - 1, xa + 4.5, xa + 10):
+        for yy in (yc + R - 3.4, yc + R + 3.4):
+            cy.cyl('d_white', (xx, yy, 1.6), (xx, yy, 5.6), 0.15, None, 6)
+    cy.boxz('d_cyred', xa + 0.5, xa + 8.5, yc + R + 3.5, yc + R + 3.8, 6.0, 8.2)
+    cy.boxz('d_white', xa + 1.0, xa + 8.0, yc + R + 3.82, yc + R + 3.86, 6.5, 7.7)
+    cy.done()
 
     ru = B('ruin_dreamland')   # after the fire of May 27, 1911
     for k in range(70):

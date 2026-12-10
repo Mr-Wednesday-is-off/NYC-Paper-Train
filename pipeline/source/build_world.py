@@ -97,19 +97,30 @@ W['oldWater'].append(dict(name="Lispenard's Meadow (marsh)", until=1820,
 def gpoly(a1, s1, a2, s2):
     return [at(a1, s1), at(a2, s1), at(a2, s2), at(a1, s2)]
 
+def grid_rect(lon, lat, along, across, a=29):   # a rectangle (km) lined up with the Manhattan grid, centred on lon/lat
+    import math as _m
+    r = _m.radians(a); U = (_m.sin(r) / 84.37, _m.cos(r) / 110.99); V = (_m.cos(r) / 84.37, -_m.sin(r) / 110.99)
+    return [(lon + U[0] * su * along / 2 + V[0] * sv * across / 2, lat + U[1] * su * along / 2 + V[1] * sv * across / 2)
+            for su, sv in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+
 W['places'] = [
     dict(id='wall', name='The wall of Wall Street', since=1653, until=1699, kind='wall',
          line=line_out([(-74.0072, 40.7057), (-74.0090, 40.7063), (-74.0105, 40.7069), (-74.0118, 40.7076), (-74.0130, 40.7082)])),
     dict(id='fort', name='Fort Amsterdam', since=1625, until=1790, kind='fort', poly=geom_out(proj(Point(-74.0137, 40.7041)).buffer(0.07, cap_style=3))),
-    dict(id='cpark1', name='Central Park', since=1857, kind='park', poly=geom_out(poly_ll(gpoly('5', 59.3, '8', 106)), 0.001)),
+    dict(id='cpark1', name='Central Park', since=1857.755, kind='park', poly=geom_out(poly_ll(gpoly('5', 59.3, '8', 106)), 0.001)),
     dict(id='cpark2', name='Central Park (extension to 110th St)', since=1863, kind='park', poly=geom_out(poly_ll(gpoly('5', 106, '8', 110)), 0.001)),
-    dict(id='seneca', name='Seneca Village', since=1825, until=1857, kind='village', poly=geom_out(poly_ll(gpoly('7', 82, '8', 89)), 0.001)),
+    dict(id='seneca', name='Seneca Village', since=1825, until=1857.755, kind='village', poly=geom_out(poly_ll(gpoly('7', 82, '8', 89)), 0.001)),
     dict(id='resv1', name='Croton Receiving Reservoir', since=1842, until=1931, kind='reservoir', poly=geom_out(poly_ll(gpoly('6', 79, '7', 86)), 0.001)),
     dict(id='lawn', name='Great Lawn', since=1936, kind='lawn', poly=geom_out(poly_ll(gpoly('6', 79.4, '7', 85.6)), 0.001)),
     dict(id='resv2', name='Central Park Reservoir', since=1862, kind='reservoir',
          poly=geom_out(poly_ll([at(OFF['5'] + 0.03, 86.3), at(OFF['8'] - 0.05, 86.6), at(OFF['8'] - 0.08, 93), at(OFF['6'] + 0.05, 95.8), at(OFF['5'] + 0.05, 95.5)]), 0.001)),
     dict(id='pp', name='Prospect Park', since=1867, kind='park', poly=geom_out(poly_ll([(-73.9775, 40.6735), (-73.9690, 40.6745), (-73.9620, 40.6700), (-73.9605, 40.6560),
                                                                                        (-73.9640, 40.6505), (-73.9720, 40.6500), (-73.9785, 40.6570), (-73.9800, 40.6640)]), 0.002)),
+    dict(id='wsqf', name="Potter's field (Washington Square)", since=1797.3, until=1826.405, kind='field', poly=geom_out(poly_ll(grid_rect(-73.9973, 40.7308, 0.15, 0.29)), 0.001)),
+    dict(id='wsqp', name='Washington Military Parade Ground', since=1826.405, until=1850, kind='parade', poly=geom_out(poly_ll(grid_rect(-73.9973, 40.7308, 0.15, 0.29)), 0.001)),
+    dict(id='wsq', name='Washington Square', since=1850, kind='park', poly=geom_out(poly_ll(grid_rect(-73.9973, 40.7308, 0.15, 0.29)), 0.001)),
+    dict(id='usq', name='Union Square', since=1839.5, kind='park', poly=geom_out(poly_ll(grid_rect(-73.9903, 40.7359, 0.245, 0.105)), 0.001)),
+    dict(id='msq', name='Madison Square', since=1847.36, kind='park', poly=geom_out(poly_ll(grid_rect(-73.9879, 40.742, 0.25, 0.105)), 0.001)),
     dict(id='penn', name='Pennsylvania Station', since=1910, until=1966, kind='building', poly=geom_out(poly_ll(gpoly(OFF['7'] + 0.03, 31.05, OFF['8'] - 0.03, 32.95)), 0.0005)),
     dict(id='msg', name='Madison Square Garden', since=1968, kind='building2', poly=geom_out(proj(Point(*at((OFF['7'] + OFF['8']) / 2, 32))).buffer(0.08), 0.002)),
     dict(id='farley', name='Farley Post Office / Moynihan Train Hall', since=1914, kind='building2', poly=geom_out(poly_ll(gpoly(OFF['8'] + 0.03, 31.05, OFF['9'] - 0.03, 32.95)), 0.0005)),

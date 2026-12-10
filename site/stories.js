@@ -121,17 +121,21 @@ EVENTS.push(
 
 // Coney Island, and more on the Brooklyn Bridge for its opening-day miniature
 SPOTS.coney = {
-  title: 'Coney Island, around 1910', lon: -73.977, lat: 40.5765,
-  view: { label: 'See Coney Island in 1910', ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] },
+  title: 'Coney Island, from 1903 to 1944', lon: -73.977, lat: 40.5765,
+  view: { label: 'See Coney Island in 1910', ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1944.6, 1910.55] },
+  views: [{ label: 'See Coney Island in 1910', ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1944.6, 1910.55] },
+    { label: 'See it in 1930: the Wonder Wheel and the Cyclone', ll: [-73.97795, 40.57545], dist: 1.25, elev: 26, azim: 210, year: [1927.5, 1944.6, 1930.55] }],
   body: [
     'Coney Island was New York\'s summer playground. Steam railroads reached it from 1864; by the 1900s the BRT had bought them, electrified them and run trolleys and elevated trains to the beach.',
     'Frederic Thompson and Elmer "Skip" Dundy switched on Luna Park\'s lights on May 16, 1903: more than 200,000 bulbs on 132 towers and turrets. About 45,000 people came through the gates that night, and admission was ten cents. The 200-foot Electric Tower stood in the middle of its lagoon, and a Shoot-the-Chutes kept from Sea Lion Park, the park that stood here before, sent boats sliding into the water.',
     'Across Surf Avenue, former state senator William H. Reynolds opened Dreamland on May 15, 1904, meaning to beat Luna Park with elegance: white buildings with touches of green and yellow, a million lights, and the Beacon Tower, about 375 feet tall, at the head of its lagoon. It had its own Shoot-the-Chutes, a replica of the canals of Venice, and an ocean pier with a ballroom.',
     'Early on May 27, 1911, during repairs to the Hell Gate ride, a bucket of hot pitch was kicked over. Wind off the ocean spread the fire, low water pressure held the firefighters back, and almost everything burned; the tower fell just after 3 a.m. No one was killed, but about 60 animals died. Reynolds did not rebuild. The New York Aquarium has stood on the site since 1957.',
     'Culver and Brighton trains ended at the Culver Depot, on Surf Avenue near West 5th Street, opened in 1875. In 1919 and 1920 they moved to the new elevated terminal at Stillwell Avenue, and the fare to Coney Island dropped from 10 cents to 5. To the west, past the edge of the miniature, was George C. Tilyou\'s Steeplechase Park (1897), rebuilt after a fire in 1907.',
+    'The Wonder Wheel opened on Memorial Day, 1920, by West 12th Street and the boardwalk. Charles Hermann designed it, and the Eccentric Ferris Wheel Company built it for Herman J. Garms between 1918 and 1920. It stands 150 feet tall and weighs about 200 tons. Of its 24 cars, eight white ones are fixed to the rim; the other sixteen slide along curving rails between the hub and the rim as the wheel turns, swinging riders out over the drop. The Vourderis family has run it since 1983.',
+    'The Cyclone opened on June 26, 1927, at Surf Avenue and West 10th Street, where the Giant Racer had stood since 1911. Vernon Keenan designed it, the Rosenthal brothers paid for it, and Harry C. Baker built it: a wooden track on a white steel frame, with a first drop of 58.1 degrees, speeds of about 60 miles an hour, six fan turns and twelve drops in 2,640 feet. A ride cost 25 cents. Both rides still run, and both are official city landmarks.',
     'The miniature squeezes the stretch from about West 12th to West 5th Street onto one stand. Its buildings suggest the parks; they are not plans of them.',
   ],
-  timeline: [[1875, 'Culver Depot opens'], [1897, 'Steeplechase Park opens'], [1903, 'Luna Park opens (May 16)'], [1904, 'Dreamland opens (May 15)'], [1907, 'Steeplechase burns and is rebuilt'], [1911, 'Dreamland burns (May 27)'], [1919, 'Stillwell Avenue terminal opens'], [1920, 'Culver trains move; the fare drops to 5 cents'], [1944, 'Luna Park burns'], [1957, 'The New York Aquarium opens on the Dreamland site']],
+  timeline: [[1875, 'Culver Depot opens'], [1897, 'Steeplechase Park opens'], [1903, 'Luna Park opens (May 16)'], [1904, 'Dreamland opens (May 15)'], [1907, 'Steeplechase burns and is rebuilt'], [1911, 'Dreamland burns (May 27)'], [1919, 'Stillwell Avenue terminal opens'], [1920, 'Wonder Wheel opens (May 30); Culver trains move; the fare drops to 5 cents'], [1927, 'The Cyclone opens (June 26)'], [1944, 'Luna Park burns'], [1957, 'The New York Aquarium opens on the Dreamland site'], [1988, 'The Cyclone becomes a city landmark'], [1989, 'So does the Wonder Wheel']],
 };
 if (SPOTS.bbridge) {
   SPOTS.bbridge.view = { label: 'See opening day, 1883', ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] };
@@ -198,11 +202,14 @@ const MOMENTS = [
   { t: 1653.5, id: 'wall', title: 'New Amsterdam builds a wall', text: 'A wall of timber planks and earth goes up across the island. Enslaved Africans owned by the Dutch West India Company were among those forced to build it. The street along it will be called Wall Street.', ll: [-74.0095, 40.7066], dist: 1.6, elev: 32, azim: 160, vig: 'wall' },
   { t: 1811.25, id: 'grid', title: 'The grid is drawn', text: 'The Commissioners\' Plan lays 12 avenues and 155 streets over hills, ponds and farms. Broadway, already there, keeps its old diagonal.', ll: [-73.975, 40.77], dist: 15, elev: 50, azim: 200, vig: 'grid' },
   { t: 1832.9, id: 'horsecar', title: 'The first street railway', text: 'The New York and Harlem Railroad starts running horse-drawn cars on rails up the Bowery — among the first street railways in the world.', ll: [-73.993, 40.722], dist: 1.4, elev: 28, azim: 200, vig: 'horsecar', fam: /Harlem/ },
-  { t: 1857.75, id: 'seneca', title: 'Seneca Village is gone', text: 'About 225 people lived here in 52 houses, with three churches and a school. The city took the land for Central Park; about 1,600 people in all were evicted from the park site.', ll: [-73.9697, 40.7843], dist: 1.3, elev: 34, azim: 210, vig: 'seneca' },
+  { t: 1857.75, id: 'seneca', title: 'Seneca Village is gone', text: 'October 1, 1857: the last residents are gone. Free Black New Yorkers founded Seneca Village in 1825, and by 1855 about 225 people lived here, with three churches, a school and cemeteries. Owning land mattered: Black men could only vote if they owned $250 of property. The city took the village, and the homes of about 1,600 people in all, to build Central Park. Only then could the park begin to spread across the land.', ll: [-73.9697, 40.7843], dist: 1.3, elev: 34, azim: 210, vig: 'seneca', hold: 27, pull: [11.5, 16, 6.4, -73.9655, 40.7832, 52], after: 1857.76 },
+  { t: 1826.4, id: 'wsq', title: 'A graveyard becomes a parade ground', text: 'From 1797 to 1825 this field was the city\'s potter\'s field, a public burial ground for the poor and for many who died in yellow fever epidemics. More than 20,000 people are still buried here. In 1826 it was covered over as a parade ground for soldiers; in 1849 and 1850 it became a park: Washington Square.', ll: [-73.9973, 40.7308], dist: 1.05, elev: 30, azim: 200, vig: 'wsq', hold: 20, after: 1826.41 },
+  { t: 1904.27, id: 'squares', title: 'Broadway\'s squares', text: 'April 8, 1904: Longacre Square is renamed Times Square. Broadway is older than the street grid and runs on a slant, so wherever it crosses an avenue it leaves an odd-shaped space too awkward to build on. New York made those spaces into its squares: Union, Madison, Herald, Times and Columbus Circle.', ll: [-73.9874, 40.7488], dist: 6.6, elev: 58, azim: 205, vig: 'squares', hold: 21 },
+  { t: 1927.866, id: 'holland', title: 'Under the Hudson: the Holland Tunnel', text: 'November 13, 1927: cars drive under the Hudson River to New Jersey for the first time. Workers called sandhogs dug from both shores at once, pushing steel shields through the mud of the riverbed while compressed air held the water back, and met in the middle on October 29, 1924. Chief engineer Clifford Holland had died two days before; the tunnel is named for him. 84 big fans change all its air every 90 seconds.', ll: [-74.0228, 40.7265], dist: 5.6, elev: 7, azim: 180, lift: -0.13, quiet: true, vig: 'holland', hold: 28 },
   { t: 1868.53, id: 'firstel', title: 'The first elevated railway', text: 'A cable-pulled car runs on stilts above Greenwich Street — the beginning of the el.', ll: [-74.0125, 40.709], dist: 1.4, elev: 26, azim: 220, vig: 'eltrain', fam: /Ninth|9th|Greenwich/ },
   { t: 1883.4, id: 'bbridge', title: 'The Brooklyn Bridge opens', text: 'May 24, 1883: the longest suspension bridge in the world joins New York and Brooklyn. Fireworks light up the river.', ll: [-73.9967, 40.7057], dist: 1.9, elev: 22, azim: 250, vig: 'fireworks' },
   { t: 1903.37, id: 'luna', title: 'Luna Park lights up', text: 'May 16, 1903: at Coney Island, Luna Park switches on more than 200,000 electric bulbs on 132 towers and turrets, and about 45,000 people come through the gates. Admission is ten cents.', ll: [-73.97695, 40.57598], dist: 1.35, elev: 26, azim: 200 },
-  { t: 1886.82, id: 'liberty', title: 'Liberty Enlightening the World', text: 'October 28, 1886: the Statue of Liberty is dedicated, standing 305 feet from the ground to the tip of her torch.', ll: [-74.0445, 40.6892], dist: 0.8, elev: 15, azim: 240, vig: 'liberty', orbit: 0.24, hold: 24 },
+  { t: 1886.82, id: 'liberty', title: 'Liberty Enlightening the World', text: 'October 28, 1886: the Statue of Liberty is dedicated, standing 305 feet from the ground to the tip of her torch. She isn\'t green yet: her copper skin is a shiny reddish brown, like a new penny. Air and rain slowly turn the copper to green patina, which covers her completely by 1906.', ll: [-74.0445, 40.6892], dist: 0.8, elev: 15, azim: 240, vig: 'liberty', orbit: 0.24, hold: 26 },
   { t: 1898.01, id: 'greater', title: 'Greater New York', text: 'January 1, 1898: Manhattan, Brooklyn, the Bronx, Queens and Staten Island become one city of more than three million people.', ll: [-73.95, 40.7], dist: 60, elev: 55, azim: 180, vig: 'boroughs' },
   { t: 1904.83, id: 'subway', title: 'The subway opens!', text: 'October 27, 1904: the first subway runs from City Hall to 145th Street. The fare is five cents. More than 100,000 people rode it that first night.', ll: [-74.0069, 40.7134], dist: 0.9, elev: 26, azim: 200, vig: 'subway' },
   { t: 1934.5, id: 'highline', title: 'The High Line lifts the trains', text: 'For decades, men on horseback rode ahead of freight trains on Tenth and Eleventh Avenues waving red flags. Now an elevated line carries the freight above the streets.', ll: [-74.0045, 40.749], dist: 1.2, elev: 26, azim: 300, vig: 'cowboy' },
@@ -272,11 +279,66 @@ const DIORAMAS = [
     tags: [['City Hall station, 1904', -28.2, 2.0, -7.5, 0, 1946], ['Guastavino tile vaults', -7.7, 0.5, -2.4], ['Leaded-glass skylight', 14.9, 0.5, 1.4], ['Platform: 240 ft, for five-car trains', 27.7, 0.7, -8.8, 0, 1946],
       ['Entrance kiosk', 52.9, -3.7, 8, 0, 1946], ['Closed December 31, 1945', -28.2, 2.0, -7.5, 1946], ['6 trains still loop through', -38.9, 16.1, -5, 1946]] },
   // Coney Island: model origin on Surf Avenue's centre line, X east along the avenue, +Y north
-  { id: 'coney', model: 'dio_coney', xy: [0.27, -14.2802], rot: -17.8, k: 2.5, base: 0.03, years: [1903.37, 1920.33], spot: 'coney',
-    phases: [['dl_', 1904.37, 1911.4], ['ruin_', 1911.4, 9999]],
+  { id: 'coney', model: 'dio_coney', xy: [0.27, -14.2802], rot: -17.8, k: 2.5, base: 0.03, years: [1903.37, 1944.6], spot: 'coney',
+    phases: [['dl_', 1904.37, 1911.4], ['ruin_', 1911.4, 1921], ['pc_', 0, 1919.5], ['ww_', 1920.41, 9999], ['cy_', 1927.48, 9999]],
     lanes: [[8.6, 14, '', 0.16, -86, 86], [-8.6, 14, '', 0.16, -86, 86], [26.5, 8, '', 0, -66, -6], [53, 5, '', 0, -52, -10], [-57.6, 8, '', 0.35, -86, 86],
       [-64, 12, 'still', -0.02, -86, 86], [-68.5, 10, 'still', -0.02, -86, 86], [-66, 6, '', -0.02, -86, 86], [-79, 9, 'still', -0.95, -80, 80], [-82.5, 6, 'still', -0.95, -80, 80]],
     tags: [['Luna Park, 1903', -34, 13, 36], ['Electric Tower, 200 ft', -34, 40, 66], ['Shoot-the-Chutes', -56, 58, 25], ['Surf Avenue', -72, 0, 4],
-      ['Dreamland, 1904–1911', 4, -14, 24, 1904.37, 1911.4], ['Beacon Tower, about 375 ft', 25, -25.5, 119, 1904.37, 1911.4], ['Dreamland burned on May 27, 1911', 25, -30, 12, 1911.4],
+      ['Dreamland, 1904–1911', 4, -14, 24, 1904.37, 1911.4], ['Beacon Tower, about 375 ft', 25, -25.5, 119, 1904.37, 1911.4], ['Dreamland burned on May 27, 1911', 25, -30, 12, 1911.4, 1921], ['Wonder Wheel, 1920 · 150 ft', -66, -40, 47, 1920.41], ['The Cyclone, 1927', -2, -23, 27, 1927.48],
       ['Culver Depot', 74, 38, 16], ['The beach', -30, -66, 5]] },
 ];
+
+// Squares, Washington Square's buried past, and the crossings over and under the rivers.
+// Facts checked against Wikipedia (Commissioners' Plan, Union Square, Madison Square Park, Herald Square,
+// Times Square, Washington Square Park, Holland Tunnel, the list of New York City bridges and tunnels).
+Object.assign(SPOTS, {
+  squares: {
+    title: 'Squares: where Broadway crosses the grid', lon: -73.9893, lat: 40.7445,
+    body: [
+      'The Commissioners\' Plan of 1811 laid straight streets and avenues over Manhattan and left very little room for parks. One open space it kept was "the Parade", about 240 acres between 23rd and 34th Streets set aside in 1807 for military drills. It shrank to about 90 acres in 1814 and was later given up almost entirely.',
+      'Broadway is older than the grid and runs on a slant across it. Wherever it crosses an avenue it leaves a wedge or bow tie of land too awkward to build on, and New York turned those leftover spaces into its famous squares.',
+      'At 14th Street, Bloomingdale Road (today\'s Broadway) met the Bowery. The angled road made the lots around it hard to use, so the planners made a square at this "union of the two principal thoroughfares of the island", first called Union Place. Union Square opened as a park in July 1839.',
+      'At 23rd Street Broadway crosses Fifth Avenue: Madison Square, a small leftover of the old Parade, opened on May 10, 1847. It is named after Madison Cottage, a roadhouse that was itself named for President James Madison. From 1876 to 1882 the Statue of Liberty\'s torch and arm stood in the park to raise money for her pedestal, and the Flatiron Building (1902) fills the wedge at its south end.',
+      'At 34th Street Broadway crosses Sixth Avenue at Herald Square, named for the New York Herald, whose building stood there from 1894; the southern half is Greeley Square, after Horace Greeley of the rival Tribune. At 42nd to 47th Streets it crosses Seventh Avenue: Longacre Square, renamed Times Square on April 8, 1904, when The New York Times moved into its new tower. The first ball dropped there on December 31, 1907. At 59th Street Broadway meets Eighth Avenue at Columbus Circle.',
+      'Union Square has long been the city\'s gathering place. On September 5, 1882, at least 10,000 workers marched up Broadway past a reviewing stand there, in the first Labor Day parade.',
+    ],
+    timeline: [[1807, 'The Parade set aside'], [1811, 'The grid ignores Broadway'], [1839, 'Union Square opens'], [1847, 'Madison Square opens'], [1876, 'Liberty\'s torch on display in Madison Square'], [1882, 'First Labor Day parade'], [1894, 'Herald building on Herald Square'], [1904, 'Longacre Square becomes Times Square'], [1907, 'First ball drop']],
+  },
+  wsq: {
+    title: 'Washington Square: a park on top of a graveyard', lon: -73.9973, lat: 40.7308,
+    body: [
+      'In April 1797 the city bought farm fields north of town for a potter\'s field: a public burial ground for people too poor for a churchyard, and for many who died in the yellow fever epidemics of those years. Between 10,000 and 22,000 people were buried there in a hurry, most without headstones. It closed in 1825. More than 20,000 people are still thought to lie beneath the park.',
+      'In 1826 the burial ground was covered over as the Washington Military Parade Ground. In 1849 and 1850 it was remade into the first park on the site, and fine houses went up around it, like the Greek Revival row on the north side.',
+      'For the 100th anniversary of George Washington\'s inauguration, in 1889, a temporary arch of plaster and wood went up over Fifth Avenue. People liked it so much that Stanford White designed a permanent one in white marble, 77 feet tall, finished in 1892. Digging its foundations, workers found human remains, a coffin and a gravestone dated 1803; tombstones from as early as 1799 have turned up since.',
+      'The "Hangman\'s Elm" in the park\'s northwest corner is often called the old gallows tree, but that is a legend. Records show only one public hanging at the potter\'s field.',
+      'Buses and cars once drove right through the park on Fifth Avenue. In 1952 Robert Moses finished plans to extend the avenue through it. Shirley Hayes, Jane Jacobs and their neighbors fought him for seven years, and in August 1959 the park closed to traffic.',
+    ],
+    timeline: [[1797, 'Potter\'s field'], [1825, 'Burials stop'], [1826, 'Parade ground'], [1850, 'The first park'], [1889, 'Plaster-and-wood arch'], [1892, 'Marble arch'], [1959, 'Closed to traffic']],
+  },
+  crossings: {
+    title: 'Crossing the rivers: bridges and tunnels', lon: -73.997, lat: 40.712,
+    body: [
+      'Manhattan is an island, and for most of its history the only way across the East and Hudson Rivers was by boat. Robert Fulton\'s steam ferry began crossing to Brooklyn in 1814. The first big crossing was over the narrow Harlem River: the High Bridge (1848) carried the Croton Aqueduct\'s water, not traffic.',
+      'The Brooklyn Bridge (1883) was the first to cross the East River, and the longest suspension bridge in the world. Three more followed: the Williamsburg (1903), the first big suspension bridge with steel towers; the Queensboro (1909), a cantilever bridge that rests on Blackwell\'s (now Roosevelt) Island; and the Manhattan Bridge (1909), which carries subway trains. Today about 789 bridges and tunnels tie the city together.',
+      'The Hudson is wider, and busy with big ships, so the first road across it went underneath: the Holland Tunnel (1927). Sandhogs dug from both shores at once, pushing steel shields through the mud of the riverbed while compressed air held the water back. They worked in such high pressure that they had to come back out slowly through airlocks; there were 528 cases of the bends, but none was fatal. The Lincoln Tunnel followed in 1937.',
+      'The George Washington Bridge (1931) leapt the Hudson with a span of 3,500 feet, almost twice as long as any bridge before it. Its engineer, Othmar Ammann, also designed the Bronx–Whitestone (1939), Throgs Neck (1961) and Verrazzano-Narrows (1964) bridges; the Verrazzano\'s 4,260-foot span was the longest in the world when it opened.',
+      'Robert Moses built many of these crossings, paid for with tolls. He wanted a bridge from the Battery to Brooklyn too, but the federal government said no, and the Brooklyn–Battery Tunnel (1950) was dug instead.',
+    ],
+    timeline: [[1814, 'Steam ferry to Brooklyn'], [1848, 'High Bridge'], [1883, 'Brooklyn Bridge'], [1903, 'Williamsburg Bridge'], [1909, 'Queensboro and Manhattan Bridges'], [1917, 'Hell Gate Bridge'], [1927, 'Holland Tunnel'], [1931, 'George Washington Bridge'], [1936, 'Triborough Bridge'], [1937, 'Lincoln Tunnel'], [1950, 'Brooklyn–Battery Tunnel'], [1964, 'Verrazzano-Narrows Bridge']],
+  },
+});
+
+EVENTS.push(
+  [1797, '1797-04', 'park', 'A potter\'s field', 'The city buys fields north of town for a public burial ground: today\'s Washington Square. More than 20,000 people are thought to lie beneath the park.', -73.9973, 40.7308],
+  [1826, '', 'park', 'The potter\'s field becomes a parade ground', 'The burial ground closed in 1825; now it becomes the Washington Military Parade Ground. In 1849–50 it is remade into a park.', -73.9973, 40.7308],
+  [1839, '1839-07', 'park', 'Union Square opens', 'A park opens where Bloomingdale Road (Broadway) met the Bowery, the "union of the two principal thoroughfares".', -73.9903, 40.7359],
+  [1847, '1847-05-10', 'park', 'Madison Square opens', 'A small leftover of the old military Parade becomes a park where Broadway crosses Fifth Avenue at 23rd Street.', -73.9879, 40.742],
+  [1882, '1882-09-05', 'city', 'The first Labor Day parade', 'At least 10,000 workers march up Broadway past a reviewing stand at Union Square.', -73.9903, 40.7359],
+  [1892, '1892', 'landmark', 'Washington Square Arch', 'Stanford White\'s marble arch, 77 feet tall, replaces the plaster-and-wood arch of 1889. Digging its foundations, workers find a gravestone dated 1803.', -73.9971, 40.7314],
+  [1904, '1904-04-08', 'city', 'Times Square gets its name', 'Longacre Square is renamed for The New York Times, which has moved into its new tower at 42nd Street.', -73.9855, 40.758],
+  [1920, '1920-05-30', 'landmark', 'The Wonder Wheel', 'Coney Island\'s 150-foot wheel opens on Memorial Day. Sixteen of its 24 cars slide along curving rails as it turns.', -73.9776, 40.5741],
+  [1924, '1924-10-29', 'tunnel', 'The Holland Tunnel holes through', 'Sandhogs digging from New York and New Jersey meet under the Hudson. Chief engineer Clifford Holland died two days earlier.', -74.022, 40.727],
+  [1927, '1927-06-26', 'landmark', 'The Cyclone', 'Coney Island\'s wooden roller coaster opens, with a first drop of 58 degrees. A ride costs 25 cents.', -73.9758, 40.5751],
+  [1959, '1959-08', 'park', 'Cars leave Washington Square', 'After a seven-year fight led by Shirley Hayes, with Jane Jacobs, the park closes to traffic.', -73.9973, 40.7308],
+);
+EVENTS.sort((a, b) => a[0] - b[0] || String(a[1] || '').localeCompare(String(b[1] || '')));   // keep the year's events in date order

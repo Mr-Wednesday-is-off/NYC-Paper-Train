@@ -552,7 +552,7 @@ export function initLife(C) {
   // Statue of Liberty (built in stages) and close-up skyscrapers that rise floor by floor
   const LM_MODELS = { liberty: { model: 'liberty', rot: -45 }, flatiron: { model: 'lm_flatiron' }, esb: { model: 'lm_esb' }, chrysler: { model: 'lm_chrysler' },
     singer: { model: 'lm_singer' }, metlife: { model: 'lm_metlife' }, woolworth: { model: 'lm_woolworth' }, wtc: { model: 'lm_wtc' }, owtc: { model: 'lm_owtc' } };
-  const libStage = { p: null };
+  const libStage = { p: null, green: null, root: null };   // p: build progress during the moment; green: patina override
   for (const [id, cfg] of Object.entries(LM_MODELS)) {
     const l = C.lmById[id]; if (!l) continue;
     load(cfg.model).then(root => {
@@ -567,6 +567,7 @@ export function initLife(C) {
         }, cfg.rot);
         return;
       }
+      libStage.root = root;
       const copperM = paper('copper').clone(); root.traverse(m => { if (m.isMesh && m.userData.matName === 'copper') m.material = copperM; });
       const A = new THREE.Color(0xb06a3c), B = new THREE.Color(0x7fbfa6);
       C.attachLandmark(id, root, y => {
@@ -578,7 +579,7 @@ export function initLife(C) {
         set('robe1', yr >= 1886.42); set('robe2', yr >= 1886.52); set('robe3', yr >= 1886.6);
         set('head', yr >= 1886.66); set('crown', yr >= 1886.7); set('arm', yr >= 1886.7);
         set('torch', yr >= 1886.76); set('tablet', yr >= 1886.74);
-        copperM.color.copy(A).lerp(B, smooth(1895, 1915, y));
+        copperM.color.copy(A).lerp(B, libStage.green ?? smooth(1900, 1906.5, y));   // shiny copper in 1886; green all over by 1906
       }, cfg.rot);
     }).catch(e => console.warn('landmark model', id, e));
   }
@@ -618,6 +619,22 @@ export function initLife(C) {
     }
   }
   const ELCAR = '#5b4632';
+  // the Cyclone's circuit, as built in blender/build_models.py (CY_TRACK and CY_PROFILE there)
+  const CY = (() => {
+    const xa = -18, xb = 14, yc = -35, R = 12, Ls = xb - xa, La = Math.PI * R, P = 2 * Ls + 2 * La;
+    const PROF = [[0, 2.2], [8, 2.2], [30, 24], [44, 2], [60, 15], [69.7, 6], [78, 14], [88, 4], [95, 10], [101.7, 3.5], [112, 9], [125, 3], [139.4, 2.2]];
+    function at(d) {
+      d = ((d % P) + P) % P; let x, y, hx, hy;
+      if (d < Ls) { x = xa + d; y = yc + R; hx = 1; hy = 0; }
+      else if (d < Ls + La) { const a = (d - Ls) / R; x = xb + R * Math.sin(a); y = yc + R * Math.cos(a); hx = Math.cos(a); hy = -Math.sin(a); }
+      else if (d < 2 * Ls + La) { x = xb - (d - Ls - La); y = yc - R; hx = -1; hy = 0; }
+      else { const a = (d - 2 * Ls - La) / R; x = xa - R * Math.sin(a); y = yc - R * Math.cos(a); hx = -Math.cos(a); hy = Math.sin(a); }
+      let z = 2.2;
+      for (let i = 0; i < PROF.length - 1; i++) { const [d0, z0] = PROF[i], [d1, z1] = PROF[i + 1]; if (d >= d0 && d <= d1) { z = z0 + (z1 - z0) * (1 - Math.cos(Math.PI * (d - d0) / (d1 - d0))) / 2; break; } }
+      return { x, y, z, hx, hy };
+    }
+    return { P, at };
+  })();
   const DIO_FX = {
     les: {   // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
       need: [['loco_dummy', 2], ['car_el', 8]],
@@ -684,18 +701,42 @@ export function initLife(C) {
       },
     },
     coney: {   // trolleys on Surf Avenue, trains at the Culver Depot, Shoot-the-Chutes boats, a sailboat offshore
-      need: [['trolley', 4], ['car_el', 9], ['chuteboat', 2], ['sloop', 1]],
+      need: [['trolley', 4], ['car_el', 9], ['chuteboat', 2], ['sloop', 1], ['wwrim', 1], ['wwcar', 24], ['cycar', 3]],
       update(d, T, y, I, used) {
         const X0 = -86, X1 = 86;
         [[2.5, 1, 0, '#b5432f'], [2.5, 1, 15, '#2f5a3a'], [-2.5, -1, 7, '#2f5a3a'], [-2.5, -1, 22, '#b5432f']].forEach(([yy, dir, off, col]) => {
           const span = 200, p = ((T + off) % 30) / 30, head = dir > 0 ? X0 - 14 + p * span : X1 + 14 - p * span;
           runTrain(I, used, head, dir, yy, 0.12, [['trolley', 11, col]], X0, X1);
         });
-        // the depot: trains waiting on two tracks, one arriving and leaving on a third
-        runTrainY(I, used, 20, -1, 54, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
-        runTrainY(I, used, 20, -1, 68, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
-        const t = T % 44, head = t < 12 ? 20 + 60 * (1 - smooth(0, 12, t)) : t < 30 ? 20 : 20 + 60 * smooth(30, 42, t);
-        runTrainY(I, used, head, -1, 61, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+        // the depot: trains waiting on two tracks, one arriving and leaving on a third (until the trains moved to Stillwell Avenue in 1920)
+        if (y < 1920.4) {
+          runTrainY(I, used, 20, -1, 54, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+          runTrainY(I, used, 20, -1, 68, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+          const t = T % 44, head = t < 12 ? 20 + 60 * (1 - smooth(0, 12, t)) : t < 30 ? 20 : 20 + 60 * smooth(30, 42, t);
+          runTrainY(I, used, head, -1, 61, 0.22, [['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR], ['car_el', 14.2, ELCAR]], -100, 60);
+        } else for (let i = 0; i < 9; i++) hideInst(I.car_el, i);
+        // the Wonder Wheel (1920): eight cars ride the rim; sixteen slide out toward it at the top and bottom of the turn
+        if (y >= 1920.41) {
+          const [WX, WY, HZ] = [-66, -40, 24], a = T * 2 * Math.PI / 50;
+          setInstQ(I.wwrim, 0, WX, HZ, WY, 0, a, 1, null);
+          for (let k = 0; k < 24; k++) {
+            const fixed = k % 3 === 0, th = a + (fixed ? k / 3 * Math.PI / 4 : (k + 0.5) * Math.PI / 12), rr = fixed ? 19.5 : 13.2 + 5.8 * Math.abs(Math.sin(th));
+            setInst(I.wwcar, k, WX + rr * Math.cos(th), HZ + rr * Math.sin(th), WY, 0, 1, 1, fixed ? '#f1ece0' : k % 2 ? '#c8423a' : '#3d63a6');
+          }
+        } else { hideInst(I.wwrim, 0); for (let k = 0; k < 24; k++) hideInst(I.wwcar, k); }
+        // the Cyclone (1927): wait at the station, clank up the lift, then let gravity do the rest
+        if (y >= 1927.48) {
+          const c = d.cy || (d.cy = { s: 2, wait: 3, last: T }), dt = Math.min(0.1, Math.max(0, T - c.last)); c.last = T;
+          if (c.wait > 0) { c.wait -= dt; } else {
+            const z = CY.at(c.s).z, v = c.s < 8 ? 2.2 : c.s < 30 ? 2.6 : Math.max(3, 0.92 * Math.sqrt(2.6 * 2.6 + 2 * 9.8 * Math.max(0, 24 - z)));
+            c.s += v * dt * 0.6;
+            if (c.s >= CY.P + 2) { c.s = 2; c.wait = 4; }
+          }
+          for (let k = 0; k < 3; k++) {
+            const sk = c.s - k * 3.7, p = CY.at(sk), q = CY.at(sk + 0.6), b = CY.at(sk - 0.6);
+            setInstQ(I.cycar, k, p.x, p.z + 0.3, p.y, Math.atan2(p.hy, p.hx), Math.atan2(q.z - b.z, 1.2), 1, '#c23b2e');
+          }
+        } else for (let k = 0; k < 3; k++) hideInst(I.cycar, k);
         // Shoot-the-Chutes: Luna Park's always; Dreamland's while Dreamland stands
         const chute = (i, x, ytop, ybot, dir, ztop, off, on) => {
           const t = (T + off) % 12;
@@ -820,6 +861,42 @@ export function initLife(C) {
   async function crowd(name, n) { const g = await merged(name); const m = instanced(g, n); m.castShadow = true; VIG.objs.push(m); return m; }
   function vmesh(geo, mat) { const m = new THREE.Mesh(geo, mat); scene.add(m); VIG.objs.push(m); return m; }
   const ground = (x, y) => Math.max(0, gy(x, y));
+  // a sheet of colour draped over the terrain on a four-cornered patch (corners: u0v0, u0v1, u1v1, u1v0, in km),
+  // revealed by a wipe along u: everything past uRev is cut away, with a darker band at the moving edge
+  function drape(c, nu, nv, color, edge, lift = 0.0025) {
+    const pos = [], au = [], av = [], idx = [];
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+      const u = i / nu, v = j / nv;
+      const x = (1 - u) * ((1 - v) * c[0][0] + v * c[1][0]) + u * ((1 - v) * c[3][0] + v * c[2][0]);
+      const y = (1 - u) * ((1 - v) * c[0][1] + v * c[1][1]) + u * ((1 - v) * c[3][1] + v * c[2][1]);
+      pos.push(x, ground(x, y) + lift, -y); au.push(u); av.push(v);
+    }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, b = a + nv + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aU', new THREE.Float32BufferAttribute(au, 1)); g.setAttribute('aV', new THREE.Float32BufferAttribute(av, 1));
+    g.setIndex(idx); g.computeVertexNormals();
+    const U = { uRev: { value: -1 }, uHole: { value: new THREE.Vector4(2, 2, 2, 2) }, uEdge: { value: new THREE.Color(edge) } };
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = 'attribute float aU; attribute float aV; varying float vU; varying float vV;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = aU; vV = aV;');
+      sh.fragmentShader = 'uniform float uRev; uniform vec4 uHole; uniform vec3 uEdge; varying float vU; varying float vV;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+        '#include <dithering_fragment>\nif (vU > uRev || (vU > uHole.x && vU < uHole.y && vV > uHole.z && vV < uHole.w)) discard;\ngl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, smoothstep(uRev - 0.03, uRev, vU) * 0.85);');
+    };
+    const m = vmesh(g, mat); m.receiveShadow = true; m.frustumCulled = false;
+    const at = (u, v) => [(1 - u) * ((1 - v) * c[0][0] + v * c[1][0]) + u * ((1 - v) * c[3][0] + v * c[2][0]), (1 - u) * ((1 - v) * c[0][1] + v * c[1][1]) + u * ((1 - v) * c[3][1] + v * c[2][1])];
+    const uvOf = (x, y) => {   // corners make a parallelogram, so this is exact
+      const e1 = [c[3][0] - c[0][0], c[3][1] - c[0][1]], e2 = [c[1][0] - c[0][0], c[1][1] - c[0][1]], px = x - c[0][0], py = y - c[0][1], det = e1[0] * e2[1] - e1[1] * e2[0];
+      return [(px * e2[1] - py * e2[0]) / det, (e1[0] * py - e1[1] * px) / det];
+    };
+    return { m, U, at, uvOf };
+  }
+  // a rectangle lined up with the Manhattan grid: `along` the avenues and `across` them (km); u runs along `wipe`
+  function gridRect(lon, lat, along, across, wipeAcross) {
+    const [cx, cy] = ll(lon, lat), a = 29 * Math.PI / 180, A = [Math.sin(a), Math.cos(a)], X = [Math.cos(a), -Math.sin(a)];
+    const p = (sa, sx) => [cx + A[0] * sa * along / 2 + X[0] * sx * across / 2, cy + A[1] * sa * along / 2 + X[1] * sx * across / 2];
+    return wipeAcross ? [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)] : [p(-1, -1), p(-1, 1), p(1, 1), p(1, -1)];
+  }
   function pathFrom(lonlat) { return makePath(toKm(lonlat)); }
   function segPath(test, year) {   // the longest open segment passing a test, as a path
     let best = null;
@@ -890,18 +967,199 @@ export function initLife(C) {
       const [cx, cy] = ll(-73.9697, 40.7843), ax = 29 * Math.PI / 180 + Math.PI / 2;
       const r = rng(1825), spots = [];
       for (let i = 0; i < 14; i++) { const u = (r() - 0.5) * 0.55, v = (r() - 0.5) * 0.16; spots.push([cx + Math.cos(ax) * u - Math.sin(ax) * v, cy + Math.sin(ax) * u + Math.cos(ax) * v, r()]); }
-      const houses = await crowd('house', 12), church = await crowd('church', 2), ppl = await crowd('person', 18), trees = await crowd('tree', 14);
+      const houses = await crowd('house', 12), church = await crowd('church', 2), ppl = await crowd('person', 18), workers = await crowd('person', 20);
       const HC = ['#efe6d2', '#d9c8a8', '#e8dcc4', '#cbb89a', '#f1ece0', '#d6c4a0'];
+      // Central Park could only begin once the village and its neighbours were gone: here it spreads north from
+      // 59th Street to 106th as green paper over the land (the old receiving reservoir was already there)
+      const pk = C.WD.places.find(p => p.id === 'cpark1'), rv = C.WD.places.find(p => p.id === 'resv1');
+      const park = drape(pk.poly[0][0].slice(0, 4), 60, 10, 0xa9c08b, 0x4f6e36, 0.003);
+      if (rv) { const uv = rv.poly[0][0].slice(0, 4).map(q => park.uvOf(q[0], q[1])); park.U.uHole.value.set(Math.min(...uv.map(q => q[0])), Math.max(...uv.map(q => q[0])), Math.min(...uv.map(q => q[1])), Math.max(...uv.map(q => q[1]))); }
+      const W0 = 15, W1 = 22.5;   // when the green starts and reaches 106th Street
+      const lab = vlabel('Seneca Village, 1825–1857', 'dio'), lab2 = vlabel('1857: the city takes the land', 'old'), lab3 = vlabel('Central Park, 59th to 106th Street', 'dio'), lab4 = vlabel('Seneca Village was here', 'old');
+      const [pcx, pcy] = park.at(0.5, 0.5);
       return t => {
-        const gone = i => smooth(4.5 + i * 0.32, 5.4 + i * 0.32, t);
+        const gone = i => smooth(7.6 + i * 0.27, 8.5 + i * 0.27, t);
         spots.slice(0, 12).forEach((p, i) => { const g = Math.max(0.0001, 1 - gone(i)); setInst(houses, i, p[0], ground(p[0], p[1]), p[1], ax + p[2] * 0.5, 0.001 * vs * 0.7 * Math.sqrt(g), 0.001 * vs * 0.7 * g, HC[i % HC.length]); });
         houses.count = 12; flush(houses);
         spots.slice(12, 14).forEach((p, i) => { const g = Math.max(0.0001, 1 - gone(5 + i * 3)); setInst(church, i, p[0], ground(p[0], p[1]), p[1], ax, 0.001 * vs * 0.7 * Math.sqrt(g), 0.001 * vs * 0.7 * g, '#f4efe4'); });
         church.count = 2; flush(church);
-        const leave = smooth(5, 11, t);
-        walkers(ppl, Array.from({ length: 18 }, (_, i) => { const p = spots[i % 14], dir = i * 2.4; return [p[0] + Math.cos(dir) * (0.02 + leave * 0.5), p[1] + Math.sin(dir) * (0.02 + leave * 0.5), 1 - leave * 0.6]; }), t, vs, { colors: CLOTHES });
-        spots.forEach((p, i) => { const g = smooth(7 + i * 0.2, 9 + i * 0.2, t); setInst(trees, i, p[0] + 0.01, ground(p[0], p[1]), p[1] - 0.01, i, 0.001 * vs * 0.8 * Math.max(0.001, g), null, '#6f9a4a'); });
-        trees.count = 14; flush(trees);
+        const leave = smooth(7.8, 13.5, t);
+        walkers(ppl, Array.from({ length: 18 }, (_, i) => { const p = spots[i % 14], dir = i * 2.4; return [p[0] + Math.cos(dir) * (0.02 + leave * 0.6), p[1] + Math.sin(dir) * (0.02 + leave * 0.6), Math.max(0.001, 1 - smooth(11.5, 13.5, t))]; }), t, vs, { colors: CLOTHES });
+        // the park grows north, with a line of workers at its edge
+        const u = smooth(W0, W1, t) * 1.04 - 0.02; park.U.uRev.value = t < W0 ? -1 : u;
+        const wk = t > W0 - 0.5 && t < W1 + 0.6 ? 1.7 : 0.0001;
+        walkers(workers, Array.from({ length: 20 }, (_, i) => { const q = park.at(clamp01(u), (i + 0.5) / 20); return [q[0], q[1], wk]; }), t, vs, { colors: ['#6b5a45', '#4a3b2a', '#5a4a3a', '#3a3530'], still: true });
+        const h0 = ground(cx, cy);
+        lab.x = cx; lab.y = cy; lab.h = h0 + 0.06; lab.show = t > 1.6 && t < 7.4;
+        lab2.x = cx; lab2.y = cy; lab2.h = h0 + 0.06; lab2.show = t >= 7.4 && t < 12.5;
+        lab4.x = cx; lab4.y = cy; lab4.h = h0 + 0.03; lab4.show = t >= 13;
+        lab3.x = pcx; lab3.y = pcy; lab3.h = ground(pcx, pcy) + 0.12; lab3.show = t > W1 + 0.3;
+      };
+    },
+    async wsq(m, vs) {
+      // Washington Square: the potter's field, covered over as a parade ground in 1826
+      const c = gridRect(-73.9973, 40.7308, 0.15, 0.29, true), sq = drape(c, 12, 6, 0xdccca8, 0x9a8258, 0.0022);
+      const r = rng(1797), N = 96;
+      const stone = new THREE.BoxGeometry(1, 1, 1); stone.translate(0, 0.5, 0);
+      const st = new THREE.InstancedMesh(stone, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), N); st.frustumCulled = false; scene.add(st); VIG.objs.push(st);
+      const graves = Array.from({ length: N }, (_, i) => { const u = 0.06 + 0.88 * ((i % 16) + r() * 0.5) / 16, v = 0.1 + 0.8 * (Math.floor(i / 16) + r() * 0.4) / 6; const [x, y] = sq.at(u, v); return { x, y, u, s: 0.7 + r() * 0.6, a: (r() - 0.5) * 0.5, c: r() }; });
+      const soldiers = await crowd('person', 24);
+      const a = 29 * Math.PI / 180;
+      const lab = vlabel('Potter\'s field, 1797–1825', 'dio'), lab2 = vlabel('More than 20,000 people are buried here', 'old'), lab3 = vlabel('Washington Military Parade Ground, 1826', 'dio');
+      const [mx, my] = sq.at(0.5, 0.5);
+      return t => {
+        const u = smooth(6.5, 10.5, t) * 1.06 - 0.03; sq.U.uRev.value = t < 6.5 ? -1 : u;
+        graves.forEach((g, i) => {
+          const up = smooth(1.2 + g.c * 1.5, 2.2 + g.c * 1.5, t), down = 1 - smooth(-0.04, 0.02, u - g.u);
+          const h = 0.0011 * vs * g.s * up * down + 0.00001;
+          M4.compose(V.set(g.x, ground(g.x, g.y), -g.y), Q.setFromAxisAngle(UP, a + g.a), S3.set(0.0011 * vs, h, 0.00035 * vs)); st.setMatrixAt(i, M4);
+          COL.setHSL(0.1, 0.05, 0.72 + g.c * 0.14); st.setColorAt(i, COL);
+        });
+        st.count = N; st.instanceMatrix.needsUpdate = true; if (st.instanceColor) st.instanceColor.needsUpdate = true;
+        // soldiers drill across the new ground, four ranks of six
+        const k = smooth(11, 18.5, t), on = t > 10.6 ? 1 : 0.0001;
+        walkers(soldiers, Array.from({ length: 24 }, (_, i) => { const q = sq.at(0.1 + 0.8 * k + (i % 6) * 0.025 - 0.07, 0.35 + Math.floor(i / 6) * 0.1); return [q[0], q[1], on]; }), t * (t > 11 ? 2.4 : 0), vs, { colors: ['#2f3f6a'], still: true });
+        const h0 = ground(mx, my);
+        lab.x = mx; lab.y = my; lab.h = h0 + 0.05; lab.show = t > 1.5 && t < 9;
+        lab2.x = mx; lab2.y = my; lab2.h = h0 + 0.022; lab2.show = t > 3.2;
+        lab3.x = mx; lab3.y = my; lab3.h = h0 + 0.05; lab3.show = t >= 10.5;
+      };
+    },
+    async squares(m, vs) {
+      // Broadway, older than the grid, traced from Union Square to Columbus Circle; a square pops up at every avenue it crosses
+      const BW = typeof BROADWAY_KM !== 'undefined' ? BROADWAY_KM : [];
+      const SQ = [['Union Square · 1839', -73.9903, 40.7359], ['Madison Square · 1847', -73.9879, 40.742], ['Herald Square · 1894', -73.9877, 40.7497], ['Times Square · 1904', -73.9855, 40.758], ['Columbus Circle', -73.9819, 40.7681]].map(([n, lon, lat]) => { const [x, y] = ll(lon, lat); return { n, x, y }; });
+      const near = q => { let bi = 0, bd = 1e9; BW.forEach((p, i) => { const d = Math.hypot(p[0] - q.x, p[1] - q.y); if (d < bd) { bd = d; bi = i; } }); return bi; };
+      const i0 = Math.max(0, near(SQ[0]) - 1), i1 = Math.min(BW.length - 1, near(SQ[4]) + 1);
+      const P = makePath(BW.slice(i0, i1 + 1));
+      const step = 0.015, n = Math.max(2, Math.ceil(P.len / step)), w = 0.016, pos = [], idx = [];
+      for (let i = 0; i <= n; i++) { const a = P.at(P.len * i / n), ox = -Math.sin(a.h) * w, oy = Math.cos(a.h) * w; for (const sgn of [1, -1]) { const x = a.x + ox * sgn, y = a.y + oy * sgn; pos.push(x, ground(x, y) + 0.004, -y); } }
+      for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      const road = vmesh(g, new THREE.MeshBasicMaterial({ color: 0xf0a83a, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      road.frustumCulled = false; road.renderOrder = 3;
+      const ax = 29 * Math.PI / 180, avG = new THREE.PlaneGeometry(0.012, 0.6); avG.rotateX(-Math.PI / 2);
+      const ringG = new THREE.RingGeometry(0.045, 0.062, 40); ringG.rotateX(-Math.PI / 2);
+      for (const q of SQ) {
+        let bd = 1e9; for (let i = 0; i <= 200; i++) { const a = P.at(P.len * i / 200), d = Math.hypot(a.x - q.x, a.y - q.y); if (d < bd) { bd = d; q.d = P.len * i / 200; } }
+        const h = ground(q.x, q.y) + 0.005;
+        q.av = vmesh(avG, new THREE.MeshBasicMaterial({ color: 0x3a4f7a, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+        q.av.position.set(q.x, h, -q.y); q.av.rotation.y = -ax; q.av.renderOrder = 2; q.av.frustumCulled = false;
+        q.ring = vmesh(ringG, new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        q.ring.position.set(q.x, h + 0.002, -q.y); q.ring.renderOrder = 4; q.ring.frustumCulled = false;
+        q.lab = vlabel(q.n, 'dio'); q.lab.x = q.x; q.lab.y = q.y; q.lab.h = h + 0.09;
+      }
+      const T0 = 2.8, T1 = 12.5;
+      return t => {
+        const d = P.len * clamp01((t - T0) / (T1 - T0));
+        road.geometry.setDrawRange(0, Math.floor(n * d / P.len) * 6);
+        for (const q of SQ) {
+          const since = t - (T0 + (T1 - T0) * q.d / P.len), on = since > 0;
+          q.av.scale.set(1, 1, Math.max(0.001, smooth(0, 0.8, since))); q.av.visible = on;
+          const pulse = on ? 1 + 0.6 * Math.exp(-since * 2.2) * Math.sin(since * 9) : 0.001; q.ring.scale.set(pulse, 1, pulse); q.ring.visible = on;
+          q.ring.material.opacity = on ? 0.55 + 0.45 * Math.exp(-since * 1.2) : 0;
+          q.lab.show = on;
+        }
+      };
+    },
+    async holland(m, vs) {
+      // A cut-away of the Holland Tunnel rises out of the river: sandhogs drive steel shields from both shores
+      // through the mud of the riverbed, meet in the middle, and then the cars come. Depths are stretched
+      // about fourteen times so you can see them.
+      const J = ll(-74.0395, 40.7277), M = ll(-74.0062, 40.7253);
+      const L = Math.hypot(M[0] - J[0], M[1] - J[1]), ux = (M[0] - J[0]) / L, uy = (M[1] - J[1]) / L, nx = uy, ny = -ux;   // n: toward the camera (south)
+      let sW = L * 0.3, sE = L * 0.78;
+      { let first = -1, last = -1; for (let i = 0; i <= 400; i++) { const s = L * i / 400; if (HG(J[0] + ux * s, J[1] + uy * s) <= 0) { if (first < 0) first = s; last = s; } } if (first > 0 && last > first + 0.5) { sW = first; sE = last; } }
+      const VX = 0.014, ZT = 0.14, ZB = -0.48, H = ZT - ZB, LIFT = -ZB + 0.02, R = 4.5 * VX, LAND = 3 * VX;
+      const bedD = s => s <= sW || s >= sE ? 0 : 4 + 12 * Math.pow(Math.sin(Math.PI * (s - sW) / (sE - sW)), 0.6);   // metres of water
+      const zc = s => -VX * (2 + 22 * smooth(0.04 * L, 0.33 * L, s) * (1 - smooth(0.67 * L, 0.96 * L, s)));         // the tube's centre
+      const s0 = 0.035 * L, s1 = 0.965 * L, sM = (sW + sE) / 2, DIG0 = 5.4, DIG1 = 13;
+      const digT = s => s < s0 || s > s1 ? 3 : s <= sW ? 3 + 2.2 * (s - s0) / (sW - s0) : s >= sE ? 3 + 2.2 * (s1 - s) / (s1 - sE) : s <= sM ? DIG0 + (DIG1 - DIG0) * (s - sW) / (sM - sW) : DIG0 + (DIG1 - DIG0) * (sE - s) / (sE - sM);
+      const grp = new THREE.Group(); grp.position.set(J[0], 0, -J[1]); grp.rotation.y = Math.atan2(uy, ux); scene.add(grp); VIG.objs.push(grp);
+      // the painted card: sky, land, water, silt and rock
+      const CW = 2048, CH = Math.round(CW * H / L), cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
+      const g = cv.getContext('2d'), X = s => s / L * CW, Y = z => (ZT - z) / H * CH;
+      g.fillStyle = '#f3eee2'; g.fillRect(0, 0, CW, CH);
+      g.fillStyle = '#bcad90'; g.fillRect(0, Y(0), CW, CH);
+      const rr = rng(1924);
+      for (let i = 0; i < 2600; i++) { g.fillStyle = rr() < 0.5 ? 'rgba(90,75,55,.22)' : 'rgba(255,250,235,.25)'; g.fillRect(rr() * CW, Y(0) + rr() * (CH - Y(0)), 2 + rr() * 3, 1.5); }
+      g.fillStyle = '#8e877c'; g.beginPath(); g.moveTo(X(0.5 * L), CH); for (let i = 0; i <= 40; i++) { const s = 0.5 * L + 0.5 * L * i / 40; g.lineTo(X(s), Y(-VX * (34 - 22 * Math.pow(i / 40, 0.8) + 1.5 * Math.sin(i * 1.3)))); } g.lineTo(CW, CH); g.closePath(); g.fill();   // bedrock under the Manhattan side
+      g.strokeStyle = 'rgba(40,35,30,.25)'; g.lineWidth = 2; for (let x = X(0.55 * L); x < CW; x += 26) { g.beginPath(); g.moveTo(x, CH); g.lineTo(x + 30, CH - 40); g.stroke(); }
+      g.fillStyle = '#cdb994';   // land at both ends
+      for (const [a, b] of [[0, sW], [sE, L]]) { g.beginPath(); g.moveTo(X(a), Y(LAND)); g.lineTo(X(b), Y(LAND)); g.lineTo(X(b), Y(-VX * 6)); g.lineTo(X(a), Y(-VX * 6)); g.closePath(); g.fill(); }
+      const wg = g.createLinearGradient(0, Y(0), 0, Y(-VX * 16)); wg.addColorStop(0, '#a9c7da'); wg.addColorStop(1, '#7ea4bd');
+      g.fillStyle = wg; g.beginPath(); g.moveTo(X(sW), Y(0)); for (let i = 0; i <= 80; i++) { const s = sW + (sE - sW) * i / 80; g.lineTo(X(s), Y(-VX * bedD(s))); } g.lineTo(X(sE), Y(0)); g.closePath(); g.fill();
+      g.strokeStyle = '#5f86a3'; g.lineWidth = 3; g.beginPath(); for (let x = X(sW); x <= X(sE); x += 4) { const yy = Y(0) + Math.sin(x * 0.09) * 2; x === X(sW) ? g.moveTo(x, yy) : g.lineTo(x, yy); } g.stroke();
+      g.strokeStyle = '#7b6a50'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 80; i++) { const s = sW + (sE - sW) * i / 80; i ? g.lineTo(X(s), Y(-VX * bedD(s))) : g.moveTo(X(s), Y(-VX * bedD(s))); } g.stroke();
+      g.fillStyle = 'rgba(120,112,100,.55)';   // low buildings along both shores
+      for (const [a, b] of [[0.01 * L, sW - 0.12], [sE + 0.12, 0.99 * L]]) for (let s = a; s < b; s += 0.045 + rr() * 0.03) { const hh = (6 + rr() * 9) * VX * 0.55; g.fillRect(X(s), Y(LAND + hh), X(0.03 + rr() * 0.02), Y(LAND) - Y(LAND + hh)); }
+      const vents = [[sW - 0.07, LAND], [sW + 0.28, 0], [sE - 0.28, 0], [sE + 0.07, LAND]];   // ventilation buildings, two on land and two out in the river
+      for (const [s, z0] of vents) {
+        const w = 0.07, hh = 0.105;
+        if (z0 === 0) { g.fillStyle = '#9b9182'; g.fillRect(X(s - w * 0.7), Y(0.004), X(w * 1.4), Y(-VX * 7) - Y(0.004)); }
+        g.fillStyle = '#a2917a'; g.fillRect(X(s - w / 2), Y(z0 + hh), X(w), Y(z0) - Y(z0 + hh));
+        g.fillStyle = '#6f6253'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(X(s), Y(z0 + hh * (0.25 + k * 0.27)), X(0.011), 0, 7); g.fill(); }
+      }
+      g.strokeStyle = '#5a5146'; g.lineWidth = 4; g.strokeRect(2, 2, CW - 4, CH - 4);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const cardG = new THREE.PlaneGeometry(L, H); cardG.translate(L / 2, LIFT + (ZT + ZB) / 2, 0);
+      const card = new THREE.Mesh(cardG, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); card.castShadow = true; grp.add(card);
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(L + 0.05, 0.022, 0.07), new THREE.MeshStandardMaterial({ color: 0xe4dccb, roughness: 1 })); stand.position.set(L / 2, 0.011, 0); grp.add(stand);
+      // the tube, dug a bit at a time (dark inside), and its iron-and-concrete lining following behind
+      const band = (r, z, color, lag) => {
+        const N = 260, pos = [], at = [], idx = [];
+        for (let i = 0; i <= N; i++) { const s = L * i / N, c0 = LIFT + zc(s); pos.push(s, c0 + r, z, s, c0 - r, z); const tt = digT(s) + lag; at.push(tt, tt); }
+        for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('aT', new THREE.Float32BufferAttribute(at, 1)); bg.setIndex(idx);
+        const U = { uTime: { value: 0 } }, mt = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+        mt.onBeforeCompile = sh => { sh.uniforms.uTime = U.uTime; sh.vertexShader = 'attribute float aT; varying float vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT;'); sh.fragmentShader = 'uniform float uTime; varying float vT;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (vT > uTime) discard;'); };
+        const me = new THREE.Mesh(bg, mt); me.frustumCulled = false; grp.add(me); U.mat = mt; return U;
+      };
+      const lining = band(R * 1.32, 0.0012, 0x8d877c, 1.0), hole = band(R, 0.0024, 0x3a332c, 0), DARK = new THREE.Color(0x3a332c), TILE = new THREE.Color(0xeeebe2);   // finished, the tube is lined with white tiles
+      // the shields
+      const shG = new THREE.CylinderGeometry(R * 1.2, R * 1.2, 0.05, 24); shG.rotateZ(Math.PI / 2);
+      const shields = [0, 1].map(() => { const sh = new THREE.Mesh(shG, new THREE.MeshStandardMaterial({ color: 0x5a6672, roughness: 0.5, metalness: 0.4 })); const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 1.2, R * 0.12, 6, 24), new THREE.MeshBasicMaterial({ color: 0xe0782f })); rim.rotation.y = Math.PI / 2; sh.add(rim); grp.add(sh); return { sh, rim }; });
+      const bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }), 24); bubbles.frustumCulled = false; grp.add(bubbles);
+      const cars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.6 }), 14); cars.frustumCulled = false; grp.add(cars);
+      const flash = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); flash.position.z = 0.008; grp.add(flash);
+      const hogs = await crowd('person', 8); grp.add(hogs);
+      const ZAX = new THREE.Vector3(0, 0, 1), CARC = ['#e8b830', '#c2392b', '#2f5f9a', '#2a2a2e', '#3f7a45', '#e9e4d8', '#7a4a8a'];
+      const W = (s, y, z = 0) => [J[0] + ux * s + nx * z, J[1] + uy * s + ny * z];   // a point on the card, on the map
+      const labs = [['New Jersey', 0.1 * L, LIFT + ZT + 0.05, 2.4, 99], ['Manhattan', 0.92 * L, LIFT + ZT + 0.05, 2.4, 99], ['Hudson River', (sW + sE) / 2, LIFT - VX * 3, 2.4, DIG1 + 5.3],
+        ['mud and silt', sW + 0.2 * (sE - sW), LIFT + ZB * 0.9 + 0.02, 2.6, DIG0 + 1], ['rock', 0.93 * L, LIFT + ZB * 0.9 + 0.02, 2.6, DIG0 + 1],
+        ['Steel shields push from both shores', (sW + sE) / 2, LIFT + ZT + 0.05, DIG0 + 0.4, DIG1 - 0.3], ['Compressed air holds back the river', sW + 0.3 * (sE - sW), LIFT - VX * 8, DIG0 + 2, DIG1 - 0.6],
+        ['Holed through! October 29, 1924', sM, LIFT + zc(sM) + R + 0.035, DIG1, DIG1 + 3.4], ['Open! November 13, 1927', (sW + sM) / 2, LIFT + zc((sW + sM) / 2) + R + 0.035, DIG1 + 3.6, 99], ['84 fans: fresh air every 90 seconds', sE - 0.28, LIFT + 0.03, DIG1 + 5.5, 99]]
+        .map(([txt, s, h, a, b]) => ({ L: vlabel(txt, h < LIFT - 0.1 ? 'old' : 'dio'), s, h, a, b }));
+      return t => {
+        const rise = smooth(0.4, 2.2, t) * (1 - smooth((m.hold || 28) - 1.3, (m.hold || 28) - 0.2, t)); grp.scale.y = Math.max(0.001, rise); grp.visible = rise > 0.002;
+        hole.uTime.value = t; lining.uTime.value = t; hole.mat.color.copy(DARK).lerp(TILE, smooth(DIG1 + 1.6, DIG1 + 3.2, t));
+        const k = clamp01((t - DIG0) / (DIG1 - DIG0)), fronts = [sW + (sM - sW) * k, sE - (sE - sM) * k], digging = t > DIG0 && t < DIG1 + 0.15;
+        shields.forEach((o, i) => {
+          const s = fronts[i], dz = (zc(s + 0.01) - zc(s - 0.01)) / 0.02;
+          o.sh.visible = digging; o.sh.position.set(s + (i ? -0.02 : 0.02), LIFT + zc(s), 0.006); o.sh.rotation.z = Math.atan(dz);
+        });
+        for (let i = 0; i < 24; i++) {   // air escaping up through the riverbed
+          const side = i % 2, s = fronts[side] + ((i * 0.37) % 1 - 0.5) * 0.05, ph = ((t * 0.55 + i * 0.137) % 1), zb = -VX * bedD(s);
+          const on = digging && s > sW + 0.02 && s < sE - 0.02;
+          M4.compose(V.set(s, LIFT + zb + (0 - zb) * ph, 0.004), Q.identity(), S3.setScalar(on ? 0.004 + 0.007 * ph : 0)); bubbles.setMatrixAt(i, M4);
+        }
+        bubbles.instanceMatrix.needsUpdate = true;
+        for (let i = 0; i < 8; i++) {   // sandhogs at work behind each shield
+          const side = i % 2, dir = side ? -1 : 1, s = fronts[side] - dir * (0.06 + Math.floor(i / 2) * 0.045 + Math.sin(t * 2 + i) * 0.006);
+          const sc = digging && t > DIG0 + 0.6 ? 0.016 : 0.00001;
+          M4.compose(V.set(s, LIFT + zc(s) - R * 0.85, 0.005), Q.setFromAxisAngle(UP, dir > 0 ? 0 : Math.PI), S3.setScalar(sc)); hogs.setMatrixAt(i, M4);
+          COL.set(CLOTHES[i % CLOTHES.length]); hogs.setColorAt(i, COL);
+        }
+        hogs.count = 8; hogs.instanceMatrix.needsUpdate = true; if (hogs.instanceColor) hogs.instanceColor.needsUpdate = true;
+        const fk = t - DIG1; flash.visible = fk > 0 && fk < 1.4; flash.position.set(sM, LIFT + zc(sM), 0.008); flash.scale.setScalar(Math.max(0.001, R * (1 + fk * 5))); flash.material.opacity = clamp01(1 - fk / 1.4);
+        const open = t > DIG1 + 3.4;
+        for (let i = 0; i < 14; i++) {   // the eastbound tube: cars head for Manhattan
+          const sp = 0.16, s = s0 + ((t * sp + i * (s1 - s0) / 14) % (s1 - s0)), dz = (zc(s + 0.01) - zc(s - 0.01)) / 0.02;
+          M4.compose(V.set(s, LIFT + zc(s) - R + 0.0115, 0.0035), Q.setFromAxisAngle(ZAX, Math.atan(dz)), S3.set(open ? 0.03 : 0.00001, 0.019, 0.002)); cars.setMatrixAt(i, M4);
+          COL.set(CARC[i % CARC.length]); cars.setColorAt(i, COL);
+        }
+        cars.instanceMatrix.needsUpdate = true; if (cars.instanceColor) cars.instanceColor.needsUpdate = true;
+        for (const o of labs) { const [x, y] = W(o.s, 0, 0.01); o.L.x = x; o.L.y = y; o.L.h = o.h * rise; o.L.show = rise > 0.95 && t > o.a && t < o.b; }
       };
     },
     async eltrain(m, vs) {
@@ -949,11 +1207,39 @@ export function initLife(C) {
     },
     async liberty(m, vs) {
       const l = C.lmById.liberty; const ships = await crowd('sloop', 4), ferry = await crowd('ferry', 1);
+      // the finale: fast-forward twenty years, and the copper pops to patina green with a fanfare
+      const POP = 19.4, N = 220, top = () => ground(l.x, l.y) + (l.top || 93) * C.bScale() / 1000;
+      const geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 3.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false }));
+      pts.frustumCulled = false; scene.add(pts); VIG.objs.push(pts);
+      const r = rng(1906), bits = Array.from({ length: N }, () => { const a = r() * 6.283, u = r() * 0.9 + 0.1; return { vx: Math.cos(a) * u, vy: Math.sin(a) * u, vz: 0.6 + r() * 1.2, h: 0.45 + r() * 0.5, c: r() < 0.55 ? [0.25, 0.7, 0.5] : r() < 0.6 ? [1, 0.75, 0.15] : [0.95, 0.35, 0.3] }; });
+      const cap = vlabel('Fast-forward about 20 years…', 'big'), cap2 = vlabel('Patina green! (all over by 1906)', 'boro');
+      let fired = 0;
       return t => {
-        libStage.p = smooth(0.4, 10.5, t); C.refreshLandmarks();
+        libStage.p = smooth(0.4, 10.5, t);
         for (let i = 0; i < 4; i++) { const a = t * 0.05 + i * 1.57, R = 0.42 + i * 0.05, x = l.x + Math.cos(a) * R, y = l.y + Math.sin(a) * R * 0.8; setInst(ships, i, x, 0.004, y, a + Math.PI / 2, 0.001 * vs * 1.1, null, null); }
         ships.count = 4; flush(ships);
         const fx = l.x + 0.6 - t * 0.02, fy = l.y + 0.5; setInst(ferry, 0, fx, 0.004, fy, Math.PI, 0.001 * vs * 0.45, null, '#f3efe4'); ferry.count = 1; flush(ferry);
+        const h0 = top();
+        cap.x = l.x; cap.y = l.y; cap.h = h0 * 1.12; cap.show = t > POP - 4 && t < POP;
+        cap2.x = l.x; cap2.y = l.y; cap2.h = h0 * 1.12; cap2.show = t >= POP; cap2.el.classList.toggle('pop', t >= POP + 0.05);
+        if (!fired && t > POP - 1.4) fired = C.fanfare ? (C.fanfare() || 1) : 1;   // the fanfare's big note lands on the pop
+        // squash and stretch: a wobble of anticipation, a crouch, then boing
+        let sy = 1;
+        if (t > POP - 2.4 && t < POP) { const k = (t - (POP - 2.4)) / 2.4; sy = 1 - 0.1 * k * k + 0.025 * Math.sin(t * 40) * k; }
+        else if (t >= POP) { const k = t - POP; sy = 1 + 0.24 * Math.exp(-k * 3.2) * Math.cos(k * 13); }
+        if (libStage.root) libStage.root.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
+        libStage.green = t >= POP ? 1 : null;
+        // confetti: green and gold flecks thrown up from the torch and drifting down
+        const k = t - POP, live = k > 0 && k < 4, sc = h0 * 0.45;
+        bits.forEach((b, i) => {
+          const sp = sc * (1 - Math.exp(-k * 3)), g0 = ground(l.x, l.y);
+          pos[i * 3] = l.x + b.vx * sp; pos[i * 3 + 1] = live ? Math.max(g0, h0 * (0.75 + 0.25 * b.h) + b.vz * sc * 0.5 * (1 - Math.exp(-k * 3)) - k * k * sc * 0.1) : -10; pos[i * 3 + 2] = -(l.y + b.vy * sp);
+          col[i * 4] = b.c[0]; col[i * 4 + 1] = b.c[1]; col[i * 4 + 2] = b.c[2]; col[i * 4 + 3] = live ? Math.min(1, (4 - k) / 1.5) : 0;
+        });
+        geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+        C.refreshLandmarks();
       };
     },
     async boroughs(m, vs) {
@@ -1103,6 +1389,7 @@ export function initLife(C) {
   card.querySelector('.mnext').onclick = () => endMoment();
   card.querySelector('.mmore').onclick = () => { const m = VIG.m; if (m) C.momentMore(m); };
   card.querySelector('.moff input').onchange = ev => { ST.moments = !ev.target.checked; C.savePlay(); };
+  card.querySelector('p').addEventListener('click', () => card.classList.toggle('full'));   // phones show three lines; tap for the rest
   card.addEventListener('pointerenter', () => { VIG.paused = true; }); card.addEventListener('pointerleave', () => { VIG.paused = false; });
   controls.addEventListener('start', () => { if (VIG.cam) VIG.cam.user = true; });
 
@@ -1127,6 +1414,7 @@ export function initLife(C) {
     card.querySelector('h2').textContent = m.title; card.querySelector('p').textContent = m.text;
     card.querySelector('.moff input').checked = !ST.moments; card.querySelector('.mmore').hidden = !C.momentHasMore(m);
     VIG.hold = (m.hold ?? Math.min(16, Math.max(10, m.text.length * 0.06))) / Math.max(0.6, ST.camSpeed || 1);
+    card.classList.remove('full'); document.body.classList.add('inmoment');
     card.hidden = false; requestAnimationFrame(() => card.classList.add('on'));
     const vs = Math.max(3.4, Math.min(10, (m.dist || 2) * 4.6));
     try { const f = VIGNETTES[m.vig]; if (f) { const id = m; const u = await f(m, vs); if (VIG.m === id) VIG.upd = u; else clearVigObjs(); } } catch (e) { console.warn('vignette', m.vig, e); }
@@ -1134,13 +1422,13 @@ export function initLife(C) {
   function clearVigObjs() { for (const o of VIG.objs) { scene.remove(o); } VIG.objs = []; for (const L of VIG.labels) L.el.remove(); VIG.labels = []; }
   function clearVig() {
     clearVigObjs();
-    if (VIG.m && VIG.m.vig === 'liberty') { libStage.p = null; C.refreshLandmarks(); }
+    if (VIG.m && VIG.m.vig === 'liberty') { libStage.p = null; libStage.green = null; if (libStage.root) libStage.root.scale.set(1, 1, 1); C.refreshLandmarks(); }
     if (VIG.m && VIG.m.vig === 'tall') C.setLandmarkK(VIG.m.lm.id, null);
   }
   function endMoment() {
     if (!VIG.m) return;
     clearVig(); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true;
-    card.classList.remove('on'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
+    card.classList.remove('on'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
     C.momentEnded(m, VIG.manual);
   }
   function updateMoment(now, dt) {
@@ -1149,12 +1437,22 @@ export function initLife(C) {
     const c = VIG.cam;
     if (c && !c.user) {
       c.t = Math.min(1, c.t + dt / c.dur); const e = easeIO(c.t);
-      const x = c.x0 + (c.x1 - c.x0) * e, y = c.y0 + (c.y1 - c.y0) * e;
-      const d = Math.exp(c.l0 + (c.l1 - c.l0) * e + c.hop * Math.sin(Math.PI * e));
-      const orb = VIG.m.orbit ?? 0.035, az = c.az0 + (c.az1 - c.az0) * e + Math.max(0, VIG.t - c.dur) * orb, el = c.el0 + (c.el1 - c.el0) * e + (VIG.m.orbit ? Math.sin(Math.max(0, VIG.t - c.dur) * 0.3) * 0.06 : 0);
-      const gyv = Math.max(0, gy(x, y));
+      let x = c.x0 + (c.x1 - c.x0) * e, y = c.y0 + (c.y1 - c.y0) * e;
+      let d = Math.exp(c.l0 + (c.l1 - c.l0) * e + c.hop * Math.sin(Math.PI * e));
+      const orb = VIG.m.orbit ?? 0.035, az = c.az0 + (c.az1 - c.az0) * e + Math.max(0, VIG.t - c.dur) * orb;
+      let el = c.el0 + (c.el1 - c.el0) * e + (VIG.m.orbit ? Math.sin(Math.max(0, VIG.t - c.dur) * 0.3) * 0.06 : 0);
+      if (VIG.m.pull) {   // later in the moment the camera pulls back to show more (and may move over)
+        const [p0, p1, pd, plon, plat, pel] = VIG.m.pull, k = easeIO(clamp01((VIG.t - p0) / (p1 - p0)));
+        if (k > 0) { const [px, py] = ll(plon, plat); x += (px - x) * k; y += (py - y) * k; d *= Math.exp(Math.log(pd / d) * k); if (pel != null) el += (pel * Math.PI / 180 - el) * k; }
+      }
+      const gyv = Math.max(0, gy(x, y)) + (VIG.m.lift || 0) * clamp01(c.t * 1.5);
       controls.target.set(x, gyv, -y);
       camera.position.set(x + d * Math.cos(el) * Math.sin(az), gyv + d * Math.sin(el), -y - d * Math.cos(el) * Math.cos(az));
+      if (innerHeight > innerWidth * 1.15) {   // a phone held upright: the moment's card covers the lower half, so lift the subject into the top half
+        const D = -0.2 * d * Math.tan(camera.fov * Math.PI / 360) * clamp01(c.t * 1.5);
+        V.set(-Math.sin(el) * Math.sin(az), Math.cos(el), Math.sin(el) * Math.cos(az)).multiplyScalar(D);
+        controls.target.add(V); camera.position.add(V);
+      }
     }
     if (VIG.upd) { try { VIG.upd(VIG.t); } catch (e) { console.warn(e); VIG.upd = null; } }
     placeLabels();
@@ -1169,7 +1467,7 @@ export function initLife(C) {
       updateMoment(now, dt);
       updateTrains(now, dt); updateBoats(now, dt); updateTrees(); updateBridges(); updateDioramas(now, dt);
     },
-    nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
+    nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentQuiet: () => !!(VIG.m && VIG.m.quiet && VIG.t > 1.5), momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
     bridgeProfile, bridges: BR, trains: TR, trees: TREES, dioramas: DIORAMAS,
     seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
     boatGrid: () => BT.grid, laneAnchors: LANES,

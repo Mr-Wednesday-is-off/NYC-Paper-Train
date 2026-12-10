@@ -40,7 +40,7 @@
 
     { id: 'liberty', name: 'Statue of Liberty', lon: -74.0445, lat: 40.6892, rot: 0, start: 1884.5, done: 1886.82, date: 'October 28, 1886',
       h: [305, 93], by: 'Frédéric Auguste Bartholdi (sculptor), Gustave Eiffel (iron frame), Richard Morris Hunt (pedestal)', kind: 'Monument', excl: 40,
-      facts: ['A gift from the people of France. Americans paid for the pedestal, helped by a newspaper campaign by Joseph Pulitzer that listed every donor, even kids who gave pennies.', 'The copper statue arrived in 1885 in 350 pieces packed in 214 crates.', '305 feet from the ground to the tip of the torch. The copper is about as thick as two pennies; it turned green as it weathered.'],
+      facts: ['A gift from the people of France. Americans paid for the pedestal, helped by a newspaper campaign by Joseph Pulitzer that listed every donor, even kids who gave pennies.', 'The copper statue arrived in 1885 in 350 pieces packed in 214 crates.', '305 feet from the ground to the tip of the torch. The copper is about as thick as two pennies.', 'At her dedication in 1886 she was a shiny reddish brown. The green patina began to spread soon after 1900 and covered her by 1906. That year Congress set aside money to paint her; people protested, and Army engineers found the patina was protecting the copper, so she was painted only on the inside.'],
       parts: [['cyl', 62, 8, 0, 0, 0, 62, 11], ['box', 28, 28, 12, 0, 0, 8], ['box', 19, 19, 27, 0, 0, 20], ['cyl', 6, 34, 0, 0, 47, 3.6, 12], ['sph', 3, 0, 0, 84], ['cyl', 1.2, 13, 4.5, 0, 79], ['cyl', 1.9, 2, 4.5, 0, 91]] },
 
     { id: 'msg2', name: 'Madison Square Garden (the second one)', lon: -73.98556, lat: 40.74278, rot: G, start: 1889.0, done: 1890.5, razed: [1925.6, 1926.5], date: '1890–1926',
