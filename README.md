@@ -15,8 +15,12 @@ site/                 The app (static files — this is what Cloudflare Pages se
   content.js          Events, crossings, labels and story pins
   facts.js            Companies, fares, rivalries, line and station facts
   landmarks.js        Landmark models and their fact cards
+  stories.js          The miniatures, big moments and long stories
+  life.js             Trains, boats, trees, miniatures and moments in motion
+  look.js             Light, weather (rain, fog, autumn, snow) and the finishing pass
   sw.js, manifest.webmanifest, icons/   Installable, works offline (PWA)
   data/               Generated data (see below)
+blender/              build_models.py builds every 3D model; preview.html shows them
 pipeline/             Scripts that build site/data
   fetch_dem.py        USGS 3DEP terrain        -> data/height.png
   fetch_maps.py       USGS historical topo maps -> data/maps/

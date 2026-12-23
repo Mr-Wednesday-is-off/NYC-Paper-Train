@@ -1560,7 +1560,7 @@ void bldCalc(){
       <h5>Big moments</h5><p class="kbd">While playing, the timeline stops for these: the camera moves in and a little scene plays out. Watch any of them here.</p>
       <ul class="pushes">${(life ? life.moments : []).map(m => `<li><button class="lnk" data-act="moment" data-id="${esc(m.id)}">▶ ${esc(m.title)}</button> <span class="kbd">${Math.floor(m.t)}</span></li>`).join('')}</ul>
       <h5>What's exact and what's approximate</h5>
-      <p>Opening and closing dates for every subway and elevated segment come from each line's Wikipedia article and nycsubway.org (checked December 2026); 248 segments in all. Company, money and builder facts come from Wikipedia's articles on the IRT, BRT, BMT, IND, Dual Contracts, Hudson & Manhattan and LIRR, plus period sources. Station positions are the MTA's official coordinates. Vanished els are traced along their streets with a street-grid model fitted to those stations (accurate to roughly a block). Dates marked "c." are approximate.</p>
+      <p>Opening and closing dates for every subway and elevated segment come from each line's Wikipedia article and nycsubway.org (checked December 2026); 249 segments in all. Company, money and builder facts come from Wikipedia's articles on the IRT, BRT, BMT, IND, Dual Contracts, Hudson & Manhattan and LIRR, plus period sources. Station positions are the MTA's official coordinates. Vanished els are traced along their streets with a street-grid model fitted to those stations (accurate to roughly a block). Dates marked "c." are approximate.</p>
       <p>${TM ? `Terrain: ${esc(TM.source)}, downloaded ${esc(TM.built)}.` : 'Terrain: a hand-built relief from known high points such as Todt Hill (125 m); the real USGS elevation data replaces it once the data pipeline has run.'} ${ERAS_M.length ? `Survey maps: ${ERAS_M.length} USGS map sets from ${ERAS_M[0].from} to today, from the USGS Historical Topographic Map Collection.` : ''} ${BM ? `Buildings: ${BM.buildings.toLocaleString()} footprints from NYC Open Data, with construction years that are approximate before 2002.` : ''}</p>
       <p>Approximate: historic shorelines and landfill, the built-up tint (a model), simplified commuter-rail routes, and the landmark models (simple massings at their official heights). Buildings and landmarks are drawn with a gentler vertical stretch than the land. Route lengths are measured along the drawn lines.</p>
       <p>Models and moving things: the bridges, the Statue of Liberty and the close-up skyscrapers (Flatiron, Empire State, Chrysler) were built in Blender from published dimensions — main span, tower height, deck clearance, height to the roof. Trains, boats, people and houses are toy-sized and enlarged so you can see them; trains run on whatever lines were open that year, with era-style cars, not real schedules. The trees are decoration that gives way to the built-up model. The city's file dates some new towers by the house that stood on the lot before (it puts 8 Spruce Street in 1741). About forty of those have been given the tower's own year by hand; other buildings far too tall for their recorded year stay low until later. Night lighting, clouds and snow are for looks: how many windows glow, and in what colour, follows the lighting of the time only roughly. Expressways come from OpenStreetMap; their opening years are approximate, since most opened in stages.</p>`;
@@ -1621,7 +1621,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1642,9 +1642,9 @@ void bldCalc(){
   // ---------- camera ----------
   let fly = null;
   function sph(target, dist, elev, azim) { const el = elev * Math.PI / 180, az = azim * Math.PI / 180; return new THREE.Vector3(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z - dist * Math.cos(el) * Math.cos(az)); }
-  function flyTo({ ll: lonlat, xy, dist = 10, elev = 50, azim = null }) {
+  function flyTo({ ll: lonlat, xy, dist = 10, elev = 50, azim = null, up = 0 }) {   // up: aim this far above the ground (km), for a close look into something tall
     const [x, y] = xy || ll(...lonlat);
-    const tgt = new THREE.Vector3(x, Math.max(0, gy(x, y)), -y);
+    const tgt = new THREE.Vector3(x, Math.max(0, gy(x, y)) + up, -y);
     const off = camera.position.clone().sub(controls.target); const curAz = Math.atan2(off.x, -off.z) * 180 / Math.PI;
     const pos = sph(tgt, dist, elev, azim ?? curAz);
     fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt };
@@ -1668,6 +1668,8 @@ void bldCalc(){
     ['Close-up: Brooklyn Bridge, opening day 1883 (miniature)', { ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] }],
     ['Close-up: New Amsterdam, 1660 (miniature)', { ll: [-74.0112, 40.7042], dist: 0.8, elev: 19, azim: 150, year: [1655.1, 1698.9, 1660.5] }],
     ['Close-up: the elevated curve at 110th Street, 1880 (miniature)', { ll: [-73.9591, 40.8013], dist: 0.6, elev: 13, azim: 190, year: [1879.72, 1940.4, 1880.5] }],
+    ['Close-up: Ellis Island, 1907 (miniature, opens up)', { ll: [-74.0394, 40.6989], dist: 0.6, elev: 19, azim: 222, year: [1900.97, 2027, 1907.29] }],
+    ["Close-up: the 1939 World's Fair (miniature, opens up)", { ll: [-73.8446, 40.7466], dist: 0.72, elev: 20, azim: 164, year: [1939.33, 1940.8, 1939.5] }],
     ['Close-up: Pennsylvania Station, 1910 (miniature, cut open)', { ll: [-73.9934, 40.7506], dist: 0.66, elev: 13, azim: 196, year: [1910.7, 1963.8, 1912.5] }],
     ["Close-up: Times Square, New Year's Eve 1907 (miniature)", { ll: [-73.98665, 40.7566], dist: 1.0, elev: 13, azim: 203, year: [1904.82, 1963.8, 1907.99] }],
     ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
@@ -1762,13 +1764,13 @@ void bldCalc(){
   for (const p of [popL, popV]) p.addEventListener('click', ev => { if (ev.target.closest('.popx')) p.hidden = true; });
 
   // ---------- light, weather and detail ----------
-  const LK = { light: 'day', wx: 'clear', clouds: true, q: 'auto' }, WX = { clear: 'Clear', rain: 'Rain', snow: 'Snow' };
+  const LK = { light: 'day', wx: 'clear', clouds: true, q: 'auto' }, WX = { clear: 'Clear', rain: 'Rain', fog: 'Fog', autumn: 'Autumn', snow: 'Snow' };
   try { Object.assign(LK, JSON.parse(localStorage.getItem('npt-look') || '{}')); if (LK.snow) LK.wx = 'snow'; delete LK.snow; if (!WX[LK.wx]) LK.wx = 'clear'; } catch (e) {}
   const LIGHT_NAMES = { day: 'Day', gold: 'Golden hour', night: 'Night', drift: 'A day every two minutes' };
   const saveLook = () => { try { localStorage.setItem('npt-look', JSON.stringify(LK)); } catch (e) {} };
   function applyLook(first) {
     if (first && LK.light !== 'day' && LK.light !== 'drift') look.goTo({ gold: 1, night: 2 }[LK.light], 0.01);
-    look.setLight(LK.light); if (!(life && life.momentActive())) { look.setSnow(LK.wx === 'snow'); look.setRain(LK.wx === 'rain'); } look.setClouds(LK.clouds); if (LK.q !== 'auto') look.setQuality(LK.q); else if (!first) look.setQuality('high');
+    look.setLight(LK.light); if (!(life && life.momentActive())) { look.setSnow(LK.wx === 'snow'); look.setRain(LK.wx === 'rain'); look.setFog(LK.wx === 'fog'); look.setFall(LK.wx === 'autumn'); } look.setClouds(LK.clouds); if (LK.q !== 'auto') look.setQuality(LK.q); else if (!first) look.setQuality('high');
     const b = $('#lookBtn'); if (b) { b.querySelector('i').textContent = { day: '☀', gold: '◐', night: '☾', drift: '↻' }[LK.light]; b.classList.toggle('on', LK.light !== 'day' || LK.wx !== 'clear'); }
   }
   function renderLook() {
@@ -2317,7 +2319,7 @@ void bldCalc(){
     try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
   }
   life = initLife({ look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '6', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '7', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole

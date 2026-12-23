@@ -113,6 +113,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #tip b{font-weight:600}
 #tip .s{opacity:.8}
 #pins{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+body.riding #pins>:not(.vlabel){visibility:hidden}
 .pin{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;transform-origin:0 100%}
 .pin .card{position:absolute;left:-1px;bottom:0;transform:translateY(calc(-1 * var(--h,34px)));background:rgba(20,20,22,.74);color:#fff;border-radius:10px;padding:7px 10px;font-size:13px;line-height:1.3;width:max-content;max-width:230px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .pin .card b{display:block;font-weight:600;font-size:13.5px}

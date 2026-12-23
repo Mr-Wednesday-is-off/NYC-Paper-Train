@@ -67,7 +67,7 @@ export function initLife(C) {
   }
   const mats = new Map();
   // how a named part behaves after dark: bulbs and lamps glow, windows light up, the rest gets a soft floodlight
-  const lookOf = (n, flood) => /^di_/.test(n) ? { flood: 0.78 } : n === 'd_sky' ? { pane: 0.55, flood: 0.3, snow: 0.7 } : n === 'd_cut' ? { flood: 0.4 } : n === 'd_bulba' ? { lamp: true, blink: 0, snow: 0 } : n === 'd_bulbb' ? { lamp: true, blink: 0.5, snow: 0 } : n === 'd_neonr' ? { lamp: true, glow: [1, 0.16, 0.1], snow: 0 } : n === 'd_neonb' ? { lamp: true, glow: [0.2, 0.55, 1], snow: 0 } : /^(d_bulb|d_lamp|flame)$/.test(n) ? { lamp: true, snow: 0 } : /^(win|glass|d_win|d_shop)$/.test(n) ? { win: n === 'd_shop' ? 2.6 : 1.9, flood } : n === 'cable' ? { neck: true, flood, snow: 0.3 } : /water|sea|soil/.test(n) ? { flood: flood * 0.5, snow: 0 } : { flood };
+  const lookOf = (n, flood) => /^di_/.test(n) ? { flood: /^di_(d|rail2|fut)/.test(n) ? 0.34 : 0.78 } : n === 'd_sky' ? { pane: 0.55, flood: 0.3, snow: 0.7 } : n === 'd_cut' ? { flood: 0.4 } : n === 'd_bulba' ? { lamp: true, blink: 0, snow: 0 } : n === 'd_bulbb' ? { lamp: true, blink: 0.5, snow: 0 } : n === 'd_neonr' ? { lamp: true, glow: [1, 0.16, 0.1], snow: 0 } : n === 'd_neonb' ? { lamp: true, glow: [0.2, 0.55, 1], snow: 0 } : /^(d_bulb|d_lamp|flame)$/.test(n) ? { lamp: true, snow: 0 } : /^(win|glass|d_win|d_shop)$/.test(n) ? { win: n === 'd_shop' ? 2.6 : 1.9, flood } : n === 'cable' ? { neck: true, flood, snow: 0.3 } : /water|sea|soil/.test(n) ? { flood: flood * 0.5, snow: 0 } : /^d_leaf[23]?$/.test(n) ? { flood, leaf: true } : { flood };
   function paper(name, own) {   // named parts take the app's palette; anything else keeps the colour it was modelled with
     if (!mats.has(name)) mats.set(name, maskify(look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 }), /sail/.test(name) ? { flood: 0.17, thin: 0.42 } : lookOf(name, 0.17))));
     return mats.get(name);
@@ -152,7 +152,7 @@ export function initLife(C) {
     const name = offices ? name0 + '|windows' : name0;
     if (!dioMats.has(name)) {
       const bulb = /^d_(bulb|neon)/.test(name), flame = name === 'flame';
-      dioMats.set(name, name0 === 'd_sky' ? look.patch(new THREE.MeshStandardMaterial({ color: own ?? 0xcfe6ea, roughness: 0.25, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }), lookOf(name0, 0.3)) : look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name0] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? (/neon/.test(name) ? 0x331511 : 0x6b5a2a) : flame ? 0x6a4a10 : 0x000000 }), offices ? { flood: 0.12, grid: true } : lookOf(name0, 0.2)));
+      dioMats.set(name, name0 === 'd_sky' ? look.patch(new THREE.MeshStandardMaterial({ color: own ?? 0xcfe6ea, roughness: 0.25, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }), lookOf(name0, 0.3)) : look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name0] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? (/neon/.test(name) ? 0x331511 : 0x6b5a2a) : flame ? 0x6a4a10 : /^di_e/.test(name) && own ? new THREE.Color(own).multiplyScalar(0.17) : 0x000000, side: /^di_e(ceil|tile)/.test(name) ? THREE.DoubleSide : THREE.FrontSide }), offices ? { flood: 0.12, grid: true } : lookOf(name0, 0.2)));
     }
     return dioMats.get(name);
   }
@@ -417,9 +417,10 @@ export function initLife(C) {
   const treeU = { uYear: { value: ST.year }, uVS: { value: 1 } };
   const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
   treeMat.onBeforeCompile = sh => {
-    sh.uniforms.uYear = treeU.uYear; sh.uniforms.uVS = treeU.uVS;
-    sh.vertexShader = 'uniform float uYear, uVS; attribute vec2 aLife;\n' + sh.vertexShader
-      .replace('#include <color_vertex>', tintChunk)
+    sh.uniforms.uYear = treeU.uYear; sh.uniforms.uVS = treeU.uVS; sh.uniforms.uFallV = look.U.uFall;
+    sh.vertexShader = 'uniform float uYear, uVS, uFallV; attribute vec2 aLife;\n' + sh.vertexShader
+      .replace('#include <color_vertex>', tintChunk + `
+  if(uFallV>.01 && color.a>.5){ float hf=fract(sin(dot(instanceMatrix[3].xz,vec2(127.1,311.7)))*43758.5453); vec3 ac=hf<.3?vec3(.72,.42,.07):hf<.6?vec3(.66,.23,.05):hf<.84?vec3(.52,.10,.045):vColor.rgb; vColor.rgb=mix(vColor.rgb,ac*(.8+.45*fract(hf*17.)),uFallV*.93); }   // autumn: gold, orange, red, and a few evergreens`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   float tk = clamp((uYear - aLife.x) / 6.0, 0., 1.) * (1.0 - clamp((uYear - aLife.y) / 5.0, 0., 1.));
   transformed *= tk; transformed.y *= uVS;`);
@@ -707,6 +708,28 @@ export function initLife(C) {
   }
   const FXD = -76, FYD = 50;   // the middle of Fort Amsterdam on its miniature
   const DUTCH = { t: null, up: false };   // New Amsterdam during the English takeover: seconds into the scene
+  const ELLIS = { t: null, open: false };   // Ellis Island during its moment
+  const FAIR = { t: null, open: false, rays: 0, dark: false };   // the World's Fair during its moment: the ball, the lights on the Trylon, the blown fuse
+  const V2C = new THREE.Color(), FCL = ['#f1ebdd', '#e8dcc0', '#c9d6df', '#b8452f', '#2f4a63', '#d9b04a', '#f1ebdd', '#7a5a44', '#a9c0a6', '#40444c'];   // summer clothes, 1939
+  // a camera path through a miniature: [seconds, camera x, y, height, looking at x, y, height], in the model's own metres
+  function camPath(d, K, upright = 1.2) {
+    const p = new THREE.Vector3(), q = new THREE.Vector3();
+    const at = (t, j) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[Math.max(0, i - 1)], b = K[i], c = K[i + 1], e = K[Math.min(K.length - 1, i + 2)], h = c[0] - b[0], u = clamp01((t - b[0]) / h), m0 = (c[j] - a[j]) / Math.max(1e-3, c[0] - a[0]) * h, m1 = (e[j] - b[j]) / Math.max(1e-3, e[0] - b[0]) * h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[j] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * c[j] + (u3 - u2) * m1; };
+    return t => { if (!d || !d.root) return null; q.set(at(t, 4), at(t, 6), -at(t, 5)); p.set(at(t, 1), at(t, 3), -at(t, 2)); if (innerHeight > innerWidth * 1.15) p.sub(q).multiplyScalar(upright).add(q); d.root.localToWorld(p); d.root.localToWorld(q); return { p, q }; };
+  }
+  const labelOn = d => (L, x, y, z) => { if (!d || !d.root) return; V.set(x, z, -y); d.root.localToWorld(V); L.x = V.x; L.y = -V.z; L.h = V.y; };
+  // fireworks over a miniature: n bursts at at(i) = [x, y, height] in its own metres, repeating while the scene lasts
+  const MOBILE_FX = !!C.MOBILE;
+  function skyShow(n, at, d, R) {
+    const per = MOBILE_FX ? 70 : 130, N = n * per, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 4), r = rng(1939), PAL = [[2, 1.4, .6], [2, .5, .45], [.8, 1.3, 2.2], [2, 2, 1.5], [1.1, 2, .9]], dirs = [];
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 4.2 * Math.min(2, devicePixelRatio || 1), sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); pts.frustumCulled = false; scene.add(pts); VIG.objs.push(pts);
+    for (let i = 0; i < per; i++) { const u = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - u * u), k = 0.82 + r() * 0.18; dirs.push([s * Math.cos(a) * k, u * k, s * Math.sin(a) * k]); }
+    const o = new THREE.Vector3(), CY = n * 0.5 + 1.5;
+    return t => { const tt = t > 0 ? t % CY : -1; for (let b = 0; b < n; b++) { const age = tt - b * 0.5, live = t > 0 && age > 0 && age < 2.3 && d && d.root; if (live) { const [x, y, z] = at(b); o.set(x, z, -y); d.root.localToWorld(o); } const sp = R * (1 - Math.exp(-Math.max(0, age) * 2.4)) * (0.75 + 0.5 * ((b * 0.37) % 1)), c = PAL[b % 5];
+      for (let i = 0; i < per; i++) { const j = b * per + i, v = dirs[i]; pos[j * 3] = live ? o.x + v[0] * sp : 0; pos[j * 3 + 1] = live ? o.y + v[1] * sp - 0.009 * age * age : -10; pos[j * 3 + 2] = live ? o.z + v[2] * sp : 0; const a = live ? (1 - age / 2.3) ** 1.3 : 0; col[j * 4] = c[0]; col[j * 4 + 1] = c[1]; col[j * 4 + 2] = c[2]; col[j * 4 + 3] = a; } }
+      geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; };
+  }
   const RIDE = { s: null };   // the el train on the 110th Street curve during its moment: how far along the track its front is
   const DIO_FX = {
     les: {   // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
@@ -771,6 +794,125 @@ export function initLife(C) {
           const a = ad * D2R;
           setInst(I.car_el, i, R * Math.sin(a), -11.0, 55 - R * Math.cos(a), a, 0.9 * k, 0.9 * k, col);
         }
+      },
+    },
+    ellis: {   // Ellis Island: barges and the ferry in the slip, families walking up from the quay, the lines in the great hall. The front opens like a doll's house when you come close
+      need: [['eiferry', 2], ['eibarge', 2], ['tug', 2], ['family', 46], ['person', 250]],
+      init(d, root) { d.smoke = puffs(root, 80, 0.016); d.cq = 0; d.open = 0; d.fl = root.getObjectByName('fl_leaf'); d.fr = root.getObjectByName('fr_leaf'); d.cp = root.getObjectByName('cp_canopy'); d.mu = root.getObjectByName('mu_museum'); },
+      // how busy it was: full until the First World War, busy again after it, nearly empty once the quotas of 1924 took hold
+      BUSY: [[1900.96, 0.8], [1907, 1], [1914.6, 1], [1915.2, 0.3], [1919, 0.3], [1920.5, 0.85], [1924.4, 0.75], [1925, 0.14], [1954.8, 0.08]],
+      update(d, T, y, I, used, dt = 0.016) {
+        const SEA = -2.4, F2 = 6.3, t = ELLIS.t, work = y < 1954.87, museum = y >= 1990.69, busy = work ? keyed(this.BUSY, y) : 0, bob = i => Math.sin(T * 0.8 + i * 1.7) * 0.12;
+        // the doll's-house front
+        V.copy(controls.target); d.root.worldToLocal(V); const near = camDist() < 0.36 && Math.abs(V.x) < 52 && -V.z > -36 && -V.z < 50;
+        const want = t != null ? ELLIS.open : near && (work || museum); d.open = clamp01(d.open + (want ? 1 : -1) * dt / 1.9);
+        const e = d.open * d.open * (3 - 2 * d.open), a = e * 1.66;
+        for (const [o, px, th] of [[d.fl, -27, -a], [d.fr, 27, a]]) if (o) { o.rotation.y = th; o.position.set(px - px * Math.cos(th), 0, px * Math.sin(th)); }
+        for (const o of [d.cp, d.mu]) if (o) o.scale.y = Math.max(0.001, 1 - smooth(0, 0.35, d.open));
+        if (!d.rl) d.rl = d.labels.find(L => /^The Registry Room/.test(L.el.textContent)); if (d.rl) { const s = d.open > 0.6; if (d.rl.on !== s) { d.rl.on = s; d.rl.el.textContent = s ? 'The Registry Room, 200 feet long' : 'The Registry Room is behind these arches'; d.rl.h = s ? 19.4 : 14; } }
+        // ---- boats
+        const FE = I.eiferry, sail = (tt, x1, far = 200) => tt < 16 ? x1 + (far - x1) * (1 - tt / 16) ** 2 : tt < 38 ? x1 : tt < 54 ? x1 + (far - x1) * ((tt - 38) / 16) ** 2 : far;
+        let fx = null;
+        if (y >= 1904.42 && y < 1954.91) { const x = fx = sail((T + 20) % 66, -76), k = edgeK(x, 25, -150, 142); if (k > 0) setInst(FE, 0, x, SEA + bob(0), -61.5, 0, k, k, '#b5432f'); else { hideInst(FE, 0); fx = null; } }
+        else if (y >= 1954.91 && y < 1968.62) setInst(FE, 0, -76, SEA + bob(0) * 0.5, -61.5, 0, 1, 1, '#8a6a58');        // tied up and forgotten
+        else if (y >= 1968.62 && y < 2009.85) setInstRoll(FE, 0, -76, SEA - 4.6, -61.5, 0.02, 0.13, 1, '#7a6a5e');        // sunk at her berth in August 1968
+        else hideInst(FE, 0);
+        if (museum) { const x = sail((T + 5) % 70, 16), k = edgeK(x, 25, -150, 142); if (k > 0) setInst(FE, 1, x, SEA + bob(1), -47, 0, k, k, '#2f6ea5'); else hideInst(FE, 1); } else hideInst(FE, 1);
+        let tugAt = null;
+        for (let b = 0; b < 2; b++) {
+          const on = y < 1924.6 && (busy > 0.5 || b === 0), tt = t != null ? (b ? 28 : Math.min(30, t + 7)) : (T + b * 41 + 9) % 82, x1 = [15, 60][b], x = tt < 62 ? sail(Math.min(tt, 30), x1) : sail(38 + (tt - 62) * 0.85, x1), slide = smooth(200, x1, x), yy = -55 + 11.2 * smooth(0.82, 1, slide), k = edgeK(x, 17, -150, 142);
+          if (!on || k <= 0) { hideInst(I.eibarge, b); hideInst(I.tug, b); continue; }
+          setInst(I.eibarge, b, x, SEA + bob(b + 2), yy, 0, k, k, ['#7a3b30', '#3b5a4a'][b]); setInst(I.tug, b, x - 4, SEA + bob(b + 4), yy - 8.6, Math.PI, k * 0.9, k * 0.9, null); if (Math.abs(x - x1) > 1 && k > 0.9) tugAt = [x - 4, yy - 8.6];
+        }
+        // ---- people
+        const P = I.person, G = I.family, C6 = ['#4a3f38', '#6b5140', '#2f3440', '#7a6a55', '#58443a', '#3d4a40']; let n = 0, g = 0;
+        const man = (x, h, yy, yaw, i, k = 1, c) => { if (n < P.count) setInst(P, n++, x, h, yy, yaw, k, k, c || C6[i % 6]); }, step = i => Math.abs(Math.sin(T * 7 + i)) * 0.05;
+        const along = (Q, s) => { for (let i = 1; i < Q.length; i++) { const L = Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]); if (s <= L || i === Q.length - 1) { const u = Math.min(1, s / L); return [Q[i - 1][0] + (Q[i][0] - Q[i - 1][0]) * u, Q[i - 1][1] + (Q[i][1] - Q[i - 1][1]) * u, Math.atan2(Q[i][1] - Q[i - 1][1], Q[i][0] - Q[i - 1][0])]; } s -= L; } };
+        const fam = (x, yy, yaw, i, k = 1) => { if (g < G.count) setInst(G, g++, x, 0.05 + step(i) * 0.6, yy, yaw, k * 1.15, k * 1.15, ['#7a3b30', '#3f5a52', '#6b5a7a', '#8a6a3c', '#4a4f63'][i % 5]); };
+        if (work) {
+          const A = [[60, -35], [16, -34.2], [0, -29], [0, 0.6]], LA = 89.4, nA = Math.round(24 * busy);
+          for (let i = 0; i < nA; i++) { const s = (T * 1.15 + i * LA / nA) % LA, [x, yy, w] = along(A, s); fam(x, yy + Math.sin(i * 5) * 0.8, w, i, clamp01(Math.min(s, LA - s) * 0.7)); }
+          const B2 = [[-8, -2], [-34, -31], [-76, -35.5]], LB = 81, nB = Math.max(1, Math.round(9 * busy)); for (let i = 0; i < nB; i++) { const s = (T * 1.2 + i * LB / nB) % LB, [x, yy, w] = along(B2, s); fam(x, yy + Math.sin(i * 3) * 0.7, w, i + 2, clamp01(Math.min(s, LB - s) * 0.7)); }
+          for (let i = 0; i < Math.round(12 * busy); i++) fam(6 + i * 4.6 + Math.sin(i * 9) * 1.2, -33 + Math.sin(i * 4) * 1.6, i * 1.9, i + 1);
+          // up the stairs, two by two
+          const nS = Math.round(18 * busy); for (let i = 0; i < nS; i++) { const u = (T * 0.055 + i / nS) % 1, s = u * 21, yy = 1 + s, h = F2 * clamp01((yy - 5) / 14.5); man((i % 2 ? 1.5 : -1.5) + Math.sin(i * 7) * 0.3, h + step(i), yy, Math.PI / 2, i, clamp01(Math.min(u, 1 - u) * 14)); }
+          if (y < 1911.9) { const q = Math.round(12 * busy); for (const s of [-1, 1]) for (let k = 0; k < 8; k++) for (let i = 0; i < q; i++) { const u = (i * 14.4 / q + T * 0.24 + k * 0.53) % 14.4; man(s * (5.8 + u), F2 + step(i * 3 + k) * 0.3, 5.27 + k * 3.35 + Math.sin(i * 11 + k) * 0.35, s > 0 ? 0 : Math.PI, i * 3 + k * 5 + (s > 0 ? 1 : 0), clamp01(Math.min(u, 14.4 - u) * 3)); } }
+          else for (const s of [-1, 1]) for (let k = 0; k < 8; k++) for (const xb of [8.6, 15.8]) for (let i = 0; i < 5; i++) { if (Math.sin(i * 12.9 + k * 78 + xb * 3 + s) * 0.5 + 0.5 > busy) continue; man(s * xb - 2.3 + i * 1.15, F2 - 0.34, 5.0 + k * 3.35 - 0.35, -Math.PI / 2, i * 3 + k * 5); }
+          for (const s of [-1, 1]) for (let k = 0; k < 8; k++) if (busy > 0.5 || k % 3 === 0) man(s * 22.9, F2 + 0.35, 5.2 + k * 3.35, s > 0 ? Math.PI : 0, k, 1, '#24324c');
+          for (let i = 0; i < Math.round(20 * busy); i++) { const s = i % 2 ? 1 : -1; man(s * (7 + (i * 3.7) % 17) + Math.sin(T * 0.3 + i) * 0.6, 0.06, 3 + (i * 5.3) % 28, i * 2.2, i); }
+        } else if (museum) {
+          const A = [[16, -36], [2, -31], [0, -24], [0, 1]], LA = 46.5; for (let i = 0; i < 26; i++) { const u = i % 2 ? 1 : -1, s0 = (T * 1.2 + i * 3.7) % LA, s = u > 0 ? s0 : LA - s0, [x, yy, w] = along(A, s); man(x + Math.sin(i * 5) * 1.6, 0.05 + step(i), yy, w + (u > 0 ? 0 : Math.PI), i, clamp01(Math.min(s, LA - s)), CLOTHES[i % CLOTHES.length]); }
+          for (let i = 0; i < 44; i++) { const a1 = Math.sin(i * 91.7) * 0.5 + 0.5, b1 = Math.sin(i * 47.3) * 0.5 + 0.5; man((i % 2 ? 1 : -1) * (5 + a1 * 14) + Math.sin(T * 0.15 + i) * 1.5, F2, 4 + b1 * 28 + Math.cos(T * 0.12 + i * 2) * 1.2, i * 1.7 + Math.sin(T * 0.2 + i), i, 1, CLOTHES[(i * 3) % CLOTHES.length]); }
+          for (let i = 0; i < 22; i++) man(66 + (i * 7.3) % 28, 0.05, 26 + (i * 5.1) % 24, i * 2.1, i, 1, CLOTHES[(i * 5) % CLOTHES.length]);
+        }
+        for (; n < P.count; n++) hideInst(P, n); for (; g < G.count; g++) hideInst(G, g);
+        // ---- smoke
+        if (work) { d.cq += dt * 8; while (d.cq >= 1) { d.cq--; const r = Math.random(); if (r < 0.55) d.smoke.emit(-80, 42, 34.6, 2.6, 0.6, 2.2, 6, [0.42, 0.41, 0.40, 0.42]); else if (r < 0.8 && fx != null && y < 1954.9) d.smoke.emit(fx, -61.5, 17.6, 1.4, 0.4, 1.9, 4, [0.45, 0.44, 0.43, 0.4]); else if (tugAt) d.smoke.emit(tugAt[0], tugAt[1], 9, 1.4, 0.4, 1.8, 4, [0.35, 0.34, 0.34, 0.45]); } }
+        d.smoke.step(dt);
+      },
+    },
+    fair: {   // the 1939 World's Fair: it goes up from an ash dump in 1938 and comes down in 1940–41. Come close and the Perisphere slides open, and the roof rolls off Futurama
+      need: [['car_sub', 12], ['auto', 58], ['fairtram', 4], ['person', 210], ['s1wheel', 8], ['fchair', 22], ['chute', 11]],
+      CUT: (() => { const T = (r, a, b, h, c = 1940.86, e = 1941.15, lo = -3) => [r, [[a, lo], [b, h], [c, h], [e, lo]]]; return {
+        try: T([-64, -40, 12, 36], 1938.0, 1938.75, 196, 1940.9, 1941.25), hel: T([-54, 54, -54, 54], 1938.6, 1938.95, 24, 1940.86, 1941.0), col: T([-14, 14, -14, 14], 1938.0, 1938.15, 20, 1941.15, 1941.25), ps_: T([-28, 28, -28, 28], 1938.15, 1938.8, 66, 1940.88, 1941.2), pd_: T([-28, 28, -28, 28], 1938.15, 1938.8, 66, 1940.88, 1941.2),
+        dem: T([-20, 20, -20, 20], 1938.85, 1938.95, 66, 1940.83, 1940.88), br1: T([-20, 20, -20, 20], 1938.85, 1938.95, 66, 1940.83, 1940.88), br2: T([-20, 20, -20, 20], 1938.85, 1938.95, 66, 1940.83, 1940.88),
+        mal: T([60, 146, -16, 16], 1938.6, 1939.1, 28, 1940.9, 1941.1), pav: T([-84, 146, -45, 98], 1938.0, 1938.9, 48, 1940.88, 1941.3), nat: T([150, 232, -58, 61], 1938.2, 1939.1, 48, 1940.88, 1941.25), su_: T([153, 203, 77, 98], 1938.4, 1939.2, 78, 1939.9, 1940.12), ac_: T([153, 203, 77, 98], 1940.2, 1940.35, 16, 1940.86, 1940.95), par: T([90, 118, -80, -52], 1938.8, 1939.2, 86, 1940.84, 1941.05),
+        gm: T([-202, -128, -38, 58], 1938.0, 1938.8, 26, 1940.9, 1941.3), gl_: T([-202, -128, -38, 58], 1938.7, 1938.85, 26, 1940.84, 1940.9), fut: T([-198, -132, -33, 54], 1938.8, 1939.0, 26, 1940.83, 1940.88), s1: T([-90, -42, -72, -60], 1939.05, 1939.15, 12, 1940.83, 1940.86), rai: T([-92, -50, -45, -25], 1938.3, 1938.9, 26, 1940.9, 1941.2), ind: T([-206, 236, -98, -68], 1937.8, 1939.0, 22, 1941.04, 1941.35), gre: T([-206, 236, -78, 105], 1938.3, 1939.1, 14, 1945, 1946) }; })(),
+      HEL: q => { const a = (152 + 288 * q) * Math.PI / 180, r = 36.5 + 15.5 * q ** 0.8; return [r * Math.cos(a), r * Math.sin(a), 16.05 * (1 - q) ** 1.05 + 0.1, a]; },
+      init(d, root) {
+        makeCuts(d, root, this.CUT); d.dust = puffs(root, 90, 0.02); d.steam = puffs(root, 50, 0.012); d.open = d.lid = 0; d.sq = 0;
+        const by = n => root.getObjectByName(n); d.door = by('pd_door'); d.gl = by('gl_lid'); d.r1 = by('br1_ring'); d.r2 = by('br2_ring');
+        d.ball = []; for (const n of ['ps_shell', 'pd_door']) by(n)?.traverse(m => { if (m.isMesh && /d_fw/.test(m.material.name || m.userData.matName || '') || (m.isMesh && m.material.color && m.material.color.r > 0.8)) d.ball.push(m.material); });
+        d.door?.traverse(m => { if (m.isMesh) m.userData.cs = true; });
+        // fountains: plumes of paper-white water that take colour at night. [x, y, foot, height, swing, group]
+        const J = d.jets = []; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832; J.push([19 * Math.cos(a), 19 * Math.sin(a), 0.5, 7.4, 0.8, 0]); } for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * 6.2832; J.push([31 * Math.cos(a), 31 * Math.sin(a), 0.5, 3.6, 0.6, 0]); }
+        for (const [x0, x1, z] of [[76, 90, 0.8], [100, 112, 0.65], [114, 127, 0.5]]) for (let i = 0; i < 4; i++) J.push([x0 + (x1 - x0) * (i + 0.5) / 4, 0, z, 4.6, 0.9, 1]);
+        J.push([180, 0, 0.45, 25, 5, 2]); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832; J.push([180 + 8 * Math.cos(a), 10 * Math.sin(a), 0.45, 13, 4, 3]); } for (let i = 0; i < 26; i++) { const a = i / 26 * 6.2832; J.push([180 + 20 * Math.cos(a), 29 * Math.sin(a), 0.45, 6.5, 2.4, 4]); }
+        const g = new THREE.LatheGeometry([[0.05, 0], [0.12, 0.3], [0.2, 0.62], [0.3, 0.84], [0.24, 0.96], [0.0, 1.0]].map(p => new THREE.Vector2(...p)), 9);
+        d.jm = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false }), J.length); d.jm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(J.length * 3).fill(1), 3); d.jm.frustumCulled = false; d.jm.renderOrder = 3; root.add(d.jm);
+        // ten bands of light that climb the Trylon on opening night
+        d.rays = []; for (let i = 0; i < 10; i++) { const pos = [], z0 = 9 + i * 17.4, z1 = z0 + 13, P = z => [-90, 30, 150].map(a => { const r = 11.2 * (1 - z / 186) * 1.05 + 0.25; return [-52 + r * Math.cos(a * Math.PI / 180), 24 + r * Math.sin(a * Math.PI / 180), z]; }), A = P(z0), B = P(z1); for (let j = 0; j < 3; j++) { const q = (j + 1) % 3; for (const v of [A[j], A[q], B[q], A[j], B[q], B[j]]) pos.push(v[0], v[2], -v[1]); } const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const m = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.15, 2.1), side: THREE.DoubleSide, transparent: true, opacity: 0.9 })); m.visible = false; root.add(m); d.rays.push(m); }
+      },
+      update(d, T, y, I, used, dt = 0.016) {
+        stepCuts(d, y, dt);
+        const night = look.U.uNight.value, dark = FAIR.dark ? 0 : 1, open = y >= 1939.32 && y < 1939.84 || y >= 1940.36 && y < 1940.83, busy = open ? 1 : 0;
+        V.copy(controls.target); d.root.worldToLocal(V); const D = camDist(), r0 = Math.hypot(V.x, V.z), ready = y >= 1938.95 && y < 1940.83;
+        const w1 = FAIR.t != null ? FAIR.open : ready && D < 0.4 && r0 < 62, w2 = FAIR.t != null ? false : ready && D < 0.46 && Math.hypot(V.x + 165, V.z + 10) < 72;
+        d.open = clamp01(d.open + (w1 ? 1 : -1) * dt / 2.2); d.lid = clamp01(d.lid + (w2 ? 1 : -1) * dt / 1.8); const e = d.open * d.open * (3 - 2 * d.open), l = d.lid * d.lid * (3 - 2 * d.lid);
+        if (d.door) d.door.rotation.y = e * 112 * Math.PI / 180; if (d.gl) { const s = Math.max(0.02, 1 - l * 0.98); d.gl.scale.x = s; d.gl.position.x = -202 * (1 - s); }
+        if (d.r1) d.r1.rotation.y = T * 0.05; if (d.r2) d.r2.rotation.y = -T * 0.05;
+        { const h = (T * 0.035) % 1, k = night * dark * (0.34 + 0.08 * Math.sin(T * 0.7)); COL.setHSL(h, 0.55, 0.5); for (const m of d.ball) { m.emissive.copy(COL); m.emissiveIntensity = k; } }
+        d.rays.forEach((m, i) => { m.visible = i < FAIR.rays && !FAIR.dark; });
+        // ---- fountains
+        d.jm.visible = y >= 1939.3 && y < 1940.83 && !FAIR.dark;
+        if (d.jm.visible) { d.jets.forEach(([x, yy, z, h, sw, gr], i) => {
+          const show = gr >= 2 ? 0.55 + 0.45 * Math.sin(T * (gr === 4 ? 0.9 : 0.6) + (gr === 4 ? i * 0.48 : gr * 1.4)) : 1, hh = Math.max(0.6, (h + sw * Math.sin(T * 1.7 + i * 1.3)) * (1 + 0.25 * night * (gr >= 2)) * show), w = gr === 2 ? 5.5 : gr === 3 ? 3.4 : gr === 0 ? 4.2 : 2.6;
+          Q.identity(); M4.compose(V.set(x, z, -yy), Q, S3.set(w, hh, w)); d.jm.setMatrixAt(i, M4);
+          COL.setRGB(0.93, 0.98, 1).multiplyScalar(1 - 0.35 * night); if (night > 0.1) { const c = V2C.setHSL((T * 0.05 + gr * 0.17 + (gr === 4 ? i * 0.02 : 0)) % 1, 0.85, 0.55); COL.lerp(c.multiplyScalar(1.9), night * 0.85); } d.jm.setColorAt(i, COL); });
+          d.jm.instanceMatrix.needsUpdate = true; d.jm.instanceColor.needsUpdate = true; }
+        // ---- the World's Fair Railroad: the city's own subway cars, on a line that lasted two summers
+        if (open) for (const [off, yy] of [[0, -90.6], [39, -85.4]]) { const tt = (T + off) % 78, far = 330, head = tt < 15 ? 226 - (226 + far) * (1 - tt / 15) ** 2 + 0 : tt < 36 ? 226 : tt < 51 ? 226 - (226 + far) * ((tt - 36) / 15) ** 2 : null; if (head != null) runTrain(I, used, head, 1, yy, 6.2, Array(6).fill(['car_sub', 16.4, '#3f5b4e']), -206, 236); }
+        // ---- cars on the parkway, and on the superhighways of Futurama
+        const A = I.auto, CC = ['#2a2a2c', '#7a2622', '#d9b04a', '#2f4a63', '#5a6a58', '#8a7a66']; let n = 0;
+        for (let i = 0; i < 12; i++) { const L = i % 4, dir = L < 2 ? 1 : -1, u = (T * (9 + L) + i * 41) % 200, yy = dir > 0 ? -86 + u : 112 - u, k = edgeK(yy, 2.5, -82, 106); if (k <= 0) hideInst(A, n++); else setInst(A, n++, [-103, -107.4, -115, -119.4][L], 0.08, yy, dir > 0 ? Math.PI / 2 : -Math.PI / 2, k, k, CC[(i * 5) % 6]); }
+        if (d.lid > 0.02) for (let i = 0; i < 44; i++) { const dir = i % 2 ? 1 : -1, ln = (i >> 1) % 4, u = (T * (2.2 + ln * 0.9) + i * 17.3) % 65, x = dir > 0 ? -197.5 + u : -132.5 - u; setInst(A, n++, x, 1.8, (dir > 0 ? 8.2 : 4.0) - 1.28 + ln * 0.85, dir > 0 ? 0 : Math.PI, 0.3, 0.3, ['#f4f1e8', '#e09a54', '#7fa9c9', '#c0392b', '#f4f1e8'][i % 5]); }
+        for (; n < A.count; n++) hideInst(A, n);
+        for (let i = 0; i < I.fchair.count; i++) { const u = (T * 0.55 + i * 3) % 66; if (d.lid > 0.02) setInst(I.fchair, i, -132 - u, 7.42, 54.3, Math.PI, 1.25 * clamp01(Math.min(u, 66 - u) * 1.2), null, '#4f7ba8'); else hideInst(I.fchair, i); }
+        // ---- the S1's driving wheels, and its steam
+        const s1 = y >= 1939.32 && y < 1940.83; [11.4, 9.0, 6.4, 4.0].forEach((x, i) => [-1, 1].forEach((s, j) => { const q = i * 2 + j; if (s1) setInstQ(I.s1wheel, q, -66 + x, 1.1 + 1.07, -66 + s * 1.72, 0, -(open ? T * 11 : 0) - i * 0.4, 1, null); else hideInst(I.s1wheel, q); }));
+        if (open) { d.sq += dt * 9; while (d.sq >= 1) { d.sq--; Math.random() < 0.6 ? d.steam.emit(-51.5, -66, 5.9, -2.4, 0.4, 2.6, 2.6, [0.95, 0.95, 0.95, 0.5]) : d.steam.emit(-55 - Math.random() * 6, -68.2, 1.6, -0.8, -1.2, 0.5, 1.4, [0.95, 0.95, 0.95, 0.4]); } } d.steam.step(dt);
+        // ---- parachutes: slowly up, then let go
+        for (let i = 0; i < 11; i++) { if (!open) { hideInst(I.chute, i); continue; } const a = (i + 0.5) / 11 * 6.2832, c = (T + i * 7.7) % 34, h = c < 17 ? 1 + 60 * c / 17 : c < 19 ? 61 : c < 27 ? 61 - 60 * ((c - 19) / 8) ** 0.92 : 1; setInst(I.chute, i, 104 + 13 * Math.cos(a), h, -66 + 13 * Math.sin(a), a, 0.62, c < 19 ? 0.62 : 0.72, ['#c0392b', '#2f6ea5', '#d9a441', '#3f7a4f'][i % 4]); }
+        for (let i = 0; i < 4; i++) { const dir = i % 2 ? 1 : -1, u = (T * 3.1 + i * 78) % 300, x = dir > 0 ? -88 + u : 206 - u, k = open ? edgeK(x, 7, -94, 208) : 0; if (k <= 0) hideInst(I.fairtram, i); else setInst(I.fairtram, i, x, 0.06, [-47.8, -53.6, 64.4, 69.8][i], dir > 0 ? 0 : Math.PI, k, k, null); }
+        // ---- people: down the Helicline, round the balconies, round the pool, on the station's platform
+        const P = I.person; let m = 0; const man = (x, h, yy, yaw, i, k = 1) => { if (m < P.count) setInst(P, m++, x, h, yy, yaw, k, k, FCL[i % FCL.length]); };
+        if (busy) {
+          for (let i = 0; i < 58; i++) { const q = (T * 0.0052 + i / 58) % 1, [x, yy, z, a] = this.HEL(q), o = Math.sin(i * 7) * 1.7; man(x + o * Math.cos(a), z + Math.abs(Math.sin(T * 7 + i)) * 0.05, yy + o * Math.sin(a), a + Math.PI / 2, i, clamp01(Math.min(q, 1 - q) * 40)); }
+          if (d.open > 0.02) for (let i = 0; i < 64; i++) { const up = i % 2, a = i / 64 * 6.2832 + (up ? -1 : 1) * T * 0.05, r = (up ? 20.5 : 22.5) + (i % 3) * 0.5; man(r * Math.cos(a), 31.6 + (up ? 6.0 : 0.4), r * Math.sin(a), a + Math.PI, i); }
+          for (let i = 0; i < 66; i++) { const a = i * 2.39996 + (i % 5 ? T * 0.012 * (i % 2 ? 1 : -1) : 0), r = i % 3 ? 53 + (i * 3.7) % 7 : 38.4 + (i % 2); const y0 = r * Math.sin(a); if (r < 45 && a % 6.2832 > 5.8) continue; man(r * Math.cos(a), 0.1, y0, a + (i % 2 ? 1.57 : -1.57), i); }
+        }
+        for (; m < P.count; m++) hideInst(P, m);
+        for (let i = used.car_sub || 0; i < I.car_sub.count; i++) hideInst(I.car_sub, i);
       },
     },
     dutch: {   // New Amsterdam: ships at anchor, the windmill turning, canoes, cows, chimney smoke, and in 1664 four English warships
@@ -1706,6 +1848,27 @@ export function initLife(C) {
         put(a, -73.965, 40.775, 0.9, t > 3.2 && t < 8); put(b, -73.955, 40.715, 0.5, t > 9.8 && t < 17); put(c, -74.14, 40.595, 0.4, t > 9.8 && t < 17); put(d, -73.90, 40.835, 0.5, t > 11.5 && t < 17); put(e, -73.95, 40.645, 0.5, t > 17.6 && t < 21.6); put(f, -73.96, 40.765, 0.7, t > 24);
       };
     },
+    async ellis(m, vs) {   // April 17, 1907, the busiest day of all: walk in with the newcomers, up the stairs and into the great hall
+      const d = DIORAMAS.find(q => q.id === 'ellis'), l1 = vlabel('A barge brings families from their ship', 'dio'), l2 = vlabel('Doctors watch as everyone climbs the stairs', 'dio'), l3 = vlabel('The Registry Room: 200 feet long', 'dio'), l4 = vlabel('11,747 people in one day', 'big');
+      const put = labelOn(d); ELLIS.t = 0; ELLIS.open = false;
+      VIG.ride = { t0: 9.4, t1: 26.6, near: 0.0011, get: camPath(d, [[9.4, 30, -84, 25, 0, 6, 9], [12.4, 10, -50, 11, 0, 6, 8], [15, 0.4, -17, 4.6, 0, 8, 4.6], [17, 0.2, 2.4, 3.5, 0, 15, 6.4], [18.8, 0, 13.4, 8.1, 0, 30, 11.8], [20.6, -2, 21.5, 11.2, 4, 31, 12.6], [22.6, -13, 27, 14.6, 10, 17, 9.4], [25.6, -23.5, 30.2, 16.1, 12, 13, 8.2], [28, -24, 30.4, 16.2, 12, 13, 8.2]], 1.0) };
+      return t => { ELLIS.t = t; ELLIS.open = t > 8.4; const ok = !!(d && d.rise > 0.95);
+        put(l1, 15, -44, 11); put(l2, 0, 11, 9.6); put(l3, 8, 18, 14.2); put(l4, 0, 18, 46);
+        l1.show = ok && t > 3.4 && t < 9.2; l2.show = ok && t > 13.4 && t < 17; l3.show = ok && t > 22.6 && t < 26; l4.show = ok && t > 28.2; };
+    },
+    async worldsfair(m, vs) {   // April 30, 1939: inside the Perisphere, then opening night, when Einstein threw the switch and blew the fuses
+      const d = DIORAMAS.find(q => q.id === 'fair'), l1 = vlabel('Democracity: a town of the future', 'dio'), l2 = vlabel('Albert Einstein is lighting up the fair…', 'dio'), l3 = vlabel('Oops! A short circuit', 'big'), l4 = vlabel('The World of Tomorrow', 'big'), l5 = vlabel('Trylon', 'dio'), l6 = vlabel('Perisphere', 'dio');
+      const put = labelOn(d), [fx, fy] = d.xy; FAIR.t = 0; FAIR.open = false; FAIR.rays = 0; FAIR.dark = false; let eve = 0, lit = 0;
+      const show = skyShow(14, i => [40 + 150 * ((i * 0.618) % 1), -10 + 70 * ((i * 0.37) % 1), 95 + 60 * ((i * 0.77) % 1)], d, 0.055);
+      VIG.ride = { t0: 6.2, t1: 33.5, near: 0.002, get: camPath(d, [[6.2, 66, -205, 66, 0, 0, 36], [9.6, 26, -86, 44, 0, 0, 31], [12.6, 9, -43, 43, 0, 1, 26], [15.4, -11, -33, 38, 2, 3, 23], [18.4, 18, -74, 40, -4, 2, 30], [22, 84, -270, 64, -14, 14, 58], [27.6, 122, -288, 76, 4, 14, 54], [33.5, 200, -236, 96, 74, 10, 22], [36, 206, -240, 98, 74, 10, 22]], 1.25) };
+      return t => { FAIR.t = t; FAIR.open = t > 8 && t < 18.6; const ok = !!(d && d.rise > 0.95);
+        if (!eve && t > 16.6) { eve = 1; look.goTo(2, 4.2); }
+        FAIR.rays = t > 22.4 ? Math.min(10, 1 + Math.floor((t - 22.4) / 0.42)) : 0; FAIR.dark = t > 26.9 && t < 28.9; look.blackout(FAIR.dark ? [fx, fy, 2.3] : null);
+        if (t > 28.9 && !lit) { lit = 1; if (C.fanfare) C.fanfare(); }
+        show(t - 29.2);
+        put(l1, 0, 0, 39); put(l2, -52, 24, 92); put(l3, -20, 0, 74); put(l4, 80, 20, 88); put(l5, -52, 24, 150); put(l6, 6, 0, 66);
+        l5.show = l6.show = ok && t > 2.4 && t < 7; l1.show = ok && t > 11.2 && t < 17; l2.show = ok && t > 20.6 && t < 26.6; l3.show = ok && FAIR.dark; l4.show = ok && t > 31; };
+    },
     async english(m, vs) {   // September 1664: four English warships, a stubborn director with a wooden leg, and a change of flags
       const d = DIORAMAS.find(q => q.id === 'dutch'), l1 = vlabel('Four English warships', 'dio'), l2 = vlabel('Peter Stuyvesant wants to fight. The people do not.', 'dio'), l3 = vlabel('New York', 'big'), l4 = vlabel('New Amsterdam', 'big');
       const put = (L, x, y, z) => { if (!d || !d.root) return; V.set(x, z, -y); d.root.localToWorld(V); L.x = V.x; L.y = -V.z; L.h = V.y; }; let fired = 0;
@@ -1782,7 +1945,7 @@ export function initLife(C) {
   function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t) return m; return null; }
   async function startMoment(m, opts = {}) {
     if (VIG.m) clearVig();
-    look.borrow(m.light || m.snow != null || m.rain != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, dur: 2.6 } : null);
+    look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, dur: 2.6 } : null);
     VIG.m = m; VIG.t = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
     const [tx, ty] = m.xy || ll(...m.ll);
     const off = camera.position.clone().sub(controls.target), d0 = off.length();
@@ -1806,7 +1969,7 @@ export function initLife(C) {
     clearVigObjs();
     if (VIG.m && VIG.m.vig === 'liberty') { libStage.p = null; libStage.green = null; if (libStage.root) libStage.root.scale.set(1, 1, 1); C.refreshLandmarks(); }
     if (VIG.m && VIG.m.vig === 'balldrop') BALL.p = null;
-    PENN.y = null; PENN.eagle = null; PENN.crowd = false; RIDE.s = null; DUTCH.t = null; VIG.ride = null; look.L.sharp = false;
+    PENN.y = null; PENN.eagle = null; PENN.crowd = false; RIDE.s = null; DUTCH.t = null; freeLook(false); ELLIS.t = null; ELLIS.open = false; FAIR.t = null; FAIR.open = false; FAIR.rays = 0; FAIR.dark = false; VIG.ride = null; look.L.sharp = false; look.L.near = 0;
     if (VIG.m && VIG.m.vig === 'tall') C.setLandmarkK(VIG.m.lm.id, null);
   }
   function endMoment() {
@@ -1815,6 +1978,9 @@ export function initLife(C) {
     card.classList.remove('on'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
     C.momentEnded(m, VIG.manual);
   }
+  // the orbit controls never look level or upward, or come very close; a ride has to do both
+  const LIM = { on: false, p: 0, d: 0 };
+  function freeLook(on) { if (on === LIM.on) return; LIM.on = on; document.body.classList.toggle('riding', on); if (on) { LIM.p = controls.maxPolarAngle; LIM.d = controls.minDistance; controls.maxPolarAngle = Math.PI * 0.97; controls.minDistance = 0.01; } else { controls.maxPolarAngle = LIM.p; controls.minDistance = LIM.d; } }
   function updateMoment(now, dt) {
     if (!VIG.m) return;
     VIG.t += dt;
@@ -1839,11 +2005,12 @@ export function initLife(C) {
         controls.target.add(V); camera.position.add(V);
       }
     }
-    look.L.sharp = false;
+    look.L.sharp = false; look.L.near = 0; let riding = false;
     if (VIG.ride && c && !c.user && VIG.t > VIG.ride.t0 && VIG.t < VIG.ride.t1 + 2) {   // riding along: the camera leaves its usual path and comes back to it
       const r = VIG.ride.get(VIG.t), k = smooth(VIG.ride.t0, VIG.ride.t0 + 2.6, VIG.t) * (1 - smooth(VIG.ride.t1 - 0.6, VIG.ride.t1 + 2, VIG.t));
-      if (r && k > 0) { const dir = r.q.clone().sub(r.p).normalize(), far = Math.max(0.28, camera.position.distanceTo(controls.target) * (1 - k)); r.q.copy(r.p).addScaledVector(dir, far); camera.position.lerp(r.p, k); controls.target.lerp(r.q, k); look.L.sharp = k > 0.05; }
+      if (r && k > 0) { const dir = r.q.clone().sub(r.p).normalize(), far = Math.max(0.28, camera.position.distanceTo(controls.target) * (1 - k)); r.q.copy(r.p).addScaledVector(dir, far); camera.position.lerp(r.p, k); controls.target.lerp(r.q, k); look.L.sharp = k > 0.05; if (k > 0.02) { look.L.near = VIG.ride.near || 0; riding = true; } }
     }
+    freeLook(riding);
     if (VIG.upd) { try { VIG.upd(VIG.t); } catch (e) { console.warn(e); VIG.upd = null; } }
     placeLabels();
     if (!VIG.paused) {
