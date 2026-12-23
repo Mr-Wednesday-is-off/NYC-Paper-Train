@@ -3035,4 +3035,647 @@ def m_dio_tsquare():
     ks.done()
 
 
+# ------------------------------------------------------------------ Pennsylvania Station (1910–1966), cut along its spine
+DIO6 = {'d_eagle': '#f4e8da', 'd_pink': '#dcc2b1', 'd_pink2': '#c8a996', 'd_cut': '#b06650', 'd_steelk': '#3f464b', 'd_steelk2': '#59626a', 'd_sky': '#cfe6ea', 'd_monel': '#a3a79c', 'd_monel2': '#8f958b',
+        'di_trav': '#ecdcb9', 'di_trav2': '#dcc79c', 'di_coff': '#c6ae80', 'di_floor': '#d8cdb8', 'di_floor2': '#bfb6a6', 'di_wall': '#e6dac2', 'di_map': '#8fb0b8', 'di_map2': '#c9b57e', 'di_lens': '#b9c4c2',
+        'd_tusc': '#6d2a26', 'd_gold2': '#d9b24a', 'd_brun': '#1f2f2a', 'd_board': '#c9b48a'}
+for k, v in DIO6.items():
+    PALETTE[k] = _lin(v)
+
+
+def arc(cx, z0, r, h, n=16, a0=0.0, a1=math.pi):
+    """Points of a half-ellipse, left to right when a0 = pi: (cx + r cos a, z0 + h sin a)."""
+    return [(cx + r * math.cos(a0 + (a1 - a0) * i / n), z0 + h * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+
+
+def quad(b, m, pts):
+    f = b.bm.faces.new([b.bm.verts.new(p) for p in pts])
+    f.material_index = b._mi(m)
+
+
+def column(b, m, x, y, z0, z1, r, seg=12, cap=True, base=True):   # a plain Doric (or, with a bigger cap, Corinthian) column
+    if base:
+        b.boxz(m, x - r * 1.3, x + r * 1.3, y - r * 1.3, y + r * 1.3, z0, z0 + r * 0.45)
+    b.cyl(m, (x, y, z0 + (r * 0.45 if base else 0)), (x, y, z1 - r * 0.9), r, r * 0.84, seg)
+    if cap:
+        b.cyl(m, (x, y, z1 - r * 0.95), (x, y, z1 - r * 0.45), r * 0.86, r * 1.25, seg)
+        b.boxz(m, x - r * 1.35, x + r * 1.35, y - r * 1.35, y + r * 1.35, z1 - r * 0.45, z1)
+
+
+def eagle(b, m, x, y, z, s, face=1):   # a stone eagle with half-folded wings, facing +X (face = 1)
+    f = face
+    b.box(m, x, y, z + 0.18 * s, 1.0 * s, 1.0 * s, 0.36 * s)
+    b.ico(m, (x, y, z + 1.0 * s), 0.52 * s, 1, 0.8, 0.8, 1.35)
+    b.ico(m, (x + 0.24 * s * f, y, z + 1.72 * s), 0.25 * s, 1)
+    b.cyl(m, (x + 0.38 * s * f, y, z + 1.72 * s), (x + 0.66 * s * f, y, z + 1.62 * s), 0.11 * s, 0.01, 5)
+    for w in (-1, 1):
+        pts = [(0.0, 1.55), (0.55, 1.75), (1.05, 1.35), (1.0, 0.75), (0.7, 0.3), (0.3, 0.35)]
+        poly = [(y + w * u * s, z + v * s) for u, v in pts]
+        b.prism(m, poly if w > 0 else poly[::-1], x - 0.18 * s, x + 0.12 * s, axes='yzx')
+
+
+@model('penn_eagle')
+def m_penn_eagle():   # one of the station's big granite eagles, about 2 m, slung for the crane
+    b = B('eagle')
+    eagle(b, 'd_eagle', 0, 0, 0, 1.25)
+    for a in (-1, 1):
+        for c in (-1, 1):
+            b.bar('d_steelk', (a * 0.6, c * 0.6, 0.0), (0, 0, 4.2), 0.07)
+    b.done()
+
+
+@model('dd1')
+def m_dd1():   # the Pennsylvania's DD1 of 1910: two boxy electric halves, side rods and spoked drivers (about 20 m)
+    b = B('loco')
+    for s in (-1, 1):
+        xa, xb = sorted((s * 0.25, s * 9.6))
+        b.prism('tint', [(-1.45, 1.35), (1.45, 1.35), (1.45, 3.5), (1.0, 3.95), (-1.0, 3.95), (-1.45, 3.5)], xa, xb, axes='yzx')
+        b.boxz('roofd', xa + 0.3, xb - 0.3, -0.95, 0.95, 3.93, 4.05)
+        b.boxz('under', xa + 0.1, xb - 0.1, -1.3, 1.3, 0.75, 1.36)
+        window_row(b, xa + 1.0, xb - 1.0, 2.35, 3.2, 1.45, 4, 'win', 0.9)
+        for x in (2.6, 5.0):
+            for y in (-1.02, 1.02):
+                b.cyl('iron', (s * x, y - 0.08, 0.92), (s * x, y + 0.08, 0.92), 0.9, None, 14)
+                b.cyl('steel', (s * x, y - 0.12, 0.92), (s * x, y + 0.12, 0.92), 0.22, None, 8)
+        for x in (7.2, 8.7):
+            for y in (-1.0, 1.0):
+                b.cyl('iron', (s * x, y - 0.07, 0.46), (s * x, y + 0.07, 0.46), 0.45, None, 10)
+        for y in (-1.24, 1.24):
+            b.boxz('steel', *sorted((s * 1.2, s * 5.6)), y - 0.05, y + 0.05, 0.84, 1.0)
+        b.boxz('d_win', s * 9.6 - 0.04, s * 9.6 + 0.04, -1.1, -0.35, 2.5, 3.25)
+        b.boxz('d_win', s * 9.6 - 0.04, s * 9.6 + 0.04, 0.35, 1.1, 2.5, 3.25)
+        b.cyl('d_bulb', (s * 9.6, 0, 3.6), (s * 9.85, 0, 3.6), 0.2, None, 8)
+    b.boxz('under', -0.3, 0.3, -1.1, 1.1, 0.8, 3.4)
+    b.done()
+
+
+@model('gg1')
+def m_gg1():   # the GG1 of 1935: a streamlined double-ender in Brunswick green with five gold stripes (about 24 m)
+    b = B('loco')
+    L = 12.1
+    # cross-sections from the middle out to a nose: (x, half width at the sill, half width at the top, sill z, top z)
+    S = [(0.0, 1.55, 1.3, 1.0, 4.45), (2.3, 1.55, 1.3, 1.0, 4.45), (2.75, 1.52, 1.0, 1.0, 3.5), (8.2, 1.42, 0.85, 1.0, 3.2), (11.0, 1.2, 0.62, 1.0, 2.85), (L, 0.72, 0.35, 1.05, 2.3)]
+    for s in (-1, 1):
+        rings = []
+        for x, w0, w1, z0, z1 in S:
+            ring = [(-w0, z0), (-w0, z0 + (z1 - z0) * 0.55), (-w1, z1 - 0.12), (-w1 * 0.55, z1), (w1 * 0.55, z1), (w1, z1 - 0.12), (w0, z0 + (z1 - z0) * 0.55), (w0, z0)]
+            rings.append([b.bm.verts.new((s * x, y, z)) for y, z in ring])
+        mi = b._mi('tint')
+        for A, C2 in zip(rings, rings[1:]):
+            for k in range(8):
+                f = b.bm.faces.new([A[k], A[(k + 1) % 8], C2[(k + 1) % 8], C2[k]])
+                f.material_index = mi
+        f = b.bm.faces.new(rings[-1])
+        f.material_index = mi
+        for y in (-1, 1):   # five gold stripes sweeping along the side to the nose
+            for j in range(5):
+                z = 1.72 + j * 0.13
+                for (xa, wa), (xb, wb) in zip([(0, 1.56), (2.6, 1.55), (8.2, 1.44), (10.6, 1.27)], [(2.6, 1.55), (8.2, 1.44), (10.6, 1.27), (11.7, 0.95)]):
+                    b.bar('d_gold2', (s * xa, y * wa, z), (s * xb, y * wb, z), 0.055)
+        for x in (0.75, 1.75):
+            for y in (-1, 1):
+                b.boxz('win', s * x - 0.36, s * x + 0.36, *sorted((y * 1.38, y * 1.6)), 3.0, 3.75)
+        for y in (-0.55, 0.55):
+            b.boxz('d_win', s * 2.42 - 0.12, s * 2.42 + 0.12, y - 0.36, y + 0.36, 3.65, 4.2)
+        b.cyl('d_bulb', (s * (L - 0.35), 0, 2.3), (s * (L + 0.06), 0, 2.3), 0.2, None, 8)
+        for x in (1.6, 3.8, 6.0):
+            for y in (-1.02, 1.02):
+                b.cyl('iron', (s * x, y - 0.08, 0.74), (s * x, y + 0.08, 0.74), 0.72, None, 12)
+        for x in (8.4, 10.2):
+            for y in (-1.0, 1.0):
+                b.cyl('iron', (s * x, y - 0.07, 0.46), (s * x, y + 0.07, 0.46), 0.45, None, 10)
+        b.boxz('under', *sorted((s * 0.2, s * 11.2)), -1.0, 1.0, 0.55, 1.02)
+        b.bar('steel', (s * 5.4, -0.6, 3.35), (s * 7.6, 0, 3.75), 0.07)   # pantograph, folded
+        b.bar('steel', (s * 5.4, 0.6, 3.35), (s * 7.6, 0, 3.75), 0.07)
+    b.done()
+
+
+@model('coach')
+def m_coach():   # an all-steel passenger coach with a clerestory roof (the P70 of 1907 on), about 24 m
+    b, L, W = B('car'), 23.6, 2.95
+    b.boxz('tint', -L / 2, L / 2, -W / 2, W / 2, 1.05, 3.45)
+    b.prism('roofd', [(-1.55, 3.45), (1.55, 3.45), (1.15, 3.75), (0.8, 3.82), (0.8, 4.2), (-0.8, 4.2), (-0.8, 3.82), (-1.15, 3.75)], -L / 2 - 0.1, L / 2 + 0.1, axes='yzx')
+    window_row(b, -L / 2 + 1.9, L / 2 - 1.9, 2.15, 2.95, W / 2, 18, 'win', 0.42)
+    b.boxz('under', -L / 2 + 0.2, L / 2 - 0.2, -W / 2 + 0.25, W / 2 - 0.25, 0.7, 1.05)
+    for s in (-1, 1):
+        b.boxz('under', s * (L / 2 - 3.9), s * (L / 2 - 1.1), -1.0, 1.0, 0.25, 0.75)
+        for x in (1.6, 3.4):
+            for y in (-1.02, 1.02):
+                b.cyl('iron', (s * (L / 2 - x), y - 0.06, 0.45), (s * (L / 2 - x), y + 0.06, 0.45), 0.44, None, 9)
+        b.boxz('door', s * L / 2 - 0.04, s * L / 2 + 0.04, -0.45, 0.45, 1.05, 3.1)
+    b.done()
+
+
+@model('mp54')
+def m_mp54():   # the Long Island Rail Road's steel electric car with round "owl eye" end windows, about 19.6 m
+    b, L, W = B('car'), 19.2, 2.95
+    b.boxz('tint', -L / 2, L / 2, -W / 2, W / 2, 1.05, 3.4)
+    b.prism('roofd', [(-1.52, 3.4), (1.52, 3.4), (1.2, 3.72), (0.6, 3.9), (-0.6, 3.9), (-1.2, 3.72)], -L / 2 - 0.05, L / 2 + 0.05, axes='yzx')
+    window_row(b, -L / 2 + 1.7, L / 2 - 1.7, 2.1, 2.95, W / 2, 14, 'win', 0.42)
+    b.boxz('under', -L / 2 + 0.2, L / 2 - 0.2, -W / 2 + 0.25, W / 2 - 0.25, 0.7, 1.05)
+    for s in (-1, 1):
+        for y in (-0.95, 0.95):
+            b.cyl('d_win', (s * L / 2 - 0.05, y, 2.65), (s * L / 2 + 0.05, y, 2.65), 0.33, None, 12)
+        b.boxz('door', s * L / 2 - 0.04, s * L / 2 + 0.04, -0.42, 0.42, 1.05, 3.05)
+        b.cyl('d_bulb', (s * L / 2 - 0.05, 0, 3.55), (s * L / 2 + 0.16, 0, 3.55), 0.17, None, 8)
+        for x in (1.7, 3.5):
+            for y in (-1.02, 1.02):
+                b.cyl('iron', (s * (L / 2 - x), y - 0.06, 0.45), (s * (L / 2 - x), y + 0.06, 0.45), 0.44, None, 9)
+    b.done()
+
+
+@model('crane')
+def m_crane():   # a crawler crane with a lattice boom reaching along +X; the hook hangs at x = 21
+    b = B('crane')
+    for y in (-1.9, 1.9):
+        b.boxz('iron', -2.8, 2.8, y - 0.45, y + 0.45, 0, 1.1)
+    b.boxz('under', -2.2, 2.2, -1.5, 1.5, 0.9, 1.5)
+    b.boxz('tint', -3.6, 2.2, -1.7, 1.7, 1.5, 4.0)
+    b.boxz('win', 0.9, 2.26, -1.76, -0.3, 2.5, 3.7)
+    b.boxz('roofd', -3.7, 2.3, -1.8, 1.8, 4.0, 4.25)
+    p0, p1 = Vector((2.0, 0, 2.2)), Vector((21.0, 0, 34.0))
+    n = 11
+    for y, z in ((-0.7, 0), (0.7, 0), (-0.7, 1.3), (0.7, 1.3)):
+        b.bar('tint', p0 + Vector((-z * 0.8, y, z * 0.5)), p1 + Vector((-z * 0.25, y * 0.4, z * 0.15)), 0.24)
+    for i in range(n):
+        a, c = p0.lerp(p1, i / n), p0.lerp(p1, (i + 1) / n)
+        k0, k1 = 1 - 0.6 * i / n, 1 - 0.6 * (i + 1) / n
+        for y in (-1, 1):
+            b.bar('tint', a + Vector((0, 0.7 * y * k0, 0)), c + Vector((-1.04 * k1, 0.7 * y * k1, 0.65 * k1)), 0.13)
+        b.bar('tint', a + Vector((0, -0.7 * k0, 0)), c + Vector((0, 0.7 * k1, 0)), 0.12)
+    b.bar('d_steelk', (-3.0, 0, 4.2), p1, 0.1)
+    b.done()
+
+
+@model('dio_penn')
+def m_dio_penn():
+    """Pennsylvania Station as it stood from 1910 to 1963, sliced open just south of its centre line and seen from 31st Street.
+    Street level is Z = 0. X runs east (32nd Street's line): Eighth Avenue at the left end, Seventh Avenue at the right.
+    Parts named a1_ … a8_ come up in 1908–1910 and come down again in 1963–1966; the app lowers a ragged cutting height over each."""
+    import random
+    r = random.Random(1910)
+    X0, X1, Y0, Y1, BOT = -142.0, 142.0, -17.0, 70.0, -18.0
+    RAIL, PLAT, FLR, CEIL = -13.7, -12.5, -5.5, -6.3
+    W0, W1 = -120.0, 120.0
+    cloth = lambda i: CLOTHS[i % len(CLOTHS)]
+
+    base = B('base')
+    base.boxz('d_rock2', X0, X1, Y0, Y1, BOT, BOT + 0.6)
+    base.boxz('d_rock', X0, X1, Y0, Y1, BOT + 0.6, RAIL - 0.3)
+    for k in range(40):
+        base.box('d_rock2', r.uniform(X0 + 6, X1 - 6), Y0 - 0.02, r.uniform(BOT + 1.2, RAIL - 0.9), r.uniform(4, 9), 0.1, 0.2, 0, r.uniform(-0.2, 0.2))
+    base.boxz('d_ash', X0, X1, Y0, 24.0, RAIL - 0.3, RAIL - 0.12)          # ballast
+    base.boxz('d_rock2', X0, X1, 24.0, Y1, RAIL - 0.3, CEIL)               # the far tracks are left in the dark
+    for sx, x_in in ((-1, W0), (1, W1)):                                    # earth under the avenues, with the tunnels' mouths below
+        xa, xb = sorted((sx * 142.0, x_in - sx * 1.2))
+        base.boxz('d_rock', xa, xb, Y0, 24.0, CEIL - 1.2, -9.4 + 1.0)
+        base.boxz('d_soil', xa, xb, Y0, Y1, CEIL - 0.1, -0.3)
+        base.boxz('d_ash', xa, xb, Y0 - 0.05, 24.0, CEIL - 1.9, CEIL - 1.1)
+    base.boxz('d_cut', W0, W1, Y0, Y1, CEIL, FLR - 0.02)                   # the floor everything stands on
+    base.boxz('d_steelk', W0, W1, Y0 - 0.03, Y0 + 0.4, CEIL - 0.55, CEIL)
+    base.boxz('d_asph', X0, W0 - 3.6, Y0, Y1, -0.3, 0.02)
+    base.boxz('d_asph', W1 + 7.6, X1, Y0, Y1, -0.3, 0.02)
+    base.boxz('d_walk', W0 - 6.2, W0, Y0, Y1, -0.3, 0.17)
+    base.boxz('d_walk', W1, W1 + 8.4, Y0, Y1, -0.3, 0.17)
+    for x, rad in ((-133, 0.5), (-126.5, 0.34), (126, 0.45), (131, 0.3)):
+        base.cyl('d_iron', (x, Y0 - 0.12, -1.3), (x, Y0 + 0.4, -1.3), rad, None, 12)
+        base.cyl('d_soil2', (x, Y0 - 0.16, -1.3), (x, Y0 + 0.4, -1.3), rad * 0.62, None, 12)
+    for x in (133.2, 137.4, -133.6, -137.8):                                # streetcar tracks on the avenues
+        for d in (-0.72, 0, 0.72):
+            base.boxz('d_rail', x + d - 0.06, x + d + 0.06, Y0, Y1, 0.02, 0.05)
+    for y in range(-12, 70, 13):
+        for x in (W1 + 7.6, W0 - 5.4):
+            base.cyl('d_iron', (x, y, 0.16), (x, y, 5.4), 0.13, 0.08, 6)
+            for dy in (-0.75, 0.75):
+                base.bar('d_iron', (x, y, 4.9), (x, y + dy, 5.2), 0.09)
+                base.sphere('d_lamp', (x, y + dy, 5.55), 0.42, 8, 6)
+    base.done()
+
+    # ---- tracks and platforms, 45 feet down
+    tr = B('tracks')
+    P = [(Y0, -11.7), (-2.9, 3.1), (11.9, 17.9)]
+    for y0, y1 in P:
+        tr.boxz('di_floor2', W0 + 4, W1 - 4, y0, y1, RAIL - 0.1, PLAT)
+        tr.boxz('d_white', W0 + 4, W1 - 4, y1 - 0.4, y1, PLAT, PLAT + 0.03)
+        for i in range(24):
+            x = W0 + 8 + i * 9.74
+            yc = (y0 + y1) / 2 if y0 > Y0 else y0 + 0.5
+            tr.boxz('d_steelk', x - 0.18, x + 0.18, yc - 0.18, yc + 0.18, PLAT, CEIL)
+            tr.boxz('d_steelk', x - 0.5, x + 0.5, yc - 0.3, yc + 0.3, CEIL - 0.5, CEIL)
+            if i % 2 == 0:
+                tr.sphere('d_lamp', (x + 4.8, yc, CEIL - 0.7), 0.3, 8, 5)
+    TR = (-9.4, -5.2, 5.4, 9.6)
+    for y in TR:
+        for d in (-0.72, 0.72):
+            tr.boxz('d_rail', X0, X1, y + d - 0.07, y + d + 0.07, RAIL - 0.12, RAIL)
+        for i in range(142):
+            tr.boxz('d_wood', X0 + 0.5 + i * 2.0, X0 + 0.95 + i * 2.0, y - 1.3, y + 1.3, RAIL - 0.16, RAIL - 0.08)
+    for x in range(-114, 118, 12):                                          # rows of columns between the tracks
+        tr.boxz('d_steelk', x - 0.2, x + 0.2, -7.5, -7.1, RAIL, CEIL)
+        tr.boxz('d_steelk', x - 0.2, x + 0.2, 7.3, 7.7, RAIL, CEIL)
+    def flight(b, m, x0, z0, x1, z1, y0, y1, rail=True):                     # a flight of steps
+        n = max(4, int(abs(z0 - z1) / 0.36))
+        for i in range(n):
+            xa, xb = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+            zt = z0 + (z1 - z0) * (i + (1 if z1 < z0 else 0)) / n
+            b.boxz(m, min(xa, xb), max(xa, xb), y0, y1, min(z0, z1) - 0.0 if m.startswith('di_') else zt - 0.5, zt)
+        if rail:
+            for y in (y0, y1):
+                b.bar('d_steelk', (x0, y, z0 + 0.95), (x1, y, z1 + 0.95), 0.1)
+                b.bar('d_steelk', (x0, y, z0 - 0.35), (x1, y, z1 - 0.35), 0.3)
+    STAIRS = [(-68, -54), (-42, -28), (-40, -54)]                           # concourse stairs down to the front platform
+    flight(tr, 'd_steelk2', -66, FLR, -54, PLAT, -16.2, -13.4)
+    flight(tr, 'd_steelk2', -28, FLR, -40, PLAT, -16.2, -13.4)
+    flight(tr, 'd_steelk2', -60, FLR, -48, PLAT, -1.6, 1.8)
+    tr.done()
+    fl = B('floor')                                                         # the waiting-room and concourse floor
+    fl.boxz('di_floor', -18, 120, Y0 + 0.02, 66, FLR - 0.02, FLR)
+    for i in range(6):
+        for j in range(12):
+            if (i + j) % 2 == 0:
+                fl.boxz('di_floor2', -16 + i * 5.4, -16 + (i + 1) * 5.4, -16 + j * 5.33, -16 + (j + 1) * 5.33, FLR, FLR + 0.02)
+    fl.boxz('di_lens', -76, -18, Y0 + 0.02, 48, FLR - 0.02, FLR)            # glass-block lights in the concourse floor
+    for i in range(15):
+        fl.boxz('d_steelk2', -76 + i * 4.14 - 0.09, -76 + i * 4.14 + 0.09, Y0, 48, FLR, FLR + 0.03)
+    for j in range(17):
+        fl.boxz('d_steelk2', -76, -18, -16 + j * 4 - 0.09, -16 + j * 4 + 0.09, FLR, FLR + 0.03)
+    fl.boxz('di_floor', -120, -76, Y0 + 0.02, 66, FLR - 0.02, FLR)
+    for xa, xb, ya, yb in ((-66.5, -54.5, -16.4, -13.2), (-40, -28, -16.4, -13.2), (-60.5, -49, -1.8, 2.0)):   # stairwells, with railings
+        fl.boxz('under', xa, xb, ya, yb, FLR, FLR + 0.05)
+        for y in (ya, yb):
+            fl.bar('d_steelk', (xa, y, FLR + 1.0), (xb, y, FLR + 1.0), 0.1)
+            for i in range(5):
+                x = xa + (xb - xa) * i / 4
+                fl.bar('d_steelk', (x, y, FLR), (x, y, FLR + 1.0), 0.08)
+        fl.boxz('d_steelk', xa + 1, xa + 1.2, (ya + yb) / 2 - 1.3, (ya + yb) / 2 + 1.3, FLR + 2.2, FLR + 3.2)   # the gate's train board
+        fl.boxz('d_white', xa + 0.95, xa + 1.0, (ya + yb) / 2 - 1.1, (ya + yb) / 2 + 1.1, FLR + 2.35, FLR + 3.05)
+        for s in (-1.3, 1.3):
+            fl.bar('d_steelk', (xa + 1.1, (ya + yb) / 2 + s, FLR), (xa + 1.1, (ya + yb) / 2 + s, FLR + 3.2), 0.12)
+    fl.done()
+
+    # ---- the main waiting room: three groin-vaulted bays, 150 ft high, after the Baths of Caracalla (two bays are shown)
+    RX, ZS, H = 16.4, 21.4, 16.8
+    BAYS = [(-16.0, 16.0), (16.0, 48.0)]
+    OUT = 17.8
+    vt = B('a3_vault')
+    n = 26
+    for ya, yb in BAYS:
+        ym, ry = (ya + yb) / 2, (yb - ya) / 2
+        def z(u, v):
+            return ZS + H * max(math.sqrt(max(0, 1 - u * u)), math.sqrt(max(0, 1 - v * v)))
+        G = [[vt.bm.verts.new((RX * math.sin(math.pi / 2 * (2 * i / n - 1)), ym + ry * math.sin(math.pi / 2 * (2 * j / n - 1)), z(math.sin(math.pi / 2 * (2 * i / n - 1)), math.sin(math.pi / 2 * (2 * j / n - 1))))) for j in range(n + 1)] for i in range(n + 1)]
+        mr, mc = vt._mi('di_trav'), vt._mi('di_coff')
+        for i in range(n):
+            for j in range(n):
+                f = vt.bm.faces.new([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]])
+                edge = abs(i - j) <= 0 or abs(i + j - n + 1) <= 0
+                f.material_index = mr if edge or i % 2 == 0 or j % 2 == 0 or i in (0, n - 1) or j in (0, n - 1) else mc
+    main = [(-OUT - 0.7, 39.7), (0, 46.6), (OUT + 0.7, 39.7), (OUT + 0.7, 39.0), (0, 45.8), (-OUT - 0.7, 39.0)]
+    vt.prism('d_monel', main, Y0, 49.4, axes='xzy')
+    for ya, yb in BAYS:
+        ym = (ya + yb) / 2
+        vt.prism('d_monel', [(ym - 16, 39.2), (ym, 45.7), (ym + 16, 39.2), (ym + 16, 38.7), (ym, 45.0), (ym - 16, 38.7)], -OUT - 0.7, OUT + 0.7, axes='yzx')
+    for i in range(33):                                                      # standing seams on the roof
+        y = Y0 + 1 + i * 2.0
+        for s in (-1, 1):
+            vt.bar('d_monel2', (0, y, 46.66), (s * (OUT + 0.6), y, 39.76), 0.12)
+    ring = [(-OUT, 21.0), (-OUT, 39.4), (0, 46.0), (OUT, 39.4), (OUT, 21.0), (RX, 21.0)] + arc(0, ZS, RX, H, 24)[0:] + [(-RX, 21.0)]
+    vt.prism('d_cut', ring, Y0 - 0.02, Y0 + 0.7, axes='xzy')
+    vt.done()
+
+    wl = B('a4_hall')
+    for s in (-1, 1):                                                        # side walls: big arched openings below, thermal windows above
+        xa, xb = sorted((s * RX, s * OUT))
+        for k, (ya, yb) in enumerate(BAYS):
+            ym = (ya + yb) / 2
+            aw, ah = (6.4, 12.4) if (s < 0 or k == 0) else (0, 0)
+            low = [(ya, FLR), (ya, ZS), (yb, ZS), (yb, FLR)]
+            if aw:
+                low += [(ym + aw, FLR), (ym + aw, FLR + ah - aw)] + arc(ym, FLR + ah - aw, aw, aw, 10)[1:-1] + [(ym - aw, FLR + ah - aw), (ym - aw, FLR)]
+            wl.prism('di_wall', low[::-1], xa, xb, axes='yzx')
+            up = [(ya, ZS), (ya, 39.2), (ym, 44.9), (yb, 39.2), (yb, ZS)] + arc(ym, ZS, 14.4, 15.0, 18)
+            wl.prism('d_pink', up[::-1], *( (xa + 0.35, xb) if s > 0 else (xa, xb - 0.35)), axes='yzx')
+            inn = [(ya, ZS), (ya, ZS + 17.4), (yb, ZS + 17.4), (yb, ZS)] + arc(ym, ZS, 14.4, 15.0, 18)
+            wl.prism('di_trav2', inn[::-1], *((xa, xa + 0.35) if s > 0 else (xb - 0.35, xb)), axes='yzx')
+            for dy in (-4.9, 4.9):                                           # the two stone mullions of each thermal window
+                wl.boxz('di_trav', xa + 0.2, xb - 0.2, ym + dy - 0.55, ym + dy + 0.55, ZS, ZS + 13.8)
+            wl.boxz('di_trav', xa + 0.2, xb - 0.2, ym - 14, ym + 14, ZS - 0.2, ZS + 0.5)
+            fx = s * (RX - 0.12)                                              # the wall panels: great maps painted by Jules Guerin
+            for dy, wd in ((-11.4, 3.2), (11.4, 3.2)):
+                wl.boxz('di_map', *sorted((fx, s * RX)), ym + dy - wd, ym + dy + wd, 9.8, 17.6)
+                for q in range(5):
+                    wl.box('di_map2', fx - s * 0.02, ym + dy + r.uniform(-2, 2), r.uniform(11, 16.6), 0.1, r.uniform(1.2, 3.0), r.uniform(0.8, 2.0))
+            wl.boxz('di_trav2', *sorted((s * (RX - 0.7), s * RX)), ya, yb, 18.6, 19.6)
+            wl.boxz('di_trav2', *sorted((s * (RX - 0.5), s * RX)), ya, yb, 7.6, 8.3)
+        for y in (-16.0, 16.0, 48.0):                                        # the great Corinthian columns and their blocks of entablature
+            if y > -16:
+                yy = y - (1.8 if y > 40 else 0)
+                x = s * (RX - 1.9)
+                wl.boxz('di_trav2', x - 1.7, x + 1.7, yy - 1.7, yy + 1.7, FLR, FLR + 2.6)
+                wl.cyl('di_trav', (x, yy, FLR + 2.6), (x, yy, 14.4), 1.22, 1.05, 14)
+                wl.cyl('di_trav2', (x, yy, 14.4), (x, yy, 16.8), 1.05, 1.6, 10)
+                wl.boxz('di_trav2', x - 1.75, x + 1.75, yy - 1.75, yy + 1.75, 16.8, 17.3)
+                wl.boxz('di_trav', *sorted((s * RX, x - s * 1.8)), yy - 1.8, yy + 1.8, 17.3, ZS)
+            if y > -16:
+                wl.boxz('d_pink', *sorted((s * OUT, s * (OUT + 1.3))), y - 1.7, y + 1.7, 20.8, 38.4)   # buttresses outside
+    north = [(-OUT, FLR), (-OUT, 39.4), (0, 46.0), (OUT, 39.4), (OUT, FLR), (RX, FLR), (RX, ZS)] + arc(0, ZS, RX * 0.88, H * 0.88, 18) + [(-RX, ZS), (-RX, FLR)]
+    wl.prism('d_pink', north, 48.4, 49.2, axes='xzy')
+    wl.boxz('di_wall', -RX, RX, 48.0, 49.0, FLR, ZS)
+    wl.prism('di_trav2', [(-RX, ZS), (-RX, ZS + 17)] + [(RX, ZS + 17), (RX, ZS)] + arc(0, ZS, RX * 0.88, H * 0.88, 18), 48.0, 48.4, axes='xzy')
+    for dx in (-4.9, 4.9):
+        wl.boxz('di_trav', dx - 0.55, dx + 0.55, 48.0, 49.1, ZS, ZS + 13.6)
+    wl.boxz('di_map', -5.6, 5.6, 47.86, 48.0, 9.4, 17.8)
+    for q in range(9):
+        wl.box('di_map2', r.uniform(-4, 4), 47.84, r.uniform(10.6, 16.8), r.uniform(1.2, 3.4), 0.1, r.uniform(0.8, 2.2))
+    wl.boxz('di_trav2', -RX, RX, 47.3, 48.0, 18.6, 19.6)
+    wl.boxz('di_trav2', -RX, RX, 47.5, 48.0, 7.6, 8.3)
+    arch_wall(wl, 'under', -14, 14, 47.99, FLR, FLR, 5, 3.6, 8.0, 0.1, -1)
+    for s in (-1, 1):                                                        # the cut faces of the walls
+        wl.boxz('d_cut', *sorted((s * RX, s * OUT)), Y0 - 0.02, Y0 + 1.0, FLR, 21.0)
+    for y in (-9, 9, 25, 40):                                                # bronze lamp standards
+        for x in (-8.5, 8.5):
+            wl.cyl('d_iron', (x, y, FLR), (x, y, FLR + 6.4), 0.2, 0.12, 8)
+            wl.cyl('d_iron', (x, y, FLR), (x, y, FLR + 0.7), 0.7, 0.4, 8)
+            for a in range(5):
+                aa = a * math.pi * 2 / 5
+                wl.sphere('d_lamp', (x + 0.85 * math.cos(aa), y + 0.85 * math.sin(aa), FLR + 6.6), 0.33, 7, 5)
+            wl.sphere('d_lamp', (x, y, FLR + 7.4), 0.42, 8, 6)
+    for x in (-10.5, 10.5):                                                  # ticket offices along the sides
+        wl.boxz('d_wood', x - 1.6, x + 1.6, 20, 44, FLR, FLR + 3.4)
+        for j in range(8):
+            wl.boxz('d_shop', *sorted((x - math.copysign(1.62, x), x - math.copysign(1.7, x))), 21 + j * 2.9, 22.7 + j * 2.9, FLR + 1.2, FLR + 2.7)
+    wl.boxz('d_wood', -2.2, 2.2, 1.0, 5.4, FLR, FLR + 1.3)                   # the information desk
+    wl.boxz('d_white', -1.6, 1.6, 1.6, 4.8, FLR + 2.6, FLR + 3.3)
+    for a in (-1.5, 1.5):
+        for c in (1.7, 4.7):
+            wl.bar('d_iron', (a, c, FLR + 1.3), (a, c, FLR + 2.6), 0.12)
+    wl.done()
+
+    # ---- the concourse: glass vaults on bare steel
+    CX = [-76.0, -60.0, -34.0, -18.0]
+    ZC = [(6.0, 8.2), (6.0, 14.2), (6.0, 8.2)]
+    st = B('a5_steel')
+    gl = B('a2_glass')
+    ROWS = [-16.2, 0.0, 16.0, 32.0, 47.6]
+    for yi, y in enumerate(ROWS):
+        for x in CX:                                                         # lattice columns
+            hw = 0.55
+            for dx in (-hw, hw):
+                for dy in (-hw, hw):
+                    st.bar('d_steelk', (x + dx, y + dy, FLR), (x + dx, y + dy, 6.6), 0.16)
+            m = 6
+            for i in range(m):
+                za, zb = FLR + 12.1 * i / m, FLR + 12.1 * (i + 1) / m
+                st.bar('d_steelk2', (x - hw, y - hw, za), (x + hw, y - hw, zb), 0.09)
+                st.bar('d_steelk2', (x + hw, y - hw, za), (x - hw, y - hw, zb), 0.09)
+                st.bar('d_steelk2', (x + hw, y - hw, za), (x + hw, y + hw, zb), 0.09)
+            st.boxz('d_steelk', x - 0.8, x + 0.8, y - 0.8, y + 0.8, FLR, FLR + 0.7)
+        for (xa, xb), (z0, hh) in zip(zip(CX, CX[1:]), ZC):                   # the big latticed arches
+            cx, rr = (xa + xb) / 2, (xb - xa) / 2
+            nn = 18 if hh > 10 else 12
+            A1, A2 = arc(cx, z0, rr, hh, nn), arc(cx, z0, rr - 1.15, hh - 1.15, nn)
+            for i in range(nn):
+                st.bar('d_steelk', (A1[i][0], y, A1[i][1]), (A1[i + 1][0], y, A1[i + 1][1]), 0.26)
+                st.bar('d_steelk', (A2[i][0], y, A2[i][1]), (A2[i + 1][0], y, A2[i + 1][1]), 0.2)
+                a, c = (A1[i], A2[i + 1]) if i % 2 else (A2[i], A1[i + 1])
+                st.bar('d_steelk2', (a[0], y, a[1]), (c[0], y, c[1]), 0.12)
+    for (xa, xb), (z0, hh) in zip(zip(CX, CX[1:]), ZC):
+        cx, rr = (xa + xb) / 2, (xb - xa) / 2
+        nn = 14 if hh > 10 else 10
+        A = arc(cx, z0, rr, hh, nn)
+        for k in range(16):                                                  # light ribs between them
+            y = -16.2 + k * 4.0 + 2.0
+            for i in range(nn):
+                st.bar('d_steelk2', (A[i][0], y, A[i][1]), (A[i + 1][0], y, A[i + 1][1]), 0.12)
+        for i in range(1, nn):
+            st.bar('d_steelk2', (A[i][0], Y0 + 0.4, A[i][1]), (A[i][0], 47.6, A[i][1]), 0.12)
+        for i in range(nn):
+            quad(gl, 'd_sky', [(A[i][0], Y0 + 0.1, A[i][1] + 0.12), (A[i + 1][0], Y0 + 0.1, A[i + 1][1] + 0.12), (A[i + 1][0], 47.9, A[i + 1][1] + 0.12), (A[i][0], 47.9, A[i][1] + 0.12)])
+        quad(gl, 'd_sky', [(x, 47.9, zz) for x, zz in arc(cx, z0, rr, hh, nn)])
+    for x in CX:
+        st.boxz('d_steelk', x - 0.35, x + 0.35, Y0 + 0.2, 48, 5.6, 6.5)
+    for x in (-72, -50, -44, -22):                                           # clocks and hanging lamps
+        st.bar('d_steelk', (x, 8, 5.5), (x, 8, 1.6), 0.08)
+        st.sphere('d_lamp', (x, 8, 1.3), 0.5, 8, 6)
+        st.bar('d_steelk', (x, 24, 5.5), (x, 24, 1.6), 0.08)
+        st.sphere('d_lamp', (x, 24, 1.3), 0.5, 8, 6)
+    for x in (-47.0,):
+        st.cyl('d_white', (x, -0.5, 3.4), (x, -0.95, 3.4), 1.5, None, 18)
+        st.cyl('d_steelk', (x, -0.4, 3.4), (x, -0.55, 3.4), 1.75, None, 18)
+        st.boxz('d_steelk', x - 0.06, x + 0.06, -1.0, -0.95, 3.4, 4.5)
+        st.boxz('d_steelk', x, x + 0.8, -1.0, -0.95, 3.34, 3.46)
+        st.bar('d_steelk', (x, -0.5, 5.0), (x, -0.5, 19.0), 0.1)
+    st.done()
+    for s in (-1, 1):                                                        # glass in the waiting room's thermal windows
+        for ya, yb in BAYS:
+            ym = (ya + yb) / 2
+            quad(gl, 'd_sky', [(s * (RX + 0.7), y, zz) for y, zz in arc(ym, ZS, 14.4, 15.0, 18)])
+    quad(gl, 'd_sky', [(x, 48.7, zz) for x, zz in arc(0, ZS, RX * 0.88, H * 0.88, 18)])
+    for s in (-1, 1):
+        for ya, yb in BAYS:
+            ym = (ya + yb) / 2
+            for zz in (ZS + 4, ZS + 8, ZS + 12):
+                hw = 14.4 * math.sqrt(max(0, 1 - ((zz - ZS) / 15.0) ** 2))
+                gl.boxz('d_steelk2', s * (RX + 0.7) - 0.07, s * (RX + 0.7) + 0.07, ym - hw, ym + hw, zz - 0.09, zz + 0.09)
+            for q in range(-8, 9):
+                y = q * 1.63
+                zt = 15.0 * math.sqrt(max(0, 1 - (y / 14.4) ** 2))
+                if zt > 1:
+                    gl.boxz('d_steelk2', s * (RX + 0.7) - 0.06, s * (RX + 0.7) + 0.06, ym + y - 0.07, ym + y + 0.07, ZS, ZS + zt)
+    for x0, x1 in ((40.0, 112.0),):                                          # the skylight over the shopping arcade
+        gl.prism('d_sky', [(-5.0, 21.2), (5.0, 21.2), (0, 24.4)], x0, x1, axes='yzx')
+        for i in range(25):
+            x = x0 + 72 * i / 24
+            for s in (-1, 1):
+                gl.bar('d_steelk2', (x, s * 5.05, 21.25), (x, 0, 24.5), 0.12)
+    gl.done()
+
+    # ---- the wings: offices, shops and waiting rooms on several floors, open at the cut
+    def wing(b, xa, xb, levels, back, seed, shops):
+        rr = random.Random(seed)
+        b.boxz('di_wall', xa, xb, back, back + 0.5, FLR, 20.4)
+        for z0, z1 in levels:
+            b.boxz('d_cut', xa, xb, Y0 - 0.02, back, z1, z1 + 0.55)
+            b.boxz('di_floor', xa + 0.3, xb - 0.3, Y0, back, z0, z0 + 0.06)
+            k = max(2, int(round((xb - xa) / rr.choice((8.0, 9.5, 11.0)))))
+            for i in range(k + 1):
+                x = xa + (xb - xa) * i / k
+                b.boxz('d_cut', x - 0.28, x + 0.28, Y0 - 0.02, back, z0, z1)
+            for i in range(k):
+                xl, xr = xa + (xb - xa) * i / k + 0.5, xa + (xb - xa) * (i + 1) / k - 0.5
+                xm = (xl + xr) / 2
+                b.sphere('d_lamp', (xm, (Y0 + back) / 2, z1 - 0.7), 0.36, 8, 5)
+                b.bar('d_iron', (xm, (Y0 + back) / 2, z1 - 0.5), (xm, (Y0 + back) / 2, z1), 0.06)
+                kind = rr.choice('abcd')
+                b.boxz(rr.choice(('di_wall', 'd_aw2', 'di_trav2', 'd_gtile2')), xl, xr, back - 0.12, back - 0.02, z0 + 0.1, z0 + (z1 - z0) * 0.45)
+                if z0 == 0.0 and shops:
+                    b.boxz('d_shop', xl + 0.4, xr - 0.4, back - 0.2, back - 0.1, 0.7, 4.0)
+                    b.boxz('d_wood', xl + 0.6, xr - 0.6, Y0 + 3.0, Y0 + 3.9, 0.06, 1.1)
+                    for q in range(6):
+                        b.boxz(cloth(q + i), xl + 0.8 + q * 1.05, xl + 1.4 + q * 1.05, Y0 + 3.1, Y0 + 3.7, 1.1, 1.35 + 0.2 * (q % 3))
+                    figure(b, xm, Y0 + 5.0, 0.06, cloth(i), 1.0, False)
+                elif z0 < -1:
+                    for q in range(5):
+                        b.box(('d_wood', 'd_brown1', 'd_aw4', 'd_plank')[q % 4], xl + 1 + q * 1.5, Y0 + 2 + rr.uniform(0, 4), z0 + 0.5, 1.1, 0.8, 1.0)
+                else:
+                    for q in range(2 if kind != 'd' else 3):
+                        x = xl + 1.4 + q * 2.8
+                        if x < xr - 1:
+                            b.boxz('d_wood', x - 0.8, x + 0.8, Y0 + 2.6, Y0 + 3.5, z0 + 0.72, z0 + 0.82)
+                            b.boxz('d_wood', x - 0.7, x + 0.7, Y0 + 2.7, Y0 + 3.4, z0 + 0.06, z0 + 0.72)
+                            figure(b, x, Y0 + 4.2, z0 + 0.06, cloth(i + q * 3 + int(z0)), 1.0, True)
+                    for q in range(3):
+                        b.boxz('d_win', xl + 0.8 + q * 2.6, xl + 2.2 + q * 2.6, back - 0.18, back - 0.1, z0 + 1.6, z1 - 1.0) if xl + 2.2 + q * 2.6 < xr else None
+        b.boxz('d_cut', xa, xb, Y0 - 0.02, back, 20.4, 21.0)
+
+    LV = [(FLR, -0.55), (0.0, 6.4), (6.95, 13.2), (13.75, 20.4)]
+    we = B('a6_west')
+    wing(we, -119.4, -76.6, LV, -7.4, 8, False)
+    we.boxz('d_cut', W0, -119.4, Y0 - 0.02, Y0 + 1, FLR, 21.0)
+    we.boxz('d_cut', -76.6, -75.8, Y0 - 0.02, Y0 + 1, FLR, 21.0)
+    we.boxz('d_pink', W0, -75.8, -7.0, 66, FLR, 20.6)                        # solid behind
+    we.boxz('d_pink', W0, W0 + 0.8, Y0 + 0.9, -7, FLR, 20.6)
+    we.boxz('d_pink', -76.6, -75.8, Y0 + 0.9, -7, FLR, 20.6)
+    we.boxz('d_pink', -76, -17.8, 48.4, 66, FLR, 20.6)                       # the 33rd Street side
+    ea = B('a7_east')
+    wing(ea, 35.0, 114.6, LV, -7.4, 5, True)
+    ea.boxz('d_pink', 34.4, 116.4, -7.0, 66, FLR, 20.6)
+    ea.boxz('d_pink', -17.8, 34.4, 49.2, 66, FLR, 20.6)
+    ea.boxz('d_cut', 34.4, 35.2, Y0 - 0.02, 7.6, FLR, 21.0)
+    # the hall at the end of the arcade, with the grand stairway down to the waiting room
+    ea.boxz('di_wall', 17.8, 34.4, 7.6, 49.4, FLR, 20.6)
+    ea.boxz('d_cut', 17.8, 34.4, Y0 - 0.02, 7.6, 16.4, 17.2)
+    ea.boxz('d_roofl', 17.8, 34.4, Y0, 7.6, 17.2, 17.3)
+    ea.boxz('di_trav2', 17.8, 34.4, 7.2, 7.7, 13.6, 14.6)
+    for i in range(16):
+        ea.boxz('di_trav', 19.0 + i * 0.72, 34.4, -5.4, 5.8, FLR, FLR + 5.5 * (i + 1) / 16)
+    for y0, y1 in ((-6.6, -5.4), (5.8, 7.0)):
+        ea.prism('di_trav2', [(18.6, FLR), (30.6, FLR), (34.4, FLR), (34.4, 1.2), (30.6, 1.2), (18.6, FLR + 1.2)], y0, y1, axes='xzy')
+    ea.boxz('di_floor', 30.6, 34.4, Y0 + 0.5, 7.6, -0.4, 0.02)
+    for x in (19.6, 32.8):
+        column(ea, 'di_trav', x, 6.3 if x < 30 else 6.6, 1.2 if x > 30 else FLR + 1.2, 13.6, 0.62, 10)
+    ea.boxz('di_trav2', 26.2, 27.8, 6.6, 7.6, 2.4, 3.6)                       # Alexander Cassatt's statue in its niche
+    figure(ea, 27.0, 6.9, 3.6, 'd_iron', 1.5, False)
+    ea.boxz('d_roofl', 34.4, 116.4, Y0 + 0.3, 66, 21.0, 21.15)
+    ea.boxz('d_pink2', 34.4, 116.4, 65.6, 66.6, 20.2, 21.9)
+    ea.boxz('d_roofl', -17.8, 34.4, 49.3, 66, 20.6, 20.8)
+    we.boxz('d_roofl', W0, -75.8, Y0 + 0.3, 66, 21.0, 21.15)
+    we.boxz('d_roofl', -76, -17.8, 48.4, 66, 20.6, 20.8)
+    we.boxz('d_pink2', W0 - 0.6, -17.8, 65.6, 66.6, 20.2, 21.9)
+    we.boxz('d_pink2', W0 - 0.7, W0 + 0.5, Y0, 66, 20.0, 21.9)
+    we.boxz('d_pink2', W0 - 0.35, W0, Y0, 66, 11.9, 13.1)
+    for i in range(17):                                                       # Eighth Avenue: pilasters and windows
+        y = -14.6 + i * 4.9
+        we.boxz('d_pink', W0 - 0.4, W0, y - 0.7, y + 0.7, 0.4, 12.0)
+        we.boxz('d_win', W0 - 0.12, W0, y + 1.5, y + 3.4, 1.4, 5.0)
+        we.boxz('d_win', W0 - 0.12, W0, y + 1.5, y + 3.4, 6.4, 10.4)
+        we.boxz('d_win', W0 - 0.12, W0, y + 1.6, y + 3.3, 14.2, 18.4)
+    rs = random.Random(3)
+    for b2, xs, ys in ((ea, (46, 60, 74, 88, 102), (16, 34, 52)), (we, (-108, -92), (6, 26, 46))):   # roof: light courts, skylights, vents
+        for x in xs:
+            for y in ys:
+                b2.boxz('d_pink2', x - 5, x + 5, y - 5.6, y + 5.6, 21.1, 21.9)
+                b2.boxz('under', x - 4.4, x + 4.4, y - 5.0, y + 5.0, 21.9, 21.95)
+                b2.boxz('d_win', x - 3.4, x + 3.4, y - 4, y + 4, 21.95, 22.0)
+            b2.boxz('d_steelk2', x + 5.8, x + 7.4, ys[0] + 6.4, ys[0] + 8, 21.1, 22.9)
+    we.done()
+    ea.done()
+
+    # ---- Seventh Avenue: the granite colonnade, 35-foot Doric columns, with the clock over the middle door
+    fr = B('a8_front')
+    FX = 116.4
+    fr.boxz('d_pink', FX, FX + 1.6, Y0 + 0.9, 50.0, 0, 15.2)
+    fr.boxz('d_pink', FX, FX + 1.6, 63.0, 66, 0, 15.2)
+    fr.boxz('d_pink', FX, FX + 1.6, 50.0, 63.0, 10.6, 15.2)
+    fr.boxz('d_cut', FX, FX + 1.6, Y0 - 0.02, Y0 + 1.0, FLR, 21.0)
+    fr.boxz('d_cut', FX, W1, Y0 - 0.02, Y0 + 1.0, FLR, 0.8)
+    fr.boxz('under', FX - 0.5, FX + 0.1, 50.0, 63.0, 0.2, 10.6)               # the carriage drive at the 33rd Street corner
+    fr.boxz('d_pink2', FX, W1 + 3.2, Y0, 50, 0, 0.8)                          # steps and platform
+    fr.boxz('d_pink2', W1 + 3.2, W1 + 3.9, Y0, 50, 0, 0.45)
+    fr.boxz('d_pink2', FX, W1 + 3.2, 63, 66.4, 0, 0.8)
+    ys = [-14.2, -8.6, -3.4, 3.4, 8.6, 14.2] + [18.9 + i * 4.55 for i in range(7)] + [49.4, 53.2, 59.8, 63.6]
+    for y in ys:
+        column(fr, 'd_pink', W1 + 1.6, y, 0.8, 11.5, 0.74, 14)
+    for y in (-14.2, -8.6, 8.6, 14.2, 49.4, 63.6):                            # a second row deepens the pavilions
+        column(fr, 'd_pink', W1 - 1.2, y, 0.8, 11.5, 0.7, 10)
+    fr.boxz('d_pink', FX + 1.6, W1 + 2.7, Y0, 66.2, 11.5, 13.6)
+    for i in range(32):                                                       # triglyphs
+        fr.boxz('d_pink2', W1 + 2.7, W1 + 2.82, -16.2 + i * 2.6 - 0.45, -16.2 + i * 2.6 + 0.45, 12.4, 13.5)
+    fr.boxz('d_pink2', FX, W1 + 3.5, Y0, 66.8, 13.6, 14.7)
+    fr.boxz('d_pink', FX, W1 + 0.6, Y0, 66.2, 14.7, 20.0)                      # the attic storey
+    fr.boxz('d_pink2', FX, W1 + 1.2, Y0, 66.6, 20.0, 21.2)
+    for y in [y for y in ys if not -4 < y < 4]:
+        fr.boxz('d_win', W1 + 0.6, W1 + 0.72, y - 0.9 + 2.2, y + 0.9 + 2.2, 15.9, 18.8)
+    fr.boxz('d_pink', FX + 0.8, W1 + 2.0, -10.4, 10.4, 14.7, 22.6)              # the central block, a little taller
+    fr.boxz('d_pink2', FX + 0.4, W1 + 2.6, -10.9, 10.9, 22.6, 23.8)
+    fr.boxz('d_pink', FX + 0.8, W1 + 2.0, 47.4, 66.2, 14.7, 21.8)
+    fr.boxz('d_pink2', FX + 0.4, W1 + 2.5, 47.0, 66.7, 21.8, 22.9)
+    for y in ys[1:-4]:
+        fr.boxz('d_shop', FX + 1.6, FX + 1.72, y + 0.9, y + 3.6, 1.0, 5.6) if y > 4 or y < -4 else None
+        fr.boxz('d_win', FX + 1.6, FX + 1.72, y + 1.1, y + 3.4, 7.0, 10.2)
+    arch_wall_x(fr, 'd_shop', -5.4, 5.4, FX + 1.6, 0.9, 3, 2.7, 7.6, 0.14, 1)    # the three doors to the arcade
+    letters(fr, 'd_pink2', 'PENNSYLVANIA  STATION', 0, 0, 0, 1.0) if False else None
+    fr.done()
+
+    cl = B('a1_eagles')                                                        # clock, Day and Night, and the granite eagles
+    cx = W1 + 2.0
+    cl.cyl('d_pink2', (cx, 0, 18.6), (cx + 0.5, 0, 18.6), 2.0, None, 22)
+    cl.cyl('d_lamp', (cx + 0.5, 0, 18.6), (cx + 0.62, 0, 18.6), 1.5, None, 22)
+    cl.bar('d_iron', (cx + 0.7, 0, 18.6), (cx + 0.7, 0, 19.75), 0.14)
+    cl.bar('d_iron', (cx + 0.7, 0, 18.6), (cx + 0.7, 0.8, 18.6), 0.16)
+    for s in (-1, 1):                                                          # Day looks out; Night's head is bowed under her cloak
+        cl.lathe('d_pink2', [(0.85, 15.2), (0.75, 17.0), (0.48, 18.6), (0.6, 19.6), (0.25, 20.3)], 9, cx + 0.7, s * 3.0)
+        cl.ico('d_pink2', (cx + 0.75 + (0.18 if s < 0 else 0), s * 3.0, 20.55 - (0.15 if s < 0 else 0)), 0.36, 1)
+        cl.bar('d_pink2', (cx + 0.7, s * 2.6, 19.5), (cx + 0.7, s * 1.7, 18.2), 0.3)
+        eagle(cl, 'd_pink2', cx + 0.5, s * 4.7, 15.0, 0.95)
+        for y in (6.6, 9.4):
+            eagle(cl, 'd_pink2', W1 + 1.0, s * y, 23.8, 1.35)
+    for y in (49.4, 63.6, 56.5):
+        eagle(cl, 'd_pink2', W1 + 1.0, y, 22.9, 1.3)
+    cl.done()
+
+    # ---- the subways that came later: the IRT under Seventh Avenue (1917), the IND under Eighth (1932)
+    for nm, x0, x1, tile in (('s1_irt', 127.0, 140.5, 'd_blue'), ('s2_ind', -140.5, -127.0, 'd_red')):
+        s = B(nm)
+        s.boxz('di_wall', x0, x1, Y0 - 0.06, Y0 + 12, -5.6, -5.1)
+        s.boxz('d_ash', x0 - 0.5, x1 + 0.5, Y0 - 0.08, Y0 + 12, -2.3, -1.7)
+        s.boxz('d_ash', x0 - 0.5, x1 + 0.5, Y0 - 0.08, Y0 + 12, -6.2, -5.6)
+        for x in (x0 - 0.5, x1):
+            s.boxz('d_ash', x, x + 0.5, Y0 - 0.08, Y0 + 12, -5.6, -2.3)
+        s.boxz('under', x0, x1, Y0 - 0.02, Y0 + 11.8, -5.1, -2.3)
+        for x in (x0, x1 - 0.1):
+            s.boxz('d_gtile', x, x + 0.12, Y0 - 0.07, Y0 + 12, -5.1, -2.3)
+            s.boxz(tile, x - 0.02, x + 0.16, Y0 - 0.09, Y0 + 12, -3.1, -2.8)
+        for k in (0.27, 0.73):                                                 # a train's front in each tunnel
+            xm = x0 + (x1 - x0) * k
+            s.boxz('d_brick2' if nm == 's1_irt' else 'd_steelk2', xm - 1.35, xm + 1.35, Y0 - 0.3, Y0 + 8, -5.0, -2.6)
+            for dx in (-0.8, 0.8):
+                s.boxz('d_win', xm + dx - 0.35, xm + dx + 0.35, Y0 - 0.36, Y0 - 0.3, -3.8, -3.1)
+            s.boxz('d_win', xm - 0.3, xm + 0.3, Y0 - 0.36, Y0 - 0.3, -3.8, -3.1)
+            for dx in (-0.9, 0.9):
+                s.sphere('d_bulb', (xm + dx, Y0 - 0.36, -4.4), 0.16, 6, 4)
+        s.done()
+
+    # ---- 1963–1966: a steel deck over the tracks, site fences and rubble
+    dk = B('c1_deck')
+    dk.boxz('d_steelk2', -118, 114, Y0 + 0.4, 64, FLR + 0.02, FLR + 0.7)
+    for i in range(30):
+        dk.boxz('d_steelk', -118 + i * 8, -117.6 + i * 8, Y0 + 0.3, 64, FLR + 0.7, FLR + 0.95)
+    for k in range(120):
+        x, y = r.uniform(-112, 108), r.uniform(-14, 60)
+        q = r.uniform(0.5, 1.9)
+        dk.box(('d_pink', 'd_pink2', 'd_cut', 'di_trav', 'd_pink')[k % 5], x, y, FLR + 0.9 + q * 0.3, q * r.uniform(1, 2.2), q, q * 0.8, r.uniform(0, 3), r.uniform(-0.4, 0.4))
+    for k in range(16):                                                        # column drums, laid out like fallen trees
+        x, y = r.uniform(-60, 100), r.uniform(-12, 40)
+        a = r.uniform(0, 3.14)
+        dk.cyl('d_pink', (x - 3 * math.cos(a), y - 3 * math.sin(a), FLR + 1.6), (x + 3 * math.cos(a), y + 3 * math.sin(a), FLR + 1.6), 0.74, 0.7, 12)
+    dk.done()
+    fc = B('c2_fence')
+    for x in (W1 + 5.6,):
+        fc.boxz('d_board', x - 0.08, x + 0.08, Y0 + 0.2, 66, 0.17, 2.6)
+        for i in range(34):
+            fc.boxz('d_wood', x - 0.14, x + 0.14, Y0 + 0.4 + i * 2.45, Y0 + 0.6 + i * 2.45, 0.17, 2.7)
+    fc.done()
+
+
 print('done')

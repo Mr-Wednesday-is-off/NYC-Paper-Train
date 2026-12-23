@@ -1617,7 +1617,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1660,6 +1660,7 @@ void bldCalc(){
     ['Close-up: Lower East Side, 1900 (miniature)', { ll: [-73.9887, 40.7182], dist: 1.25, elev: 26, azim: 205, year: [1880, 1931, 1900.5] }],
     ['Close-up: City Hall station, 1904 (miniature)', { ll: [-74.0066, 40.7128], dist: 0.75, elev: 30, azim: 200, year: [1904.82, 2027, 1904.85] }],
     ['Close-up: Brooklyn Bridge, opening day 1883 (miniature)', { ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] }],
+    ['Close-up: Pennsylvania Station, 1910 (miniature, cut open)', { ll: [-73.9934, 40.7506], dist: 0.66, elev: 13, azim: 196, year: [1910.7, 1963.8, 1912.5] }],
     ["Close-up: Times Square, New Year's Eve 1907 (miniature)", { ll: [-73.98665, 40.7566], dist: 1.0, elev: 13, azim: 203, year: [1904.82, 1963.8, 1907.99] }],
     ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
@@ -1753,36 +1754,36 @@ void bldCalc(){
   for (const p of [popL, popV]) p.addEventListener('click', ev => { if (ev.target.closest('.popx')) p.hidden = true; });
 
   // ---------- light, weather and detail ----------
-  const LK = { light: 'day', snow: false, clouds: true, q: 'auto' };
-  try { Object.assign(LK, JSON.parse(localStorage.getItem('npt-look') || '{}')); } catch (e) {}
+  const LK = { light: 'day', wx: 'clear', clouds: true, q: 'auto' }, WX = { clear: 'Clear', rain: 'Rain', snow: 'Snow' };
+  try { Object.assign(LK, JSON.parse(localStorage.getItem('npt-look') || '{}')); if (LK.snow) LK.wx = 'snow'; delete LK.snow; if (!WX[LK.wx]) LK.wx = 'clear'; } catch (e) {}
   const LIGHT_NAMES = { day: 'Day', gold: 'Golden hour', night: 'Night', drift: 'A day every two minutes' };
   const saveLook = () => { try { localStorage.setItem('npt-look', JSON.stringify(LK)); } catch (e) {} };
   function applyLook(first) {
     if (first && LK.light !== 'day' && LK.light !== 'drift') look.goTo({ gold: 1, night: 2 }[LK.light], 0.01);
-    look.setLight(LK.light); if (!(life && life.momentActive())) look.setSnow(LK.snow); look.setClouds(LK.clouds); if (LK.q !== 'auto') look.setQuality(LK.q); else if (!first) look.setQuality('high');
-    const b = $('#lookBtn'); if (b) { b.querySelector('i').textContent = { day: '☀', gold: '◐', night: '☾', drift: '↻' }[LK.light]; b.classList.toggle('on', LK.light !== 'day' || LK.snow); }
+    look.setLight(LK.light); if (!(life && life.momentActive())) { look.setSnow(LK.wx === 'snow'); look.setRain(LK.wx === 'rain'); } look.setClouds(LK.clouds); if (LK.q !== 'auto') look.setQuality(LK.q); else if (!first) look.setQuality('high');
+    const b = $('#lookBtn'); if (b) { b.querySelector('i').textContent = { day: '☀', gold: '◐', night: '☾', drift: '↻' }[LK.light]; b.classList.toggle('on', LK.light !== 'day' || LK.wx !== 'clear'); }
   }
   function renderLook() {
     const opt = (k, v, label, on) => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${v}">${label}</button>`;
     popK.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Light</h4><div class="row">${Object.entries(LIGHT_NAMES).map(([k, n]) => opt('light', k, n, LK.light === k)).join('')}</div>
       <p class="kbd">After dark the city is lit the way it was in the year shown: candles and gas lamps, then electric light from 1882. Play the years at night and watch the lights spread.</p>
-      <h4>Weather</h4><div class="row">${opt('snow', 0, 'Clear', !LK.snow)}${opt('snow', 1, 'Snow', LK.snow)}</div>
+      <h4>Weather</h4><div class="row">${Object.entries(WX).map(([k, n]) => opt('wx', k, n, LK.wx === k)).join('')}</div>
       <h4>Paper clouds</h4><div class="row">${opt('clouds', 1, 'On', LK.clouds)}${opt('clouds', 0, 'Off', !LK.clouds)}</div>
       <h4>Detail</h4><div class="row">${opt('q', 'auto', 'Automatic', LK.q === 'auto')}${opt('q', 'high', 'Best', LK.q === 'high')}${opt('q', 'fast', 'Fastest', LK.q === 'fast')}</div>
-      <p class="kbd">Automatic lowers the detail by itself if the map starts to stutter. Keys: L light · S snow</p>`;
+      <p class="kbd">Automatic lowers the detail by itself if the map starts to stutter. Keys: L light · S weather</p>`;
   }
   popK.addEventListener('click', ev => {
     ev.stopPropagation(); if (ev.target.closest('.popx')) { popK.hidden = true; return; }
     const b = ev.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k, v = b.dataset.v;
-    LK[k] = k === 'snow' || k === 'clouds' ? v === '1' : v; saveLook(); applyLook(); renderLook();
+    LK[k] = k === 'clouds' ? v === '1' : v; saveLook(); applyLook(); renderLook();
   });
   $('#lookBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popS.hidden = true; popK.hidden = !popK.hidden; if (!popK.hidden) { renderLook(); placePop(popK, $('#lookBtn')); } };
   addEventListener('keydown', ev => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target.closest && ev.target.closest('input,textarea'))) return;
     const k = ev.key.toLowerCase(); if (k !== 'l' && k !== 's') return;
-    if (k === 'l') { const o = Object.keys(LIGHT_NAMES); LK.light = o[(o.indexOf(LK.light) + 1) % o.length]; } else LK.snow = !LK.snow;
+    if (k === 'l') { const o = Object.keys(LIGHT_NAMES); LK.light = o[(o.indexOf(LK.light) + 1) % o.length]; } else { const o = Object.keys(WX); LK.wx = o[(o.indexOf(LK.wx) + 1) % o.length]; }
     saveLook(); applyLook(); if (!popK.hidden) renderLook();
-    banner.innerHTML = k === 'l' ? `<span>Light</span><b>${LIGHT_NAMES[LK.light]}</b>` : `<span>Weather</span><b>${LK.snow ? 'Snow' : 'Clear'}</b>`; banner.classList.add('on'); bannerT = performance.now();
+    banner.innerHTML = k === 'l' ? `<span>Light</span><b>${LIGHT_NAMES[LK.light]}</b>` : `<span>Weather</span><b>${WX[LK.wx]}</b>`; banner.classList.add('on'); bannerT = performance.now();
   });
 
   // ---------- view: transit vs paper map ----------
@@ -1850,7 +1851,7 @@ void bldCalc(){
       <h4>Captions</h4>
       <label class="sl"><span>Caption hold</span><input type="range" min="1" max="8" step="0.5" value="${ST.hold}" data-r="hold"><b>${ST.hold} s</b></label>
       <p class="kbd">How long a caption stays on the map after its year has passed.</p>
-      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · L light · S snow</p>`;
+      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · L light · S weather</p>`;
   }
   $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popK.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
   popS.addEventListener('click', ev => {
@@ -2308,7 +2309,7 @@ void bldCalc(){
     try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
   }
   life = initLife({ look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '4', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '5', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole

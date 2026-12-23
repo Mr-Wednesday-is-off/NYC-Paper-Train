@@ -67,7 +67,7 @@ export function initLife(C) {
   }
   const mats = new Map();
   // how a named part behaves after dark: bulbs and lamps glow, windows light up, the rest gets a soft floodlight
-  const lookOf = (n, flood) => n === 'd_bulba' ? { lamp: true, blink: 0, snow: 0 } : n === 'd_bulbb' ? { lamp: true, blink: 0.5, snow: 0 } : n === 'd_neonr' ? { lamp: true, glow: [1, 0.16, 0.1], snow: 0 } : n === 'd_neonb' ? { lamp: true, glow: [0.2, 0.55, 1], snow: 0 } : /^(d_bulb|d_lamp|flame)$/.test(n) ? { lamp: true, snow: 0 } : /^(win|glass|d_win|d_shop)$/.test(n) ? { win: n === 'd_shop' ? 2.6 : 1.9, flood } : n === 'cable' ? { neck: true, flood, snow: 0.3 } : /water|sea|soil/.test(n) ? { flood: flood * 0.5, snow: 0 } : { flood };
+  const lookOf = (n, flood) => /^di_/.test(n) ? { flood: 0.78 } : n === 'd_sky' ? { pane: 0.55, flood: 0.3, snow: 0.7 } : n === 'd_cut' ? { flood: 0.4 } : n === 'd_bulba' ? { lamp: true, blink: 0, snow: 0 } : n === 'd_bulbb' ? { lamp: true, blink: 0.5, snow: 0 } : n === 'd_neonr' ? { lamp: true, glow: [1, 0.16, 0.1], snow: 0 } : n === 'd_neonb' ? { lamp: true, glow: [0.2, 0.55, 1], snow: 0 } : /^(d_bulb|d_lamp|flame)$/.test(n) ? { lamp: true, snow: 0 } : /^(win|glass|d_win|d_shop)$/.test(n) ? { win: n === 'd_shop' ? 2.6 : 1.9, flood } : n === 'cable' ? { neck: true, flood, snow: 0.3 } : /water|sea|soil/.test(n) ? { flood: flood * 0.5, snow: 0 } : { flood };
   function paper(name, own) {   // named parts take the app's palette; anything else keeps the colour it was modelled with
     if (!mats.has(name)) mats.set(name, maskify(look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 }), /sail/.test(name) ? { flood: 0.17, thin: 0.42 } : lookOf(name, 0.17))));
     return mats.get(name);
@@ -152,7 +152,7 @@ export function initLife(C) {
     const name = offices ? name0 + '|windows' : name0;
     if (!dioMats.has(name)) {
       const bulb = /^d_(bulb|neon)/.test(name), flame = name === 'flame';
-      dioMats.set(name, look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name0] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? (/neon/.test(name) ? 0x331511 : 0x6b5a2a) : flame ? 0x6a4a10 : 0x000000 }), offices ? { flood: 0.12, grid: true } : lookOf(name0, 0.2)));
+      dioMats.set(name, name0 === 'd_sky' ? look.patch(new THREE.MeshStandardMaterial({ color: own ?? 0xcfe6ea, roughness: 0.25, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }), lookOf(name0, 0.3)) : look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name0] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? (/neon/.test(name) ? 0x331511 : 0x6b5a2a) : flame ? 0x6a4a10 : 0x000000 }), offices ? { flood: 0.12, grid: true } : lookOf(name0, 0.2)));
     }
     return dioMats.get(name);
   }
@@ -651,6 +651,8 @@ export function initLife(C) {
     return { P, at };
   })();
   const BALL = { p: null };   // the New Year's ball during its moment: 0 at the top, 1 landed
+  const PENN = { y: null, eagle: null, crowd: false };   // Penn Station during its moments: its own clock, the eagle on the crane's hook, extra visitors
+  const keyed = (K, y) => { if (y <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (y < K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * (y - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); return K[K.length - 1][1]; };
   const DIO_FX = {
     les: {   // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
       need: [['loco_dummy', 2], ['car_el', 8]],
@@ -714,6 +716,117 @@ export function initLife(C) {
           const a = ad * D2R;
           setInst(I.car_el, i, R * Math.sin(a), -11.0, 55 - R * Math.cos(a), a, 0.9 * k, 0.9 * k, col);
         }
+      },
+    },
+    penn: {   // trains 45 feet down, crowds on the stairs, and a cutting height that raises each part in 1908–1910 and takes it down in 1963–1966
+      need: [['dd1', 2], ['gg1', 2], ['coach', 10], ['mp54', 10], ['person', 116], ['streetcar', 4], ['flivver', 8], ['auto', 8], ['crane', 2], ['penn_eagle', 1]],
+      // name: [x0, x1, y0, y1], then [year, height] keys in metres
+      CUT: {
+        a1_: [[119, 124, -10, 66], [[1910.0, 14], [1910.15, 27], [1963.83, 27], [1964.0, 14]]],
+        a2_: [[-76, 18, -16, 48], [[1909.7, -6], [1910.1, 40], [1964.0, 40], [1964.5, 4]]],
+        a3_: [[-18, 18, -16, 49], [[1909.3, 20], [1909.9, 48], [1964.25, 48], [1964.85, 20]]],
+        a4_: [[-18, 18, -16, 49], [[1908.5, -6], [1909.5, 47], [1964.6, 47], [1965.25, -6]]],
+        a5_: [[-76, -18, -16, 48], [[1908.0, -6], [1908.8, 22], [1964.75, 22], [1965.45, -6]]],
+        a6_: [[-120, -76, -16, 66], [[1908.5, -6], [1909.4, 24], [1965.0, 24], [1965.75, -6]]],
+        a7_: [[18, 116, -16, 66], [[1908.5, -6], [1909.45, 25], [1965.2, 25], [1966.05, -6]]],
+        a8_: [[116, 124, -16, 66], [[1908.5, -6], [1909.55, 25], [1965.95, 25], [1966.45, -6]]],
+      },
+      year: y => PENN.y ?? y,
+      init(d, root) {
+        d.cuts = [];
+        const cutMat = (mat, u) => {   // the same material, cut off above a ragged height
+          const c = mat.clone(), base = mat.onBeforeCompile, key = mat.customProgramCacheKey(); c.side = THREE.DoubleSide;
+          c.onBeforeCompile = (sh, r) => {
+            base(sh, r); sh.uniforms.uCutY = u;
+            sh.vertexShader = 'varying vec3 vCutW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vCutW=(modelMatrix*vec4(transformed,1.)).xyz;');
+            sh.fragmentShader = 'uniform float uCutY; varying vec3 vCutW; float cutH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }\n' + sh.fragmentShader.replace('void main() {', `void main() {
+ { vec2 g=vec2(vCutW.x*.875-vCutW.z*.485,vCutW.x*.485+vCutW.z*.875)*1000.; float jag=(cutH(floor(g/7.))-.5)*11.+(cutH(floor(g/2.1)+9.)-.5)*4.5; if(vCutW.y>uCutY+jag*.001) discard; }`);
+          };
+          c.customProgramCacheKey = () => 'cut|' + key; return c;
+        };
+        for (const o of root.children) {
+          const K = this.CUT[(o.name || '').slice(0, 3)]; if (!K) continue;
+          const u = { value: 1e3 }, ms = new Map(), meshes = [];
+          o.traverse(m => { if (!m.isMesh) return; if (!ms.has(m.material)) ms.set(m.material, cutMat(m.material, u)); m.material = ms.get(m.material); m.userData.cs = m.castShadow; meshes.push(m); });
+          d.cuts.push({ o, u, r: K[0], k: K[1], meshes, lo: Math.min(...K[1].map(q => q[1])), hi: Math.max(...K[1].map(q => q[1])), z: null });
+        }
+        // sunbeams from the thermal windows: soft slanting shafts, strongest at golden hour
+        const pos = [], col = [], idx = [];
+        for (const ym of [0, 32]) for (const [xo, w] of [[-9.6, 4.6], [0, 4.4], [9.6, 4.6]]) {
+          const P = []; for (const [dy, z] of [[-w, 22], [-w, 22 + 15 * Math.sqrt(Math.max(0, 1 - ((Math.abs(xo) + w * 0.9) / 14.4) ** 2)) * 0.96], [w, 22 + 15 * Math.sqrt(Math.max(0, 1 - ((Math.abs(xo) + w * 0.4) / 14.4) ** 2)) * 0.96], [w, 22]]) P.push([ym + xo + dy, z]);
+          for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], v = pos.length / 3; for (const [q, e] of [[a, 0], [b, 0], [b, 1], [a, 1]]) { const L = e ? Math.min((q[1] + 5.4) / 1.05, 31.5) : 0; pos.push(-16.2 + L, q[1] - L * 1.05, -(q[0] + L * 0.16)); col.push(1, 0.9, 0.7, e ? 0.02 : 0.5); } idx.push(v, v + 1, v + 2, v, v + 2, v + 3); }
+        }
+        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); bg.setIndex(idx);
+        d.beams = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); d.beams.renderOrder = 4; root.add(d.beams);
+        // the crane's cable, and dust
+        d.cable = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 5), new THREE.MeshBasicMaterial({ color: 0x2c2f31 })); d.cable.visible = false; root.add(d.cable);
+        const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+        const N = 110, dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3).fill(-1e4), 3)); dg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 4), 4));
+        d.dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 0.021, vertexColors: true, transparent: true, depthWrite: false })); d.dust.frustumCulled = false; d.dust.renderOrder = 5; root.add(d.dust);
+        d.puffs = Array.from({ length: N }, () => ({ t: 9, x: 0, y: 0, z: 0, s: 0 })); d.dq = 0;
+      },
+      update(d, T, y, I, used, dt = 0.016) {
+        const X0 = -142, X1 = 142, S = d.k / 1000, wy = d.g.position.y + d.base, r01 = Math.random;
+        // ---- each part's cutting height
+        let busy = [];
+        for (const c of d.cuts) {
+          const z = keyed(c.k, y), full = z >= c.hi - 0.01, gone = z <= c.lo + 0.01;
+          c.o.visible = !gone; c.u.value = full ? 1e3 : wy + z * S;
+          const cs = z > c.lo + (c.hi - c.lo) * 0.72; if (c.cs !== cs) { c.cs = cs; for (const m of c.meshes) m.castShadow = cs && m.userData.cs; }
+          if (c.z != null && Math.abs(z - c.z) > 1e-4 && !gone && !full && y > 1950) busy.push([c, z]);
+          c.z = z;
+        }
+        d.dq = busy.length ? Math.min(1.5, d.dq + dt * 26) : 0;
+        const pa = d.dust.geometry.attributes.position, ca = d.dust.geometry.attributes.color;
+        d.puffs.forEach((p, i) => {
+          p.t += dt; if (p.t > 3.2 && d.dq >= 1 && busy.length) { d.dq--; const [c, z] = busy[Math.floor(r01() * busy.length)]; p.t = 0; p.x = c.r[0] + (c.r[1] - c.r[0]) * r01(); p.y = c.r[2] + (c.r[3] - c.r[2]) * r01() * 0.7; p.z = z + (r01() - 0.5) * 6; p.s = r01(); }
+          const k = p.t / 3.2; if (k >= 1) { pa.setXYZ(i, 0, -1e4, 0); return; }
+          pa.setXYZ(i, p.x + p.t * (1.2 + p.s), p.z + p.t * (1.5 + p.s * 2), -p.y); ca.setXYZW(i, 0.80, 0.74, 0.68, 0.5 * Math.min(1, k * 8) * (1 - k));
+        });
+        pa.needsUpdate = ca.needsUpdate = true;
+        const up = y >= 1910.2 && y < 1964.2;
+        { const n = look.U.uNight.value, gold = Math.max(0, 1 - Math.abs(look.L.h - 1) * 1.4); d.beams.visible = up && n < 0.6; d.beams.material.opacity = (0.16 + 0.34 * gold) * (1 - n) * (1 - 0.9 * look.L.rain) * (1 - 0.5 * look.L.snow); }
+        // ---- trains: the Pennsylvania's on the two near tracks, the Long Island's behind them
+        const open = y >= 1910.69;
+        if (open) {
+          const run = (yy, dir, off, per, stop, L, consist) => {
+            const t = (T + off) % per, far = 150 + L + stop, head = t < 11 ? stop - far * (1 - t / 11) ** 2 : t < 23 ? stop : t < 35 ? stop + (150 + L - stop) * ((t - 23) / 12) ** 2 : null;
+            if (head != null) runTrain(I, used, dir > 0 ? head : -head, dir, yy, -13.7, consist, X0, X1);
+          };
+          const loco = y < 1935 ? ['dd1', 19.8, '#2b3531'] : ['gg1', 24.6, '#23392f'], TUS = '#7a2f28';
+          if (y >= 1910.9) { run(-9.4, 1, 0, 47, 62, 118, [loco, ...Array(4).fill(['coach', 24.1, TUS])]); run(-5.2, -1, 24, 47, 66, 118, [loco, ...Array(4).fill(['coach', 24.1, y > 1930 ? '#4a5a4a' : TUS])]); }
+          run(5.4, 1, 31, 41, 52, 98, Array(5).fill(['mp54', 19.6, '#74382b'])); run(9.6, -1, 12, 41, 52, 98, Array(5).fill(['mp54', 19.6, '#74382b']));
+        }
+        // ---- Seventh and Eighth Avenues
+        const lane = (nm, xx, dir, sp, off, len, col) => { const span = 100, u = ((T * sp + off) % span) - 6, yy = dir > 0 ? -17 + u : 70 - u, k = edgeK(yy, len / 2, -17, 70), i = used[nm] = used[nm] || 0; if (k <= 0) hideInst(I[nm], i); else setInst(I[nm], i, xx, 0.05, yy, dir > 0 ? Math.PI / 2 : -Math.PI / 2, k, k, col); used[nm] = i + 1; };
+        if (y < 1936) { lane('streetcar', 133.2, 1, 5, 0, 11, '#8f2f27'); lane('streetcar', 137.4, -1, 5, 40, 11, '#2f5140'); lane('streetcar', -133.6, 1, 5, 20, 11, '#8a6a2a'); lane('streetcar', -137.8, -1, 5, 66, 11, '#8f2f27'); }
+        const car = y < 1942 ? 'flivver' : 'auto', CC = car === 'auto' ? ['#e0b02c', '#3d5a73', '#8c3a32', '#e0b02c', '#d9d4c6', '#44503f'] : ['#2a2a2c', '#7a2622', '#d9a520', '#2f4a63', '#2a2a2c', '#d9a520'];
+        for (let j = 0; j < 6; j++) lane(car, [130.6, 140.2, -130.6, -140.4, 135.3, -135.6][j], j % 2 ? -1 : 1, 6.5 + j * 0.7, j * 31, 4, CC[j]);
+        // ---- people on the move: down the stairs to the platform, down the grand stairway, along the avenues
+        const Pm = I.person; let n = 0; const man = (x, h, yy, yaw, i, k = 1, c) => { if (n < Pm.count) setInst(Pm, n++, x, h + Math.abs(Math.sin(T * 7 + i)) * 0.05, yy, yaw, k, k, c || CLOTHES[i % CLOTHES.length]); };
+        if (open && y < 1964.9) {
+          [[-66, -54, -14.8, 1], [-28, -40, -14.8, -1], [-60, -48, 0.1, 1]].forEach(([xa, xb, yy, dir], s) => { for (let i = 0; i < 7; i++) {
+            const down = i % 3 !== 0, u = ((T * 0.045 + i / 7 + s * 0.21) % 1), v = down ? u : 1 - u, L = 34, p = v * L, st = 12;   // concourse, then the steps, then the platform
+            const x = p < 8 ? xa - dir * (8 - p) : p < 8 + st ? xa + dir * (p - 8) : xb + dir * (p - 8 - st), h = p < 8 ? -5.5 : p < 8 + st ? -5.5 - 7 * (p - 8) / st : -12.5;
+            man(x, h, yy + (i % 2 ? 0.6 : -0.6), (dir > 0) === down ? 0 : Math.PI, i + s * 7, clamp01(Math.min(u, 1 - u) * 12)); } });
+          if (y < 1963.83) for (let i = 0; i < 12; i++) { const down = i % 4 !== 0, u = (T * 0.04 + i / 12) % 1, v = down ? u : 1 - u, p = v * 46, x = 34 - p, h = p < 3.4 ? 0.02 : p < 15 ? 0.02 - 5.5 * (p - 3.4) / 11.6 : -5.48; man(x, h, -4 + (i * 2.3) % 8.6, down ? Math.PI : 0, i + 3, clamp01(Math.min(u, 1 - u) * 12)); }
+        }
+        for (let i = 0; i < 16; i++) { const e = i < 11, dir = i % 2 ? 1 : -1, u = (T * (0.9 + (i % 5) * 0.12) + i * 13.7) % 86, yy = dir > 0 ? -16 + u : 69 - u; man((e ? 125.6 : -124.4) + (i % 3) * 0.6, 0.17, yy, dir > 0 ? Math.PI / 2 : -Math.PI / 2, i + 5); }
+        if (PENN.crowd) for (let i = 0; i < 58; i++) {   // opening day: sightseers fill the hall and the pavement
+          const a = Math.sin(i * 91.7) * 0.5 + 0.5, b = Math.sin(i * 47.3) * 0.5 + 0.5, sway = Math.sin(T * 0.5 + i) * 0.4;
+          if (i < 40) man(-13 + a * 26 + sway, -5.48, -15 + b * 34, i * 1.3, i); else man(124 + a * 3.6, 0.17, -14 + b * 40 + sway, Math.PI + (a - 0.5), i);
+        }
+        if (PENN.eagle != null) for (let i = 0; i < 16; i++) { const a = Math.sin(i * 17.1) * 0.5 + 0.5; man(126.4 + a * 1.2, 0.17, -15.5 + i * 0.85 - (i > 7 ? 0 : 0), Math.PI, i, 1, '#17171a'); }   // picketers in black, watching
+        for (; n < Pm.count; n++) hideInst(Pm, n);
+        // ---- cranes, and the first eagle coming down
+        const dem = y >= 1963.81 && y < 1966.56;
+        if (dem) {
+          const k1 = PENN.eagle != null ? 0 : smooth(1963.9, 1964.2, y), sw = Math.sin(T * 0.24) * 0.55 * k1, cx = 139.2 + (60 - 139.2) * smooth(1964.9, 1965.6, y) * (y < 1965.0 ? 0 : 1), ch = y >= 1965.05 ? -4.8 : 0.03, x1 = y >= 1965.05 ? 20 : 139.2;
+          setInst(I.crane, 0, x1, ch, 6.6, Math.PI + sw, 0.86, 0.86, '#d8a32a'); setInst(I.crane, 1, y >= 1965.05 ? -60 : -137, y >= 1965.05 ? -4.8 : 0.03, 30, (y >= 1965.05 ? 0.6 : 0) + Math.sin(T * 0.2 + 2) * 0.7, 0.86, 0.86, '#b5432f');
+          const e = PENN.eagle; d.cable.visible = e != null && e < 1;
+          if (d.cable.visible) { const z = 19.6 - 18.6 * smooth(0.12, 1, e) + (e > 0.02 ? 0.6 * smooth(0.02, 0.12, e) * (1 - smooth(0.12, 0.2, e)) : 0), tip = 0.03 + 34 * 0.86, xx = 139.2 - 21 * 0.86 + 3.4 * smooth(0.05, 0.3, e); setInst(I.penn_eagle, 0, xx, z, 6.6, Math.sin(T * 0.7) * 0.5, 2.1, 2.1, null); d.cable.position.set(xx, (tip + z + 8.8) / 2, -6.6); d.cable.scale.y = Math.max(0.1, tip - z - 8.8); } else hideInst(I.penn_eagle, 0);
+        } else { hideInst(I.crane, 0); hideInst(I.crane, 1); hideInst(I.penn_eagle, 0); d.cable.visible = false; }
+        for (const nm of ['dd1', 'gg1', 'coach', 'mp54', 'streetcar', 'flivver', 'auto']) for (let i = used[nm] || 0; i < I[nm].count; i++) hideInst(I[nm], i);
       },
     },
     tsquare: {   // the subway under 42nd Street, streetcars and taxis above, the New Year's ball, and the zipper
@@ -817,7 +930,7 @@ export function initLife(C) {
     root.traverse(m => {
       if (!m.isMesh) return;
       const n = m.material.name || '';
-      m.material = dioMat(n, m.material.color); m.castShadow = !/cable|suspender|bulb/.test(n + m.name) || n === 'd_cable' && /cables/.test(m.parent ? m.parent.name : ''); m.receiveShadow = true;
+      m.material = dioMat(n, m.material.color); m.castShadow = n !== 'd_sky' && !/cable|suspender|bulb/.test(n + m.name) || n === 'd_cable' && /cables/.test(m.parent ? m.parent.name : ''); m.receiveShadow = true;
     });
     return root;
   }
@@ -877,12 +990,14 @@ export function initLife(C) {
       const t = d.rise, back = d.want ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : t * t;   // springs up, sinks quietly
       d.g.scale.y = Math.max(0.0001, back);
       const fr = (d.front || 0) / 2, ra = d.rot * Math.PI / 180;   // clear a little more ground on the open side, so nothing stands in front
-      mask = { cx: cx + Math.sin(ra) * fr, cy: cy - Math.cos(ra) * fr, rot: ra, hx: d.half[0] * (d.clear || 1.04), hy: d.half[1] * (d.clear || 1.04) + fr };
-      for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = y >= ph[1] && y < ph[2]; }
+      const wd = d.wide || [0, 0], we = (wd[0] - wd[1]) / 2, wh = (wd[0] + wd[1]) / 2;
+      mask = { cx: cx + Math.sin(ra) * fr - Math.cos(ra) * we, cy: cy - Math.cos(ra) * fr - Math.sin(ra) * we, rot: ra, hx: d.half[0] * (d.clear || 1.04) + wh, hy: d.half[1] * (d.clear || 1.04) + fr };
+      const ye = d.fx.year ? d.fx.year(y) : y;   // a moment can run a miniature's own clock ahead
+      for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = ye >= ph[1] && ye < ph[2]; }
       // people: walking along their lanes (wrapping at the lane's ends), or standing still
       const T = now / 1000;
       d.walkers.forEach((w, i) => {
-        if (y < w.y0 || y >= w.y1) { hideInst(d.people, i); return; }
+        if (ye < w.y0 || ye >= w.y1) { hideInst(d.people, i); return; }
         const L = (w.xb - w.xa) / 2, mid = (w.xa + w.xb) / 2;
         const x = mid + (w.still ? ((w.ph * 97) % (2 * L)) - L : ((((w.ph * 37 + T * w.sp) % (2 * L)) + 2 * L) % (2 * L)) - L);
         const bob = w.still ? 0 : Math.abs(Math.sin(T * 7 + i)) * 0.05;
@@ -892,12 +1007,12 @@ export function initLife(C) {
       });
       flush(d.people);
       const used = {};
-      d.fx.update(d, T, y, d.I, used);
+      d.fx.update(d, T, ye, d.I, used, dt);
       for (const m of Object.values(d.I)) flush(m);
       // labels on the model: only when close, and never on top of each other
       const taken = []; let title = true;   // from further off, only the miniature's own name
       for (const L of d.labels) {
-        if (t < 0.95 || y < L.y0 || y >= L.y1 || dist > (d.labelDist || 2.6) || (VIG.m && VIG.m.noTags)) continue;
+        if (t < 0.95 || ye < L.y0 || ye >= L.y1 || dist > (d.labelDist || 2.6) || (VIG.m && VIG.m.noTags)) continue;
         if (!title && dist > (d.labelDist || 2.6) * 0.68) continue; title = false;
         QV.set(L.x, L.h, -L.y); d.root.localToWorld(QV); QV.project(camera);
         if (QV.z > 1) continue;
@@ -1484,6 +1599,22 @@ export function initLife(C) {
         put(a, -73.965, 40.775, 0.9, t > 3.2 && t < 8); put(b, -73.955, 40.715, 0.5, t > 9.8 && t < 17); put(c, -74.14, 40.595, 0.4, t > 9.8 && t < 17); put(d, -73.90, 40.835, 0.5, t > 11.5 && t < 17); put(e, -73.95, 40.645, 0.5, t > 17.6 && t < 21.6); put(f, -73.96, 40.765, 0.7, t > 24);
       };
     },
+    async pennopen(m, vs) {   // November 27, 1910: down among the trains first, then up and back to see the whole station
+      const d = DIORAMAS.find(q => q.id === 'penn'), l1 = vlabel('Through trains from under the Hudson River', 'dio'), l2 = vlabel('100,000 people on day one', 'big');
+      const put = (L, x, y, z) => { if (!d || !d.root) return; V.set(x, z, -y); d.root.localToWorld(V); L.x = V.x; L.y = -V.z; L.h = V.y; };
+      PENN.crowd = true;
+      return t => { const ok = !!(d && d.rise > 0.95); put(l1, -52, -17, -6.6); put(l2, 0, -17, 49.5); l1.show = ok && t > 3 && t < 9; l2.show = ok && t > 13.5; };
+    },
+    async pennfall(m, vs) {   // October 28, 1963: the first eagle comes down in the rain; then three years of demolition in twelve seconds, the trains running all the while
+      const d = DIORAMAS.find(q => q.id === 'penn'), la = vlabel('The first eagle comes down', 'dio'), lb = vlabel('Picketers in black armbands watch in silence', 'dio'), yr = vlabel('1963', 'big'), le = vlabel('The trains never stop', 'dio');
+      const put = (L, x, y, z) => { if (!d || !d.root) return; V.set(x, z, -y); d.root.localToWorld(V); L.x = V.x; L.y = -V.z; L.h = V.y; };
+      PENN.y = 1963.83; PENN.eagle = 0;
+      return t => {
+        const ok = !!(d && d.rise > 0.95); PENN.eagle = t < 10.5 ? clamp01((t - 3) / 6.5) : null; PENN.y = t < 10.5 ? 1963.83 : 1963.83 + (1966.5 - 1963.83) * clamp01((t - 10.5) / 13);
+        put(la, 121, 6.6, 33); put(lb, 134, -17, -10.5); put(yr, 0, -17, 51); put(le, -20, -17, -7);
+        la.show = ok && t > 3.2 && t < 9.5; lb.show = ok && t > 4.5 && t < 10; yr.show = ok && t > 10.5; const s = String(Math.floor(PENN.y)); if (yr.el.textContent !== s) yr.el.textContent = s; le.show = ok && t > 20;
+      };
+    },
     async tall(m, vs) {
       const l = m.lm, prev = m.prev; const b = bs();
       const H = l.h[1], g0 = Math.max(0, HG(l.x, l.y)) * ST.exag / 1000;
@@ -1522,7 +1653,7 @@ export function initLife(C) {
   function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t) return m; return null; }
   async function startMoment(m, opts = {}) {
     if (VIG.m) clearVig();
-    look.borrow(m.light || m.snow != null ? { light: m.light, snow: m.snow, storm: m.storm, dur: 2.6 } : null);
+    look.borrow(m.light || m.snow != null || m.rain != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, dur: 2.6 } : null);
     VIG.m = m; VIG.t = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
     const [tx, ty] = m.xy || ll(...m.ll);
     const off = camera.position.clone().sub(controls.target), d0 = off.length();
@@ -1546,6 +1677,7 @@ export function initLife(C) {
     clearVigObjs();
     if (VIG.m && VIG.m.vig === 'liberty') { libStage.p = null; libStage.green = null; if (libStage.root) libStage.root.scale.set(1, 1, 1); C.refreshLandmarks(); }
     if (VIG.m && VIG.m.vig === 'balldrop') BALL.p = null;
+    PENN.y = null; PENN.eagle = null; PENN.crowd = false;
     if (VIG.m && VIG.m.vig === 'tall') C.setLandmarkK(VIG.m.lm.id, null);
   }
   function endMoment() {
@@ -1562,11 +1694,12 @@ export function initLife(C) {
       c.t = Math.min(1, c.t + dt / c.dur); const e = easeIO(c.t);
       let x = c.x0 + (c.x1 - c.x0) * e, y = c.y0 + (c.y1 - c.y0) * e;
       let d = Math.exp(c.l0 + (c.l1 - c.l0) * e + c.hop * Math.sin(Math.PI * e));
-      const orb = VIG.m.orbit ?? 0.035, az = c.az0 + (c.az1 - c.az0) * e + Math.max(0, VIG.t - c.dur) * orb;
+      let az = 0; const orb = VIG.m.orbit ?? 0.035; az = c.az0 + (c.az1 - c.az0) * e + Math.max(0, VIG.t - c.dur) * orb;
       let el = c.el0 + (c.el1 - c.el0) * e + (VIG.m.orbit ? Math.sin(Math.max(0, VIG.t - c.dur) * 0.3) * 0.06 : 0);
       if (VIG.m.pull) {   // later in the moment the camera pulls back to show more (and may move over)
-        const [p0, p1, pd, plon, plat, pel] = VIG.m.pull, k = easeIO(clamp01((VIG.t - p0) / (p1 - p0)));
-        if (k > 0) { const [px, py] = ll(plon, plat); x += (px - x) * k; y += (py - y) * k; d *= Math.exp(Math.log(pd / d) * k); if (pel != null) el += (pel * Math.PI / 180 - el) * k; }
+        let [p0, p1, pd, plon, plat, pel, paz] = VIG.m.pull; if (VIG.m.mid && innerHeight > innerWidth * 1.15) { [plon, plat] = VIG.m.mid; pd *= 1.35; }   // upright phones: keep the subject in the middle
+        const k = easeIO(clamp01((VIG.t - p0) / (p1 - p0)));
+        if (k > 0) { const [px, py] = ll(plon, plat); x += (px - x) * k; y += (py - y) * k; d *= Math.exp(Math.log(pd / d) * k); if (pel != null) el += (pel * Math.PI / 180 - el) * k; if (paz != null) az += (paz - (VIG.m.azim ?? 200)) * Math.PI / 180 * k; }
       }
       const gyv = Math.max(0, gy(x, y)) + (VIG.m.lift || 0) * clamp01(c.t * 1.5);
       controls.target.set(x, gyv, -y);
