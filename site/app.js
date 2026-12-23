@@ -697,8 +697,18 @@ void main(){ float vis=step(iOpen,uYear);
 
   // ---------- stations ----------
   const stGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
-  const stMesh = new THREE.InstancedMesh(stGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), STNS.length);
-  const stRim = new THREE.InstancedMesh(stGeo, new THREE.MeshBasicMaterial({ color: 0x1c1b19 }), STNS.length);
+  const stMatOf = (color, night) => {   // station dots: softer at night, and out of the way of a raised miniature
+    const m = new THREE.MeshBasicMaterial({ color });
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uMask = ribbonU.uMask; sh.uniforms.uMaskH = ribbonU.uMaskH; sh.uniforms.uNight = look.U.uNight;
+      sh.vertexShader = 'varying vec2 vStP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  { vec4 sw=modelMatrix*instanceMatrix*vec4(transformed,1.); vStP=vec2(sw.x,-sw.z); }');
+      sh.fragmentShader = 'uniform float uNight; uniform vec4 uMask; uniform vec3 uMaskH; varying vec2 vStP;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if(uMaskH.z>.5){ vec2 d=vStP-uMask.xy; if(abs(d.x*uMask.z+d.y*uMask.w)<uMaskH.x&&abs(-d.x*uMask.w+d.y*uMask.z)<uMaskH.y) discard; }')
+        .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.rgb*=mix(vec3(1.),${night},uNight);`);
+    };
+    m.customProgramCacheKey = () => 'stn' + night; return m;
+  };
+  const stMesh = new THREE.InstancedMesh(stGeo, stMatOf(0xffffff, 'vec3(.62,.58,.5)'), STNS.length);
+  const stRim = new THREE.InstancedMesh(stGeo, stMatOf(0x1c1b19, 'vec3(1.)'), STNS.length);
   stMesh.frustumCulled = stRim.frustumCulled = false; stMesh.renderOrder = 4; stRim.renderOrder = 3; scene.add(stRim); scene.add(stMesh);
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V3 = new THREE.Vector3(), SC = new THREE.Vector3();
   let stationDirty = true, lastStW = 0;
