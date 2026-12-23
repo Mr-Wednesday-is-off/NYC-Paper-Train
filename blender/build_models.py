@@ -2693,4 +2693,346 @@ def m_dio_cityhall():
     od.done()
 
 
+# ------------------------------------------------------------------ Times Square (1904–1963) with the subway underneath
+DIO5 = {'d_lime': '#e9dfca', 'd_terra': '#f0e6d2', 'd_terra2': '#d9cbb0', 'd_mans': '#5f8674', 'd_astor': '#a9573f', 'd_rock': '#7d766c', 'd_rock2': '#6b655d',
+        'd_bulba': '#fff0bf', 'd_bulbb': '#ffe6a6', 'd_panel1': '#7a2b2a', 'd_panel2': '#23405f', 'd_panel3': '#2f4d3c', 'd_panel4': '#3a3134', 'd_panel5': '#8a5a22', 'd_press': '#4a5058', 'd_paper': '#f2ecdd',
+        'd_cream1': '#dccbaa', 'd_cream2': '#cbb894', 'd_brown1': '#9a6b50', 'd_brown2': '#b78768', 'd_neonr': '#ff6a5a', 'd_neonb': '#7fc4ff'}
+for k, v in DIO5.items():
+    PALETTE[k] = _lin(v)
+
+
+def letters(b, m, text, x, y, z, size, turn=0.0, depth=0.25):
+    """Raised lettering: stands upright at (x, y), its feet at height z, facing south (-Y); turn (degrees) spins it about Z."""
+    cu = bpy.data.curves.new('t', 'FONT')
+    cu.body, cu.size, cu.extrude, cu.align_x, cu.resolution_u = text, size, depth / 2, 'CENTER', 2
+    ob = bpy.data.objects.new('t', cu)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    me.transform(Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    n0 = len(b.bm.faces)
+    b.bm.from_mesh(me)
+    b.bm.faces.ensure_lookup_table()
+    mi = b._mi(m)
+    for f in b.bm.faces[n0:]:
+        f.material_index = mi
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    bpy.data.meshes.remove(me)
+
+
+def esign(b, text, x, y, z, w, h, panel, turn=0.0, size=None, lit='d_bulb'):
+    """An electric sign: a coloured board, a border of chasing bulbs and glowing letters. (x, y) is its middle, z its foot."""
+    a = math.radians(turn)
+    ux, uy = math.cos(a), math.sin(a)          # along the sign
+    fx, fy = math.sin(a), -math.cos(a)         # the way it faces
+    b.box(panel, x, y, z + h / 2, w, 0.4, h, a)
+    n = max(4, int(w / 1.0))
+    for i in range(n + 1):
+        t = -w / 2 + w * i / n
+        for zz in (z + 0.15, z + h - 0.15):
+            b.box(('d_bulba', 'd_bulbb')[i % 2], x + ux * t + fx * 0.3, y + uy * t + fy * 0.3, zz, 0.3, 0.3, 0.3)
+    m = max(2, int(h / 1.0))
+    for j in range(1, m):
+        for t in (-w / 2 + 0.15, w / 2 - 0.15):
+            b.box(('d_bulba', 'd_bulbb')[j % 2], x + ux * t + fx * 0.3, y + uy * t + fy * 0.3, z + h * j / m, 0.3, 0.3, 0.3)
+    size = size or min(h * 0.86, w / max(1, len(text)) * 1.32)
+    letters(b, lit, text, x + fx * 0.32, y + fy * 0.32, z + h / 2 - size * 0.35, size, turn, 0.2)
+
+
+def city_block(b, poly, h, wall, floor_h=3.9, bay=2.9, cornice='d_terra2', shop=True):
+    b.prism(wall, poly, 0.16, h)
+    b.prism(cornice, offset_poly(poly, 0.45), h - 0.9, h)
+    b.prism('d_roofl', offset_poly(poly, -0.4), h, h + 0.12)
+    facade_windows(b, poly, 5.0 if shop else 1.0, h - 1.2, floor_h, bay, 'd_win', 0.1, 0.46, 0.56, 4.0)
+    if shop:
+        facade_windows(b, poly, 0.5, 4.6, 4.1, 4.2, 'd_shop', 0.12, 0.78, 0.7, 4.0)
+
+
+@model('nyball')
+def m_nyball():   # the first New Year's ball, 1907: iron and wood, a hundred light bulbs; radius 1 here, sized in the app
+    b = B('nyball')
+    b.ico('d_iron', (0, 0, 0), 0.9, 2)
+    n = 100
+    for i in range(n):
+        z = 1 - 2 * (i + 0.5) / n
+        a = i * 2.399963
+        rr = math.sqrt(1 - z * z)
+        b.box('d_bulb', rr * math.cos(a), rr * math.sin(a), z, 0.17, 0.17, 0.17)
+    b.done()
+
+
+@model('streetcar')
+def m_streetcar():   # a closed electric streetcar, about 11 m
+    b = B('streetcar')
+    b.boxz('under', -4.2, 4.2, -0.9, 0.9, 0.25, 0.7)
+    b.boxz('tint', -5.2, 5.2, -1.2, 1.2, 0.7, 1.75)
+    b.boxz('win', -5.0, 5.0, -1.16, 1.16, 1.75, 2.6)
+    for i in range(9):
+        x = -5.05 + i * 10.1 / 8
+        b.boxz('tint', x - 0.12, x + 0.12, -1.2, 1.2, 1.75, 2.6)
+    b.boxz('roofd', -5.4, 5.4, -1.25, 1.25, 2.6, 2.85)
+    b.boxz('roofd', -4.2, 4.2, -0.6, 0.6, 2.85, 3.2)
+    for s in (-1, 1):
+        b.boxz('d_bulb', s * 5.2 - 0.08, s * 5.2 + 0.08, -0.18, 0.18, 1.2, 1.5)
+    b.done()
+
+
+@model('flivver')
+def m_flivver():   # a tall boxy taxi of the 1910s–30s, about 3.8 m
+    b = B('flivver')
+    for x in (-1.2, 1.2):
+        for y in (-0.72, 0.72):
+            b.cyl('iron', (x, y - 0.07, 0.38), (x, y + 0.07, 0.38), 0.38, None, 10)
+    b.boxz('iron', -1.75, 1.75, -0.72, 0.72, 0.42, 0.58)
+    b.boxz('tint', -1.55, 0.55, -0.7, 0.7, 0.58, 1.15)
+    b.boxz('win', -1.45, 0.45, -0.66, 0.66, 1.15, 1.75)
+    for x in (-1.5, -0.5, 0.5):
+        b.boxz('tint', x - 0.06, x + 0.06, -0.7, 0.7, 1.15, 1.75)
+    b.boxz('iron', -1.62, 0.66, -0.74, 0.74, 1.75, 1.85)
+    b.boxz('tint', 0.55, 1.6, -0.5, 0.5, 0.58, 1.05)
+    for y in (-0.42, 0.42):
+        b.cyl('d_bulb', (1.6, y, 0.85), (1.72, y, 0.85), 0.14, None, 8)
+    b.done()
+
+
+@model('dio_tsquare')
+def m_dio_tsquare():
+    """Times Square, 1904 to 1963: the Times Tower between Seventh Avenue (straight, on the west) and Broadway (slanting),
+    looking north from 42nd Street. The front is cut away along 42nd Street to show the subway station and, below it,
+    the newspaper's pressroom. Street level is Z = 0, the model's bottom Z = -19. X runs east along 42nd Street, Y north."""
+    import random
+    r = random.Random(42)
+    X0, X1, Y0, Y1, BOT = -62.0, 62.0, -2.0, 112.0, -19.0
+    base = B('base')
+    base.boxz('d_rock2', X0, X1, Y0, Y1, BOT, BOT + 0.6)
+    for xa, xb in ((X0, -22.0), (22.0, X1)):              # rock either side of the pressroom
+        base.boxz('d_rock', xa, xb, Y0, 13.0, BOT + 0.6, -8.8)
+    base.boxz('d_rock', X0, X1, 13.0, Y1, BOT + 0.6, -8.8)
+    for k in range(26):                                    # seams in the bedrock
+        x = r.uniform(X0 + 2, X1 - 8)
+        if -26 < x < 20:
+            continue
+        z = r.uniform(BOT + 1.5, -10.0)
+        base.box('d_rock2', x + 3, Y0 - 0.02, z, r.uniform(3, 7), 0.1, 0.22, 0, r.uniform(-0.25, 0.25))
+    base.boxz('d_ash', X0, X1, Y0, 13.0, -8.8, -8.4)       # tunnel floor
+    base.boxz('d_ash', -22.6, 22.6, Y0, 13.0, -9.8, -8.8)  # floor beams over the pressroom
+    base.boxz('d_soil', X0, X1, 12.9, Y1, -8.8, -0.3)
+    base.boxz('d_ash', X0, X1, Y0, 12.9, -3.2, -2.5)       # the subway roof: concrete arches on steel
+    base.boxz('d_soil', X0, X1, Y0, 12.9, -2.5, -0.3)
+    for i in range(41):
+        x = X0 + 1 + i * 3.05
+        base.boxz('d_iron', x - 0.12, x + 0.12, Y0 - 0.04, 12.9, -3.5, -2.45)
+    for x, rad in ((-50, 0.5), (-41, 0.32), (-30, 0.42), (31, 0.5), (39, 0.3), (52, 0.42)):   # pipes and mains under the street
+        base.cyl('d_iron', (x, Y0 - 0.12, -1.4), (x, Y0 + 0.4, -1.4), rad, None, 12)
+        base.cyl('d_soil2', (x, Y0 - 0.16, -1.4), (x, Y0 + 0.4, -1.4), rad * 0.65, None, 12)
+    base.boxz('d_asph', X0, X1, Y0, Y1, -0.3, 0.02)
+    base.done()
+
+    # sidewalks and blocks. Broadway's east building line slants: x = 37 at 42nd Street, shifting west as it goes north
+    E = lambda y: 37.0 - 0.264 * (y - 15.0)
+    W = lambda y: 8.7 - 0.264 * (y - 15.0)                 # the tower's Broadway face
+    tower = [(-9.0, 15.0), (8.7, 15.0), (W(59), 59.0), (-9.0, 59.0)]
+    walk = B('walks')
+    for poly in ([(-38, 11), (-62, 11), (-62, 62), (-33, 62), (-33, 11)], [(-62, 66), (-33, 66), (-33, 112), (-62, 112)],
+                 [(E(11) - 5, 11), (62, 11), (62, 62), (E(62) - 5, 62)], [(E(66) - 5, 66), (62, 66), (62, 112), (E(112) - 5, 112)],
+                 [(-12, 11.5), (12.4, 11.5), (W(62) + 2.6, 62), (-12, 62)]):
+        walk.prism('d_walk', poly if poly[0][0] < poly[1][0] else list(reversed(poly)), 0.0, 0.16)
+        walk.prism('d_curb', offset_poly(poly if poly[0][0] < poly[1][0] else list(reversed(poly)), 0.22), 0.0, 0.13)
+    for y in (4.2, 8.0):                                   # streetcar tracks on 42nd Street, and on Seventh Avenue
+        for d in (-0.72, 0, 0.72):
+            walk.boxz('d_rail', X0, X1, y + d - 0.06, y + d + 0.06, 0.02, 0.05)
+    for x in (-24.6, -20.4):
+        for d in (-0.72, 0, 0.72):
+            walk.boxz('d_rail', x + d - 0.06, x + d + 0.06, 11, Y1, 0.02, 0.05)
+    lamps = [(-33.8, y) for y in range(16, 112, 12)] + [(E(y) - 4.2, y) for y in range(16, 112, 12)] + [(x, 11.7) for x in (-56, -46, 42, 52)] + [(-11.2, y) for y in range(16, 62, 11)] + [(W(y) + 2.0, y) for y in range(20, 62, 11)]
+    for x, y in lamps:
+        walk.cyl('d_iron', (x, y, 0.16), (x, y, 4.6), 0.1, 0.07, 6)
+        walk.sphere('d_lamp', (x, y, 5.0), 0.42, 8, 6)
+    walk.done()
+
+    # ---- the station: two tracks along 42nd Street and a tiled platform behind them
+    st = B('station')
+    for yy in (2.4, 6.0):
+        for d in (-0.72, 0.72):
+            st.boxz('d_rail', X0, X1, yy + d - 0.06, yy + d + 0.06, -8.4, -8.14)
+        for i in range(62):
+            st.boxz('d_wood', X0 + 0.6 + i * 2.0, X0 + 1.0 + i * 2.0, yy - 1.25, yy + 1.25, -8.42, -8.27)
+    st.boxz('d_plaza', X0, X1, 7.9, 12.9, -8.4, -7.05)
+    st.boxz('d_white', X0, X1, 7.88, 8.25, -7.05, -7.02)
+    st.boxz('d_gtile', X0, X1, 12.6, 12.9, -7.05, -3.2)
+    st.boxz('d_gtile3', X0, X1, 12.54, 12.62, -7.05, -6.35)
+    st.boxz('d_blue', X0, X1, 12.54, 12.62, -4.1, -3.75)
+    for x in range(-55, 60, 11):
+        st.boxz('d_gtile2', x - 3.0, x + 3.0, 12.5, 12.62, -5.75, -4.55)
+        letters(st, 'd_white', 'TIMES SQUARE', x, 12.48, -5.4, 0.72, 0, 0.06)
+    for i in range(26):                                    # steel columns between the tracks and along the platform
+        x = X0 + 1.5 + i * 4.75
+        st.boxz('d_iron', x - 0.14, x + 0.14, 4.06, 4.34, -8.4, -3.2)
+        st.boxz('d_gtile', x - 0.2, x + 0.2, 9.0, 9.4, -7.05, -3.2)
+    for i in range(40):                                    # bulbs along the ceiling
+        st.box('d_bulb', X0 + 1.5 + i * 3.05, 10.4, -3.45, 0.3, 0.3, 0.3)
+    # the pressroom, three floors down
+    st.boxz('d_gtile', -22, 22, 12.6, 13.0, -18.4, -9.8)
+    st.boxz('d_plank', -22, 22, Y0, 13.0, -18.6, -18.2)
+    for sx in (-22, 22):
+        st.boxz('d_gtile', sx - 0.3, sx + 0.3, Y0, 13.0, -18.4, -9.8)
+    for i in range(4):
+        x = -16.2 + i * 10.8
+        st.boxz('d_press', x - 3.6, x + 3.6, 3.0, 8.2, -18.2, -17.2)
+        for sx in (-3.3, 3.3):
+            st.boxz('d_press', x + sx - 0.3, x + sx + 0.3, 2.8, 8.4, -17.2, -13.2)
+        for k, (dx, dz) in enumerate(((-2.0, -16.3), (0.0, -16.3), (2.0, -16.3), (-1.0, -14.6), (1.0, -14.6))):
+            st.cyl('d_paper' if k in (0, 3) else 'd_alu', (x + dx, 3.2, dz), (x + dx, 8.0, dz), 0.82, None, 14)
+        st.boxz('d_paper', x - 3.0, x + 3.0, 3.6, 7.6, -13.7, -13.62)
+        st.cyl('d_paper', (x - 1.2, 0.6, -17.55), (x + 1.2, 0.6, -17.55), 0.62, None, 12)
+        st.cyl('d_iron', (x, 5.6, -9.8), (x, 5.6, -11.2), 0.05, None, 4)
+        st.sphere('d_bulb', (x, 5.6, -11.5), 0.4, 8, 6)
+        for px in (-4.4, 4.6):
+            figure(st, x + px, 1.6, -18.2, CLOTHS[(i * 2 + (px > 0)) % len(CLOTHS)], 1.0, False)
+    st.done()
+
+    # ---- the Times Tower, 1904: 363 ft to the roof
+    tw = B('times_tower')
+    tw.prism('d_lime', offset_poly(tower, 0.35), 0.16, 13.6)
+    tw.prism('d_terra2', offset_poly(tower, 0.75), 13.2, 14.0)
+    tw.prism('d_terra', tower, 14.0, 70.0)
+    facade_windows(tw, offset_poly(tower, 0.35), 5.4, 13.0, 3.8, 2.4, 'd_win', 0.1, 0.5, 0.6, 3.0)
+    facade_windows(tw, tower, 15.0, 63.5, 3.72, 2.2, 'd_win', 0.1, 0.5, 0.62, 3.0)
+    arch_wall(tw, 'd_shop', -7.8, 7.6, 14.65, 0.3, 0.2, 3, 3.6, 4.9, 0.14, -1)
+    tw.prism('d_terra2', offset_poly(tower, 0.4), 63.6, 64.2)
+    tw.prism('d_terra', offset_poly(tower, 0.9), 68.2, 70.6)
+    tw.prism('d_terra2', offset_poly(tower, 1.3), 70.0, 70.7)
+    for (xa, ya), (xb, yb) in zip(tower, tower[1:] + tower[:1]):   # piers running up the walls, and brackets under the cornice
+        L = math.hypot(xb - xa, yb - ya)
+        n = max(1, int(round(L / 4.4)))
+        for i in range(n + 1):
+            x, y = xa + (xb - xa) * i / n, ya + (yb - ya) * i / n
+            tw.boxz('d_terra', x - 0.42, x + 0.42, y - 0.42, y + 0.42, 13.8, 68.4)
+    camp = [(-9.0, 15.0), (8.7, 15.0), (W(34), 34.0), (-9.0, 34.0)]   # the campanile at the 42nd Street end
+    tw.prism('d_terra', camp, 70.0, 100.0)
+    facade_windows(tw, camp, 72.0, 92.0, 4.0, 2.2, 'd_win', 0.1, 0.5, 0.66, 3.0)
+    arch_wall(tw, 'd_win', -8.0, 7.7, 15.0, 92.6, 92.6, 5, 1.9, 5.6, 0.14, -1)
+    arch_wall_x(tw, 'd_win', 16.0, 33.0, -9.0, 92.6, 6, 1.9, 5.6, 0.14, -1)
+    for (xa, ya), (xb, yb) in zip(camp, camp[1:] + camp[:1]):
+        L = math.hypot(xb - xa, yb - ya)
+        n = max(1, int(round(L / 4.4)))
+        for i in range(n + 1):
+            x, y = xa + (xb - xa) * i / n, ya + (yb - ya) * i / n
+            tw.boxz('d_terra', x - 0.45, x + 0.45, y - 0.45, y + 0.45, 70.0, 100.0)
+        n = int(L / 1.25)                                  # Giotto's machicolated cornice
+        nx, ny = (yb - ya) / L, -(xb - xa) / L
+        for i in range(n + 1):
+            x, y = xa + (xb - xa) * i / n, ya + (yb - ya) * i / n
+            tw.bar('d_terra2', (x, y, 97.6), (x + nx * 1.15, y + ny * 1.15, 100.4), 0.4)
+    tw.prism('d_terra', offset_poly(camp, 1.35), 100.2, 102.0)
+    par = offset_poly(camp, 1.25)
+    for (xa, ya), (xb, yb) in zip(par, par[1:] + par[:1]):   # the pierced parapet
+        L = math.hypot(xb - xa, yb - ya)
+        n = int(L / 0.9)
+        for i in range(n + 1):
+            tw.boxz('d_terra2', xa + (xb - xa) * i / n - 0.14, xa + (xb - xa) * i / n + 0.14, ya + (yb - ya) * i / n - 0.14, ya + (yb - ya) * i / n + 0.14, 102.0, 103.6)
+        tw.bar('d_terra', (xa, ya, 103.7), (xb, yb, 103.7), 0.45)
+    top = offset_poly(camp, -2.6)
+    tw.prism('d_terra', top, 102.0, 109.6)
+    facade_windows(tw, top, 103.6, 109.0, 5.0, 2.0, 'd_win', 0.1, 0.5, 0.6, 3.0)
+    tw.prism('d_terra2', offset_poly(top, 0.5), 109.4, 110.4)
+    for i in range(26):                                    # lamps that floodlight the crown
+        t = i / 26 * 4
+        k = int(t)
+        (xa, ya), (xb, yb) = par[k], par[(k + 1) % 4]
+        tw.box('d_bulb', xa + (xb - xa) * (t - k), ya + (yb - ya) * (t - k), 104.15, 0.3, 0.3, 0.3)
+    tw.done()
+    fp = B('flagpole')
+    fp.cyl('d_white', (-1.4, 24.0, 110.4), (-1.4, 24.0, 131.0), 0.28, 0.16, 8)
+    fp.sphere('d_gold', (-1.4, 24.0, 131.2), 0.4, 8, 6)
+    fp.done()
+
+    # ---- the buildings round the square
+    bl = B('blocks')
+    city_block(bl, [(-62, 16), (-51, 16), (-51, 36), (-62, 36)], 21, 'd_brown1')
+    city_block(bl, [(-51, 16), (-38, 16), (-38, 34), (-51, 34)], 16.5, 'd_cream1')
+    city_block(bl, [(-62, 36), (-38.0, 36), (-38, 58), (-62, 58)], 24.5, 'd_brick2')
+    city_block(bl, [(E(16), 16), (49, 16), (49, 34), (E(34), 34)], 19.5, 'd_cream2')
+    city_block(bl, [(49, 16), (62, 16), (62, 36), (49, 36)], 25.0, 'd_brown2')
+    city_block(bl, [(E(36), 36), (62, 36), (62, 58), (E(58), 58)], 17.0, 'd_brick5')
+    city_block(bl, [(E(70), 70), (62, 70), (62, 92), (E(92), 92)], 22.0, 'd_cream1')
+    city_block(bl, [(E(94), 94), (62, 94), (62, 112), (E(112), 112)], 27.0, 'd_brown1')
+    for x, y, h in ((-56.5, 27, 21), (-45, 47, 24.5), (55, 27, 25), (45, 47, 17), (45, 82, 22), (40, 104, 27), (-55, 50, 24.5)):   # roof tanks
+        for a in (-1, 1):
+            for c in (-1, 1):
+                bl.bar('d_iron', (x + a * 1.1, y + c * 1.1, h), (x + a * 1.1, y + c * 1.1, h + 3), 0.2)
+        bl.cyl('d_wood', (x, y, h + 3), (x, y, h + 6.6), 1.9, 1.75, 10)
+        bl.cyl('d_shingle', (x, y, h + 6.6), (x, y, h + 8.0), 2.05, 0.1, 10)
+    bl.done()
+
+    ha = B('hotel_astor')   # the Hotel Astor, 1904: eleven storeys with a green mansard and a roof garden
+    A = [(-62, 70), (-38, 70), (-38, 112), (-62, 112)]
+    ha.prism('d_lime', A, 0.16, 9.0)
+    ha.prism('d_astor', A, 9.0, 31.0)
+    facade_windows(ha, A, 0.8, 8.6, 7.6, 4.6, 'd_shop', 0.12, 0.6, 0.72, 4.0)
+    facade_windows(ha, A, 9.8, 30.2, 3.45, 3.0, 'd_win', 0.12, 0.42, 0.6, 4.0)
+    for zz in (9.0, 23.0, 31.0):
+        ha.prism('d_lime', offset_poly(A, 0.5), zz - 0.3, zz + 0.5)
+    for (xa, ya), (xb, yb) in ((A[0], A[1]), (A[1], A[2])):   # stone quoins and bays
+        n = 6
+        for i in range(n + 1):
+            x, y = xa + (xb - xa) * i / n, ya + (yb - ya) * i / n
+            ha.boxz('d_lime', x - 0.5, x + 0.5, y - 0.3, y + 0.3, 9, 31)
+    lo, hi = offset_poly(A, 0.1), offset_poly(A, -3.4)
+    vs = [[ha.bm.verts.new((x, y, 31.5)) for x, y in lo], [ha.bm.verts.new((x, y, 40.5)) for x, y in hi]]
+    fs = [ha.bm.faces.new([vs[0][k], vs[0][(k + 1) % 4], vs[1][(k + 1) % 4], vs[1][k]]) for k in range(4)] + [ha.bm.faces.new(vs[1])]
+    for f in fs:
+        f.material_index = ha._mi('d_mans')
+    for i in range(5):                                     # dormers in the mansard
+        y = 74.5 + i * 8.2
+        ha.boxz('d_lime', -40.2, -38.3, y - 1.1, y + 1.1, 32.4, 36.4)
+        ha.boxz('d_win', -38.3, -38.2, y - 0.6, y + 0.6, 33.0, 35.6)
+    for i in range(3):
+        x = -58 + i * 8.0
+        ha.boxz('d_lime', x - 1.1, x + 1.1, 70.3, 72.2, 32.4, 36.4)
+        ha.boxz('d_win', x - 0.6, x + 0.6, 70.2, 70.3, 33.0, 35.6)
+    for i in range(12):                                    # the roof garden, strung with lights
+        bulbs(ha, (-57 + i * 1.6, 75, 42.6), (-57 + i * 1.6, 107, 42.6), 9, 0.26) if i % 3 == 0 else None
+        ha.sphere('d_leaf', (-57 + i * 1.6, 74.6 + (i % 2) * 32.5, 41.3), 0.9, 6, 5)
+    letters(ha, 'd_bulb', 'HOTEL ASTOR', -50.0, 72.6, 41.0, 3.9, 0, 0.4)
+    ha.done()
+
+    # ---- electric signs: the Great White Way, then the bigger spectaculars of the 1920s and after
+    e1 = B('e1_signs')
+    esign(e1, 'THEATRE', -44.5, 15.2, 17.4, 12, 4.0, 'd_panel1')
+    esign(e1, 'OYSTERS', -56.5, 15.2, 6.0, 9, 2.6, 'd_panel3')
+    esign(e1, 'VAUDEVILLE', E(25) - 1.0, 25, 20.4, 17, 4.6, 'd_panel2', -75.2)
+    esign(e1, 'RESTAURANT', 55.5, 15.2, 25.8, 12, 3.4, 'd_panel5')
+    esign(e1, 'BILLIARDS', 43.5, 15.2, 6.2, 10, 2.6, 'd_panel4')
+    esign(e1, 'MUSIC HALL', E(47) - 1.0, 47, 17.8, 19, 5.0, 'd_panel1', -75.2)
+    esign(e1, 'HATS', E(81) - 1.0, 81, 22.8, 16, 5.4, 'd_panel3', -75.2)
+    esign(e1, 'CIGARS', -37.2, 47, 25.2, 17, 4.2, 'd_panel4', 90)
+    e1.done()
+    e2 = B('e2_signs')
+    esign(e2, 'MOVIES', E(25) - 1.0, 25, 20.4, 18, 10.0, 'd_panel1', -75.2)
+    esign(e2, 'DANCE', E(47) - 1.0, 47, 17.8, 20, 12.5, 'd_panel2', -75.2, None, 'd_neonr')
+    esign(e2, 'COFFEE', E(81) - 1.0, 81, 22.8, 20, 13.0, 'd_panel5', -75.2)
+    esign(e2, 'SODA', E(103) - 1.0, 103, 27.8, 15, 10.0, 'd_panel3', -75.2, None, 'd_neonb')
+    esign(e2, 'AUTOMAT', -44.5, 15.2, 17.4, 13, 5.4, 'd_panel2', 0, None, 'd_neonb')
+    esign(e2, 'LOANS', -56.5, 15.2, 6.0, 9, 2.8, 'd_panel4', 0, None, 'd_neonr')
+    esign(e2, 'NEWSREELS', 55.5, 15.2, 25.8, 13, 6.0, 'd_panel4')
+    esign(e2, 'JAZZ', -37.2, 47, 25.2, 19, 11.0, 'd_panel1', 90, None, 'd_neonb')
+    e2.done()
+    zp = B('zip_band')   # the board that carries the "zipper", the moving electric headlines of November 1928
+    zp.prism('d_panel4', offset_poly(tower, 0.85), 14.4, 17.6)
+    zp.done()
+
+    ks = B('kiosks')     # the subway's cast-iron and glass entrance kiosks
+    for kx, ky in ((-35.4, 20.0), (E(20) - 2.6, 20.0), (-35.4, 74.0)):
+        ks.boxz('d_iron', kx - 1.5, kx + 1.5, ky - 2.6, ky + 2.6, 0.16, 0.45)
+        ks.boxz('win', kx - 1.3, kx + 1.3, ky - 2.4, ky + 2.4, 0.45, 3.0)
+        for sx in (-1.35, 1.35):
+            for sy in (-2.45, 0, 2.45):
+                ks.cyl('d_iron', (kx + sx, ky + sy, 0.3), (kx + sx, ky + sy, 3.1), 0.12, None, 6)
+        ks.boxz('d_iron', kx - 1.65, kx + 1.65, ky - 2.75, ky + 2.75, 3.0, 3.25)
+        ks.sphere('d_iron', (kx, ky, 3.2), 1.0, 10, 6, 1.55, 2.6, 0.95)
+    ks.done()
+
+
 print('done')

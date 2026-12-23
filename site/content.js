@@ -58,7 +58,7 @@ const EVENTS = [
   [1883,'1883-05-24','bridge','The Brooklyn Bridge opens','The longest suspension bridge in the world when it opened. A railway across it began that September; elevated trains ran through from 1898 to 1944.',-73.9969,40.7061],
   [1885,'1885-05-13','transit','Brooklyn\'s first el','The Lexington Avenue El opens in Brooklyn. Within a few years els run on Myrtle Avenue, Fulton Street, Fifth Avenue and Broadway.',-73.96,40.690],
   [1886,'1886-10-28','landmark','Statue of Liberty dedicated','Liberty Enlightening the World is dedicated in the harbor.',-74.0445,40.6892],
-  [1888,'1888-03-12','city','The Blizzard of 1888','A huge blizzard strands people and trains on the els — one reason the city decides it needs underground trains.',-73.985,40.750],
+  [1888,'1888-03-12','city','The Blizzard of 1888','About 22 inches of snow and drifts up to 30 feet high strand thousands of riders on the els — one reason the city decides it needs underground trains.',-73.9862,40.7345],
   [1888,'1888-12-01','bridge','Washington Bridge','A steel arch bridge carries 181st Street over the Harlem River.',-73.927,40.846],
   [1892,'1892-01-01','city','Ellis Island opens','The federal immigration station opens. About 12 million people pass through before 1954.',-74.0395,40.6995],
   [1894,'','city','Brooklyn swallows Kings County','Flatbush, Gravesend and New Utrecht are annexed to Brooklyn (New Lots joined in 1886, Flatlands in 1896).',-73.96,40.62],

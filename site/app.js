@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initLife } from './life.js';
 import { createMusic } from './music.js';
+import { createLook } from './look.js';
 
 {
 const $ = s => document.querySelector(s);
@@ -133,27 +134,34 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.35; controls.maxDistance = 150;
   controls.maxPolarAngle = 1.42; controls.screenSpacePanning = false; controls.zoomSpeed = 1.2;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9d988f, 1.35));
+  const look = createLook({ renderer, scene, camera, controls, ST, MOBILE, W, H });
   const sun = new THREE.DirectionalLight(0xffffff, 2.3);
-  sun.position.set(-34, 55, -26); sun.castShadow = true;
+  sun.position.set(-38, 50, 21); sun.castShadow = true;
   const SM = MOBILE ? 2048 : 4096;
   sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 160 });
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
   scene.add(sun); scene.add(sun.target);
-  const SUN_DIR = sun.position.clone().normalize(), LF = SUN_DIR.clone().negate(), LR = new THREE.Vector3().crossVectors(LF, new THREE.Vector3(0, 1, 0)).normalize(), LU = new THREE.Vector3().crossVectors(LR, LF);
+  const SUN_DIR = sun.position.clone().normalize(), LF = SUN_DIR.clone().negate(), LR = new THREE.Vector3(), LU = new THREE.Vector3();
   let shKey = '';
+  const FS = { half: 0, c: new THREE.Vector3(), t: 0, n: 0, y: -1 };   // what the shadow map covers now, and when it was last drawn
+  look.bindSun(sun, d => { SUN_DIR.copy(d); LF.copy(d).negate(); LR.crossVectors(LF, new THREE.Vector3(0, 1, 0)).normalize(); LU.crossVectors(LR, LF); shKey = ''; });
+  look.applyNow();
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   function fitShadow(target, dist) {
-    const half = Math.min(36, Math.max(0.9, dist * 0.85)), texel = 2 * half / SM;
-    let t = half >= 35 ? new THREE.Vector3(0, 0, 0) : target.clone();
+    // keep the same shadow frame while the view stays well inside it, so shadows don't crawl and don't need redrawing
+    const want = Math.min(36, Math.max(0.9, dist * 0.85));
+    if (!(FS.half && FS.c.distanceTo(target) < FS.half * 0.16 && FS.half > want * 0.98 && FS.half < want * 1.5)) { FS.half = Math.min(36, want * 1.18); FS.c.copy(target); }
+    const half = FS.half, texel = 2 * half / SM;
+    let t = half >= 35 ? new THREE.Vector3(0, 0, 0) : FS.c.clone();
     const a = Math.round(t.dot(LR) / texel) * texel, b = Math.round(t.dot(LU) / texel) * texel, c = t.dot(LF);   // snap to shadow texels so edges don't crawl
     t = LR.clone().multiplyScalar(a).addScaledVector(LU, b).addScaledVector(LF, c);
-    const key = a.toFixed(4) + b.toFixed(4) + half.toFixed(3); if (key === shKey) return; shKey = key;
+    const key = a.toFixed(4) + b.toFixed(4) + half.toFixed(3); if (key === shKey) return false; shKey = key;
     sun.target.position.copy(t); sun.position.copy(t).addScaledVector(SUN_DIR, 70);
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 70 + Math.max(40, half * 2.2) });
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = texel * 1.2; sun.shadow.bias = -texel * 1.2 / (sun.shadow.camera.far - 1);
-    sun.target.updateMatrixWorld();
+    sun.target.updateMatrixWorld(); return true;
   }
 
   // ---------- map canvases: a whole-city sheet plus a sharper inset for Manhattan & downtown Brooklyn ----------
@@ -202,6 +210,7 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
   builtIm.onload = () => { const t = document.createElement('canvas'); t.width = BW; t.height = BH; const x = t.getContext('2d'); x.drawImage(builtIm, 0, 0); const d = x.getImageData(0, 0, BW, BH).data; builtVals = new Uint8Array(BW * BH); for (let i = 0; i < BW * BH; i++) builtVals[i] = d[i * 4]; mapDirty = true; };
   builtIm.src = 'data:image/png;base64,' + WD.built.png;
   let builtYear = -1;
+  const builtTex = new THREE.DataTexture(new Uint8Array(BW * BH), BW, BH, THREE.RedFormat); builtTex.magFilter = builtTex.minFilter = THREE.LinearFilter; builtTex.needsUpdate = true; look.U.uBuiltT.value = builtTex;
   function updateBuilt(y) {
     if (!builtVals || builtYear === y) return; builtYear = y;
     const d = builtImg.data;
@@ -209,7 +218,9 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
       const v = builtVals[i]; let a = 0;
       if (v !== 255) { a = Math.max(0, Math.min(1, (y - (1600 + v * 2)) / 8)); }
       d[i * 4] = 200; d[i * 4 + 1] = 118; d[i * 4 + 2] = 100; d[i * 4 + 3] = a * 50;
+      builtTex.image.data[(BH - 1 - Math.floor(i / BW)) * BW + i % BW] = a * 255;
     }
+    builtTex.needsUpdate = true;
     bctx.putImageData(builtImg, 0, 0);
   }
   function inCity(region, y) {
@@ -342,7 +353,29 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
     sh.tex.needsUpdate = true;
   }
   function broadwayN(y) { return y < 1868 ? 23 : y < 1899 ? 26 : BW_KM.length; }   // Bloomingdale Road to 117th; the Boulevard to 155th; one Broadway from 1899
-  function drawMap(year) { updateBuilt(Math.floor(year)); drawSheet(sheetMain, year); drawSheet(sheetDet, year); }
+  // distance to the shoreline (km, positive over water), as the shore stood in the year shown: it draws the water,
+  // its shore lines, and the city lights reflected in it
+  const SEA_W = MOBILE ? 640 : 1280, SEA_H = Math.round(SEA_W * H / W), seaC = document.createElement('canvas'); seaC.width = SEA_W; seaC.height = SEA_H;
+  const seaX = seaC.getContext('2d', { willReadFrequently: true }), seaTex = new THREE.DataTexture(new Uint16Array(SEA_W * SEA_H), SEA_W, SEA_H, THREE.RedFormat, THREE.HalfFloatType);
+  seaTex.magFilter = seaTex.minFilter = THREE.LinearFilter; look.U.uSea.value = seaTex; let seaKey = '';
+  function updateSea(y) {
+    const fills = P.fills.filter(f => y < f.year), old = P.oldLand.filter(f => y < f.until), ow = P.oldWater.filter(f => !f.marsh && y < f.until && !(f.since && y < f.since)), res = P.places.filter(p => p.kind === 'reservoir' && p.p && y >= (p.since ?? -1e9) && y < (p.until ?? 1e9));
+    const key = [fills.length, old.length, ow.map(f => P.oldWater.indexOf(f)).join('.'), res.length].join('|'); if (key === seaKey) return; seaKey = key;
+    const s = SEA_W / W, m = seaX; m.setTransform(1, 0, 0, 1, 0, 0); m.fillStyle = '#fff'; m.fillRect(0, 0, SEA_W, SEA_H); m.setTransform(s, 0, 0, -s, W / 2 * s, H / 2 * s);
+    m.fillStyle = '#000'; for (const p of [...P.ctx, ...Object.values(P.bor)]) m.fill(p, 'evenodd');
+    m.fillStyle = '#fff'; for (const f of fills) m.fill(f.p, 'evenodd'); m.fillStyle = '#000'; for (const f of old) m.fill(f.p);
+    m.fillStyle = m.strokeStyle = '#fff'; for (const f of ow) { if (f.poly) m.fill(f.p); else { m.lineWidth = Math.max(f.w, 1.6 / s); m.lineCap = 'round'; m.stroke(f.p); } } for (const p of res) m.fill(p.p);
+    const d = m.getImageData(0, 0, SEA_W, SEA_H).data, n = SEA_W * SEA_H, a = new Float32Array(n), b = new Float32Array(n), R2 = Math.SQRT2;
+    for (let i = 0; i < n; i++) { const c = d[i * 4] / 255; a[i] = c <= 0.02 ? 0 : c >= 0.98 ? 1e6 : c; b[i] = c >= 0.98 ? 0 : c <= 0.02 ? 1e6 : 1 - c; }   // a: distance into the water; b: distance into the land
+    for (const q of [a, b]) {
+      for (let j = 0; j < SEA_H; j++) for (let i = 0; i < SEA_W; i++) { const k = j * SEA_W + i; let v = q[k]; if (v < 1) continue; if (i) v = Math.min(v, q[k - 1] + 1); if (j) { v = Math.min(v, q[k - SEA_W] + 1); if (i) v = Math.min(v, q[k - SEA_W - 1] + R2); if (i < SEA_W - 1) v = Math.min(v, q[k - SEA_W + 1] + R2); } q[k] = v; }
+      for (let j = SEA_H - 1; j >= 0; j--) for (let i = SEA_W - 1; i >= 0; i--) { const k = j * SEA_W + i; let v = q[k]; if (v < 1) continue; if (i < SEA_W - 1) v = Math.min(v, q[k + 1] + 1); if (j < SEA_H - 1) { v = Math.min(v, q[k + SEA_W] + 1); if (i < SEA_W - 1) v = Math.min(v, q[k + SEA_W + 1] + R2); if (i) v = Math.min(v, q[k + SEA_W - 1] + R2); } q[k] = v; }
+    }
+    const out = seaTex.image.data, HF16 = THREE.DataUtils.toHalfFloat, km = 1 / s;
+    for (let j = 0; j < SEA_H; j++) for (let i = 0; i < SEA_W; i++) { const k = j * SEA_W + i, v = (a[k] - b[k]) * km * 0.5 * (a[k] > 0 && b[k] > 0 ? 1 : 2); out[(SEA_H - 1 - j) * SEA_W + i] = HF16(Math.max(-4, Math.min(4, v))); }
+    seaTex.needsUpdate = true;
+  }
+  function drawMap(year) { updateSea(year); updateBuilt(Math.floor(year)); drawSheet(sheetMain, year); drawSheet(sheetDet, year); }
 
   // ---------- slab ----------
   const NX = MOBILE ? 230 : 400, NY = Math.round(NX * H / W);
@@ -378,7 +411,7 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
     sh.uniforms.uContour = { value: 1 };
     sh.uniforms.uDetail = { value: sheetDet.tex };
     sh.uniforms.uDet = { value: new THREE.Vector4(sheetDet.x0, sheetDet.y0, sheetDet.x1, sheetDet.y1) };
-    Object.assign(sh.uniforms, scanU);
+    Object.assign(sh.uniforms, scanU, look.U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aH; varying float vH; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aH; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -386,7 +419,8 @@ uniform float uContour; uniform sampler2D uDetail; uniform vec4 uDet; varying fl
 uniform sampler2D uScanA, uScanB, uScanDA, uScanDB; uniform float uScanM, uScanAmt, uScanDetOn; uniform vec2 uHalf; uniform vec4 uSDet;
 float hsh(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float vno(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hsh(i),hsh(i+vec2(1,0)),f.x),mix(hsh(i+vec2(0,1)),hsh(i+1.),f.x),f.y);}
-float paperH=0.;`)
+float paperH=0.;
+` + look.terrain.head)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { float du=(vXZ.x-uDet.x)/(uDet.z-uDet.x); float dv=(-vXZ.y-uDet.y)/(uDet.w-uDet.y);
   float de=min(min(du,1.-du),min(dv,1.-dv));
@@ -404,6 +438,8 @@ if (uScanAmt > 0.001) {
     sc = mix(vec3(dot(sc, vec3(.3333))), sc, .74) * vec3(1.0, .975, .93);
     sc = mix(sc, vec3(.95, .93, .88), .1);
     scanCov = clamp(ws, 0., 1.) * uScanAmt;
+    { float iu=(vXZ.x-uDet.x)/(uDet.z-uDet.x), iv=(-vXZ.y-uDet.y)/(uDet.w-uDet.y); float ie=smoothstep(0.,.05,min(min(iu,1.-iu),min(iv,1.-iv)));
+      scanCov *= mix(mix(.4, 1., smoothstep(1., 3.2, uDist)), mix(.06, 1., smoothstep(1.5, 4.6, uDist)), ie); }   // right up close the old survey is only a blur: let the crisp drawn sheet through
     diffuseColor.rgb = mix(diffuseColor.rgb, sc, scanCov);
   }
 }
@@ -415,6 +451,7 @@ if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
   float l2 = 1.0 - smoothstep(0.0, w2 * 1.8, abs(fract(f2 + 0.5) - 0.5));
   diffuseColor.rgb *= 1.0 - (l * 0.09 + l2 * 0.12) * (1.0 - scanCov);
 }
+` + look.terrain.map + `
 // paper: soft mottling and fine fibres at the scale of a tabletop model, faded out wherever
 // they would be smaller than a pixel so nothing shimmers
 { vec2 pp = vXZ * 9.0; float fw = max(fwidth(pp.x), fwidth(pp.y));
@@ -426,7 +463,8 @@ if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
   paperH = ((fa + fb) * 0.5 - 0.5) * fineK;
   diffuseColor.rgb *= 0.986 + 0.022 * mott + 0.03 * paperH + 0.014 * tooth; }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-{ float k = 0.9; normal = normalize(normal + vec3(dFdx(paperH), dFdy(paperH), 0.0) * k); }`);
+{ float k = 0.9; normal = normalize(normal + vec3(dFdx(paperH), dFdy(paperH), 0.0) * k); }`)
+      .replace('#include <opaque_fragment>', look.terrain.light + '\n#include <opaque_fragment>');
     slabShader = sh;
   };
   const slab = new THREE.Mesh(slabGeo, slabMat); slab.receiveShadow = true; slab.castShadow = true; scene.add(slab);
@@ -455,13 +493,13 @@ if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
   skirtGeo.setAttribute('uv', new THREE.BufferAttribute(skUv, 2));
   skirtGeo.setAttribute('color', new THREE.BufferAttribute(skCol, 3));
   skirtGeo.setIndex(skIdx);
-  const skirt = new THREE.Mesh(skirtGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+  const skirt = new THREE.Mesh(skirtGeo, look.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { flood: 0.05 }));
   skirt.castShadow = true; skirt.receiveShadow = true; scene.add(skirt);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.ShadowMaterial({ opacity: 0.22 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.ShadowMaterial({ opacity: 0.22, fog: false }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -SKIRT; floor.receiveShadow = true; scene.add(floor);
   { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); const pad = 42;
     g.filter = 'blur(18px)'; g.fillStyle = 'rgba(40,32,22,.55)'; g.fillRect(pad, pad, 256 - pad * 2, 256 - pad * 2);
-    const t = new THREE.CanvasTexture(c); const pool = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.42, H * 1.42), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+    const t = new THREE.CanvasTexture(c); const pool = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.42, H * 1.42), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
     pool.rotation.x = -Math.PI / 2; pool.position.y = -SKIRT + 0.002; pool.renderOrder = -1; scene.add(pool); }
 
   function rebuildHeights() {
@@ -481,7 +519,7 @@ if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
       }
     });
     skirtGeo.attributes.position.needsUpdate = true; skirtGeo.attributes.uv.needsUpdate = true; skirtGeo.attributes.color.needsUpdate = true; skirtGeo.computeVertexNormals(); skirtGeo.computeBoundingSphere();
-    updateRibbonGround(); updatePillars(); updateCrossings(); stationDirty = true;
+    updateRibbonGround(); updatePillars(); updateCrossings(); stationDirty = true; look.groundTraffic();
   }
 
   // ---------- transit ribbons ----------
@@ -553,12 +591,13 @@ if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
   rGeo.setAttribute('aOpen', BA(rOpen, 1)); rGeo.setAttribute('aClose', BA(rClose, 1)); rGeo.setAttribute('aT', BA(rT, 1)); rGeo.setAttribute('aDist', BA(rDist, 1));
   rGeo.setAttribute('aLift', BA(rLift, 1)); rGeo.setAttribute('aWet', BA(rWet, 1)); rGeo.setAttribute('aSeg', BA(rSeg, 1)); rGeo.setAttribute('aW', BA(rW, 1)); rGeo.setAttribute('aColor', BA(rCol, 3)); rGeo.setAttribute('aSpot', BA(rSpot, 1));
   rGeo.setIndex(rIdx);
-  const ribbonU = { uYear: { value: ST.year }, uWidth: { value: 0.2 }, uElH: { value: elH() }, uGhost: { value: 1 }, uHi: { value: -1 }, uRail: { value: 1 }, uSpot: { value: 0 }, uMask: { value: new THREE.Vector4() }, uMaskH: { value: new THREE.Vector3() } };
+  const ribbonU = { uYear: { value: ST.year }, uWidth: { value: 0.2 }, uElH: { value: elH() }, uGhost: { value: 1 }, uHi: { value: -1 }, uRail: { value: 1 }, uSpot: { value: 0 }, uMask: { value: new THREE.Vector4() }, uMaskH: { value: new THREE.Vector3() }, ...look.lineFog.u };
+  look.setMask(ribbonU);
   const ribbonMat = new THREE.ShaderMaterial({
     uniforms: ribbonU, transparent: true, side: THREE.DoubleSide, depthWrite: true,
     vertexShader: `uniform float uYear,uWidth,uElH,uHi,uRail,uSpot; uniform vec4 uMask; uniform vec3 uMaskH;
 attribute vec2 aPerp; attribute float aSide,aOpen,aClose,aT,aDist,aLift,aWet,aSeg,aW,aSpot; attribute vec3 aColor;
-varying vec3 vColor; varying float vT,vGrow,vCloseK,vDist,vWet,vSide,vDim,vLift,vRail,vRailW; varying vec2 vMXZ;
+varying vec3 vColor; varying float vT,vGrow,vCloseK,vDist,vWet,vSide,vDim,vLift,vRail,vRailW; varying vec2 vMXZ; ${look.lineFog.vHead}
 void main(){
   float grow=clamp((uYear-aOpen)/0.55,0.,1.);
   float closeK=clamp((uYear-aClose)/0.6,0.,1.);
@@ -569,10 +608,10 @@ void main(){
   vMXZ=vec2(p.x,-p.z);
   vColor=aColor; vT=aT; vGrow=grow; vCloseK=closeK; vDist=aDist; vWet=aWet; vSide=aSide; vLift=aLift; vRail=(aW<.9?1.:0.)*(1.-uRail); vRailW=aW<.9?1.:0.;
   float inSpot=uSpot>.5?mod(floor(aSpot/uSpot+.5),2.):1.;
-  vDim=uHi<0.?(inSpot>.5?0.:.5):(abs(aSeg-uHi)<.5?0.:1.);
+  vDim=uHi<0.?(inSpot>.5?0.:.5):(abs(aSeg-uHi)<.5?0.:1.); ${look.lineFog.v}
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`,
-    fragmentShader: `uniform float uGhost; uniform vec4 uMask; uniform vec3 uMaskH;
+    fragmentShader: `uniform float uGhost; ${look.lineFog.fHead} uniform vec4 uMask; uniform vec3 uMaskH;
 varying vec3 vColor; varying float vT,vGrow,vCloseK,vDist,vWet,vSide,vDim,vLift,vRail,vRailW; varying vec2 vMXZ;
 void main(){
   if(vRail>.5) discard;
@@ -584,7 +623,11 @@ void main(){
   if(vWet>.5&&vLift<.5&&vCloseK<.999){ if(fract(vDist/.13)>.6) discard; c*=.82; }
   float e=abs(vSide); c*=mix(1.,vRailW>.5?.9:.62,smoothstep(.5,1.,e));
   if(vDim>.75){ c=mix(c,vec3(.78,.76,.72),.72); a*=.4; } else if(vDim>.25){ c=mix(c,vec3(.8,.78,.74),.55); a*=.5; }
+  if(uNight>.01){ float mc=max(c.r,max(c.g,c.b))+1e-4; c=mix(c,mc*pow(c/mc,vec3(1.55)),uNight); }   // deepen the hue first, so bright orange stays orange
+  if(vCloseK<.999&&vRailW<.5&&vDim<.25) c*=mix(1.-.7*uNight,1.+uNight*(1.-.55*smoothstep(.2,1.,e)),powL(vMXZ));   // the lines glow after dark
+  else c*=1.-.45*uNight;
   gl_FragColor=vec4(c,a);
+  ${look.lineFog.f}
 }`,
   });
   const ribbons = new THREE.Mesh(rGeo, ribbonMat); ribbons.renderOrder = 2; ribbons.frustumCulled = false; scene.add(ribbons);
@@ -639,15 +682,15 @@ void main(){
   pil.forEach((p, i) => { iOpen[i] = p[2]; iClose[i] = p[3]; });
   pGeo.setAttribute('iBase', new THREE.InstancedBufferAttribute(iBase, 3)); pGeo.setAttribute('iOpen', new THREE.InstancedBufferAttribute(iOpen, 1)); pGeo.setAttribute('iClose', new THREE.InstancedBufferAttribute(iClose, 1));
   pGeo.instanceCount = pil.length;
-  const pilU = { uYear: ribbonU.uYear, uElH: ribbonU.uElH, uWidth: ribbonU.uWidth, uMask: ribbonU.uMask, uMaskH: ribbonU.uMaskH };
+  const pilU = { uYear: ribbonU.uYear, uElH: ribbonU.uElH, uWidth: ribbonU.uWidth, uMask: ribbonU.uMask, uMaskH: ribbonU.uMaskH, ...look.lineFog.u };
   const pillars = new THREE.Mesh(pGeo, new THREE.ShaderMaterial({
     uniforms: pilU,
-    vertexShader: `uniform float uYear,uElH,uWidth; uniform vec4 uMask; uniform vec3 uMaskH; attribute vec3 iBase; attribute float iOpen,iClose; varying float vS;
+    vertexShader: `uniform float uYear,uElH,uWidth; uniform vec4 uMask; uniform vec3 uMaskH; attribute vec3 iBase; attribute float iOpen,iClose; varying float vS; ${look.lineFog.vHead}
 void main(){ float vis=step(iOpen,uYear);
  if(uMaskH.z>.5){ vec2 d=vec2(iBase.x-uMask.x,-iBase.z-uMask.y); float mu=d.x*uMask.z+d.y*uMask.w, mv=-d.x*uMask.w+d.y*uMask.z; if(abs(mu)<uMaskH.x&&abs(mv)<uMaskH.y) vis=0.; } float ck=clamp((uYear-iClose)/0.6,0.,1.); float h=uElH*(1.-ck)*vis;
  vec3 p=position; float s=uWidth*.22*vis*(1.-ck); p.x*=s; p.z*=s; p.y=(p.y+.5)*h+0.006; p+=iBase;
- vS=.55+.45*max(dot(normal,normalize(vec3(-.5,.75,-.4))),0.); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-    fragmentShader: `varying float vS; void main(){ gl_FragColor=vec4(vec3(.25,.23,.21)*vS,1.); }`,
+ vS=.55+.45*max(dot(normal,normalize(vec3(-.5,.75,-.4))),0.); ${look.lineFog.v} gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+    fragmentShader: `varying float vS; ${look.lineFog.fHead} void main(){ gl_FragColor=vec4(vec3(.25,.23,.21)*vS*(1.-.6*uNight),1.); ${look.lineFog.f} }`,
   }));
   pillars.frustumCulled = false; scene.add(pillars);
   function updatePillars() { pil.forEach((p, i) => { iBase[i * 3] = p[0]; iBase[i * 3 + 1] = gy(p[0], p[1]); iBase[i * 3 + 2] = -p[1]; }); pGeo.attributes.iBase.needsUpdate = true; }
@@ -677,15 +720,15 @@ void main(){ float vis=step(iOpen,uYear);
 
   // ---------- bridges & tunnels (3D) ----------
   const crossGroup = new THREE.Group(); scene.add(crossGroup);
-  const crossU = { uYear: ribbonU.uYear, uWidth: ribbonU.uWidth };
+  const crossU = { uYear: ribbonU.uYear, uWidth: ribbonU.uWidth, ...look.lineFog.u };
   const CR = CROSSINGS.map(([name, type, o, c, pts, fact]) => ({ name, type, o: dy(o), c: dy(c), open: o, close: c, fact, pts: pts.map(p => ll(...p)) }));
   const crossMat = new THREE.ShaderMaterial({
     uniforms: crossU, transparent: true, side: THREE.DoubleSide,
-    vertexShader: `uniform float uYear,uWidth; attribute float aOpen,aClose,aT,aSide,aTun; attribute vec2 aPerp; varying float vG,vC,vT,vS,vTun,vD; attribute float aDist;
+    vertexShader: `uniform float uYear,uWidth; attribute float aOpen,aClose,aT,aSide,aTun; attribute vec2 aPerp; varying float vG,vC,vT,vS,vTun,vD; attribute float aDist; ${look.lineFog.vHead}
 void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=aSide; vTun=aTun; vD=aDist; vec3 p=position; float w=uWidth*(aTun>.5?.6:.7);
- p.x+=aPerp.x*aSide*w*.5; p.z+=aPerp.y*aSide*w*.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-    fragmentShader: `varying float vG,vC,vT,vS,vTun,vD; void main(){ if(vG<=0.||vT>vG||vC>.5) discard; vec3 c=vTun>.5?vec3(.47,.27,.14):vec3(.36,.34,.31);
- if(vTun>.5&&fract(vD/.12)>.55) discard; c*=mix(1.,.7,smoothstep(.5,1.,abs(vS))); gl_FragColor=vec4(c,1.); }`,
+ p.x+=aPerp.x*aSide*w*.5; p.z+=aPerp.y*aSide*w*.5; ${look.lineFog.v} gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+    fragmentShader: `varying float vG,vC,vT,vS,vTun,vD; ${look.lineFog.fHead} void main(){ if(vG<=0.||vT>vG||vC>.5) discard; vec3 c=vTun>.5?vec3(.47,.27,.14):vec3(.36,.34,.31);
+ if(vTun>.5&&fract(vD/.12)>.55) discard; c*=mix(1.,.7,smoothstep(.5,1.,abs(vS)))*(1.-.5*uNight); gl_FragColor=vec4(c,1.); ${look.lineFog.f} }`,
   });
   let crossGeo = null;
   function updateCrossings() {
@@ -832,15 +875,16 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   });
   const lmById = Object.fromEntries(LMS.map(l => [l.id, l]));
   const lmGroup = new THREE.Group(); scene.add(lmGroup);
-  const lmMat = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.82, metalness: 0 });
+  const lmMat = look.patch(new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.82, metalness: 0 }), { flood: 0.2 });
+  const lmTower = look.patch(new THREE.MeshStandardMaterial({ color: 0xe9e1d0, roughness: 0.85, metalness: 0 }), { flood: 0.1, grid: true });   // tall offices get rows of windows
   const lmGhost = new THREE.MeshBasicMaterial({ color: 0x5f5950, transparent: true, opacity: 0.2, depthWrite: false });
-  const fieldMat = new THREE.MeshStandardMaterial({ color: 0x8eac68, roughness: 1 });
+  const fieldMat = look.patch(new THREE.MeshStandardMaterial({ color: 0x8eac68, roughness: 1 }), { flood: 0.25 });
   const poolMat = new THREE.MeshStandardMaterial({ color: 0x29323a, roughness: 0.35 });
   function partMesh(p) {
     let opts = {}; if (p.length && typeof p[p.length - 1] === 'object' && !Array.isArray(p[p.length - 1])) { opts = p[p.length - 1]; p = p.slice(0, -1); }
     const t = p[0]; let g, mat = lmMat, pos = [0, 0, 0], extra = null;
     if (t === 'box') { const [, w, d, h, x = 0, z = 0, y0 = 0] = p; g = new THREE.BoxGeometry(w, h, d); pos = [x, y0 + h / 2, -z]; }
-    else if (t === 'cyl') { const [, r, h, x = 0, z = 0, y0 = 0, rt = r, seg = 16] = p; g = new THREE.CylinderGeometry(rt, r, h, seg); if (seg === 4) g.rotateY(Math.PI / 4); pos = [x, y0 + h / 2, -z]; }
+    else if (t === 'cyl') { const [, r, h, x = 0, z = 0, y0 = 0, rt = r, seg = 16] = p; g = new THREE.CylinderGeometry(rt, r, h, seg); if (seg === 4) { g.rotateY(Math.PI / 4); g = g.toNonIndexed(); g.computeVertexNormals(); } pos = [x, y0 + h / 2, -z]; }
     else if (t === 'pyr') { const [, w, h, x = 0, z = 0, y0 = 0] = p; g = new THREE.ConeGeometry(w / Math.SQRT2, h, 4); g.rotateY(Math.PI / 4); pos = [x, y0 + h / 2, -z]; }
     else if (t === 'sph') { const [, r, x = 0, z = 0, y = 0] = p; g = new THREE.SphereGeometry(r, 20, 14); pos = [x, y, -z]; }
     else if (t === 'prism' || t === 'stadium') {
@@ -862,7 +906,8 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   }
   for (const l of LMS) {
     const g = new THREE.Group(); g.rotation.y = (l.rot || 0) * Math.PI / 180;
-    for (const p of l.parts) for (const m of partMesh(p)) g.add(m);
+    const tall = l.top > 70 && /skyscraper|office|tower|headquarters/i.test(`${l.kind} ${l.name}`) && !/bridge|church|cathedral|parachute|perisphere/i.test(`${l.kind} ${l.name}`);
+    for (const p of l.parts) for (const m of partMesh(p)) { if (tall && m.material === lmMat && !(m.geometry.type === 'ConeGeometry' || m.geometry.type === 'SphereGeometry')) { m.material = lmTower; m.castShadow = true; m.userData.lmShadow = true; } g.add(m); }
     g.userData.lm = l; l.g = g; g.visible = false; lmGroup.add(g);
   }
   let lmKey = '';
@@ -901,50 +946,116 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   function setLandmarkK(id, k) { const l = lmById[id]; if (!l) return; l.forceK = k; updateLandmarks(true); }
   // footprints that a landmark model replaces (so the two don't overlap)
   const EXCL = LMS.filter(l => l.excl).map(l => [l.x, l.y, l.excl / 1000]);
+  // The city's building file sometimes gives a new tower the date of the house that stood on its lot before. These are the
+  // towers' own completion years, matched by the recorded year and height (metres).
+  const REAL_YEAR = {
+    '1661|153.6': 2021 /* 77 Greenwich St */, '1663|131.4': 1930 /* 120 Wall St */, '1741|262.4': 2011 /* 8 Spruce St */, '1779|243.8': 2019 /* One Manhattan Square */, '1783|162.6': 1974 /* 33 Thomas St */,
+    '1811|100.3': 2019, '1811|87.5': 2019 /* 565 Broome St */, '1851|227.1': 2020 /* Brooklyn Point */, '1857|126.5': 2021 /* 196 Willoughby St */, '1867|151.5': 2016, '1869|131.6': 1968 /* 2 Penn Plaza */, '1869|78.6': 1969 /* 450 W 33rd St */,
+    '1873|173.2': 1956 /* Socony-Mobil Building */, '1873|182.3': 2010 /* 11 Times Square */, '1881|134.6': 1975 /* Clinton Towers */, '1881|196.6': 2003 /* 1745 Broadway */, '1885|103.0': 2018, '1885|130.8': 2019 /* Waterline Square */, '1885|144.5': 1928 /* 26 Broadway */,
+    '1887|129.2': 2006, '1887|149.0': 1985 /* Tower 67 */, '1889|146.0': 1988 /* One East River Place */, '1890|120.5': 1930 /* San Remo */, '1897|129.2': 1975 /* Ruppert Towers */, '1902|133.5': 1985 /* 452 Fifth Ave */, '1902|134.4': 1910 /* Greater Whitehall */,
+    '1910|141.4': 1986, '1912|171.7': 1914 /* Municipal Building */, '1913|146.0': 2018 /* 20 Times Square */, '1914|141.1': 1932 /* 32 Avenue of the Americas */, '1922|225.9': 2018 /* ARO */, '1924|435.3': 2021 /* 111 W 57th St */, '1924|169.8': 1990 /* tower behind Saks */, '1924|137.6': 1984,
+    '1929|220.5': 1931 /* 20 Exchange Place */, '1937|193.9': 1990 /* 712 Fifth Ave */, '1940|189.0': 2020 /* 11 Hoyt */, '1950|180.4': 1991 /* Trump Palace */, '1877|97.2': 2019, '1875|93.4': 2010, '1809|59.2': 2012, '1891|64.0': 2021, '1891|76.2': 2021, '1893|65.2': 2010, '1900|95.1': 2010, '1903|95.4': 2017,
+  };
+  const REAL_OLD = new Set(['1894|58.1', '1894|62.2', '1894|67.1', '1894|82.3', '1895|61.8', '1895|88.9', '1896|58.5', '1896|68.1', '1896|99.6', '1897|79.2']);   // genuine early skyscrapers (American Surety, American Tract Society, Postal Telegraph, Home Life …)
+  // anything else too tall for its date is shown as a low building until 1905, 1925 or 1985, depending on its height
+  const riseCode = (yr, h) => (yr <= 1884 && h > 31) || (yr <= 1897 && h > 58 && !REAL_OLD.has(yr + '|' + h.toFixed(1))) ? (h > 85 ? 3 : h > 58 ? 2 : 1) : 0;
   const excluded = (x, y) => { for (const [ex, ey, r] of EXCL) { const dx = x - ex, dy2 = y - ey; if (dx * dx + dy2 * dy2 < r * r) return true; } return false; };
 
   // ---------- buildings (every building standing today, rising in the year it was finished) ----------
   const canGunzip = typeof DecompressionStream !== 'undefined';
   const BLD = { tiles: new Map(), loading: 0, count: 0, tall: null, failed: 0 };
-  const bldU = { uYear: ribbonU.uYear, uEx: { value: ST.exag / 1000 }, uBs: { value: bScale() / 1000 }, uSun: { value: new THREE.Vector3(-34, 55, -26).normalize() }, uTex: { value: 1 }, uMask: ribbonU.uMask, uMaskH: ribbonU.uMaskH };
-  const bldMat = new THREE.ShaderMaterial({
-    uniforms: bldU,
-    vertexShader: `uniform float uYear,uEx,uBs; uniform vec3 uSun; uniform vec4 uMask; uniform vec3 uMaskH; attribute vec4 iA,iB; varying float vL,vTop,vNew,vKind,vWH,vWU,vWall,vYr,vHt,vSeed;
-void main(){
-  float yr=floor(iB.w/8.); float fl=iB.w-yr*8.;
-  float g=clamp((uYear-yr+.9)/.9,0.,1.);
-  if(g<=0.){ gl_Position=vec4(2.,2.,2.,1.); return; }
-  if(uMaskH.z>.5){ vec2 d=vec2(iA.x-uMask.x,-iA.y-uMask.y); float mu=d.x*uMask.z+d.y*uMask.w, mv=-d.x*uMask.w+d.y*uMask.z; if(abs(mu)<uMaskH.x&&abs(mv)<uMaskH.y){ gl_Position=vec4(2.,2.,2.,1.); return; } }
-  float c=cos(iA.w), s=sin(iA.w); vec3 p=position;
-  float lx=p.x*iB.x, lz=p.z*iB.y, h=iB.z*uBs*(g*g*(3.-2.*g));
-  vec3 w=vec3(iA.x+lx*c+lz*s, iA.z*uEx+p.y*h, iA.y-lx*s+lz*c);
-  vec3 n=vec3(normal.x*c+normal.z*s, normal.y, -normal.x*s+normal.z*c);
-  vL=.74+.3*max(dot(n,uSun),0.)+.06*n.y; vTop=p.y; vNew=clamp(1.-(uYear-yr)/2.5,0.,1.); vKind=floor(fl/2.);
-  vWH=p.y*iB.z; vHt=iB.z; vYr=yr; vWall=1.-abs(normal.y); vWU=(abs(normal.x)>.5?lz:lx)*1000.; vSeed=fract(sin(dot(iA.xy,vec2(12.9898,78.233)))*43758.5453);
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(w,1.);
-}`,
-    fragmentShader: `uniform float uTex; varying float vL,vTop,vNew,vKind,vWH,vWU,vWall,vYr,vHt,vSeed;
-void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76); if(vKind>2.5) b=vec3(.88,.86,.8);
+  const bldU = { uYear: ribbonU.uYear, uEx: { value: ST.exag / 1000 }, uBs: { value: bScale() / 1000 }, uTex: { value: 1 }, uMask: ribbonU.uMask, uMaskH: ribbonU.uMaskH };
+  // each building is one instanced box: iA = x, z, ground height, turn; iB = width, depth (km), height (m), year and kind
+  const bldHead = `uniform float uYear,uEx,uBs; uniform vec4 uMask; uniform vec3 uMaskH; attribute vec4 iA,iB; attribute float aTier; vec3 bW,bN,bL; float bG,bYr,bFl,bH; bool bHid=false;
+void bldCalc(){
+  float bC=floor(iB.w/32768.), bw=iB.w-bC*32768.; bYr=floor(bw/8.); bFl=bw-bYr*8.; bG=clamp((uYear-bYr+.9)/.9,0.,1.); if(bG<=0.) bHid=true;
+  // the city's records give some modern towers a colonial or Victorian build date: until 1905 show those as an ordinary low building
+  bH=iB.z; if(bC>.5){ float ry=bC>2.5?1985.:bC>1.5?1925.:1905.; bH=mix(min(bH,9.+6.*fract(iA.x*37.)),bH,smoothstep(ry-1.,ry+1.,uYear)); }
+  if(uMaskH.z>.5){ vec2 d=vec2(iA.x-uMask.x,-iA.y-uMask.y); float mu=d.x*uMask.z+d.y*uMask.w, mv=-d.x*uMask.w+d.y*uMask.z; if(abs(mu)<uMaskH.x&&abs(mv)<uMaskH.y) bHid=true; }
+  float c=cos(iA.w), s=sin(iA.w), st=step(1916.,bYr)*step(bYr,1961.);   // towers built under the 1916 zoning law step back as they rise
+  vec3 q=position; float k=1.-st*aTier*.2; bL=vec3(q.x*iB.x*k,q.y,q.z*iB.y*k); float h=bH*uBs*(bG*bG*(3.-2.*bG));
+  bW=vec3(iA.x+bL.x*c+bL.z*s, iA.z*uEx+q.y*h, iA.y-bL.x*s+bL.z*c); bN=vec3(normal.x*c+normal.z*s, normal.y, -normal.x*s+normal.z*c);
+}`;
+  const bldMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  bldMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, bldU, look.U);
+    sh.vertexShader = bldHead + '\nvarying float vTop,vNew,vKind,vWH,vWU,vWall,vYr,vHt,vSeed; varying vec2 vPk,vRf,vHalf;\n' + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', 'bldCalc(); vec3 objectNormal=bN;')
+      .replace('#include <begin_vertex>', `vec3 transformed=bW;
+  vTop=position.y; vNew=clamp(1.-(uYear-bYr)/2.5,0.,1.); vKind=floor(bFl/2.); vWH=position.y*bH; vHt=bH; vYr=bYr; vWall=1.-abs(normal.y); vWU=(abs(normal.x)>.5?bL.z:bL.x)*1000.;
+  vSeed=fract(sin(dot(iA.xy,vec2(12.9898,78.233)))*43758.5453); vPk=vec2(bW.x,-bW.z); vRf=vec2(position.x,position.z)*2.; vHalf=vec2(iB.x,iB.y)*500.*(1.-step(1916.,bYr)*step(bYr,1961.)*aTier*.2);`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  if(bHid) gl_Position=vec4(2.,2.,2.,1.);');
+    sh.fragmentShader = look.head + '\nuniform float uTex; varying float vTop,vNew,vKind,vWH,vWU,vWall,vYr,vHt,vSeed; varying vec2 vPk,vRf,vHalf; vec3 bGlow=vec3(0.);\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76); if(vKind>2.5) b=vec3(.88,.86,.8);
+  float pw=powerAt(vPk), rf=1.-step(.5,vWall);
   if(uTex>.5){
     // a paper-model palette by age and height: brick rowhouses, limestone towers, glass curtain walls
-    vec3 t=vec3(.95,.93,.89);
-    if(vHt<35.&&vYr<1945.) t=mix(vec3(.86,.72,.62),vec3(.92,.84,.74),vSeed);
-    else if(vYr<1955.) t=mix(vec3(.93,.89,.8),vec3(.88,.84,.76),vSeed);
-    else if(vHt>45.) t=mix(vec3(.8,.85,.88),vec3(.87,.89,.9),vSeed);
-    b*=mix(vec3(1.),t/.95,.85);
+    vec3 t=vec3(.95,.93,.89); float s2=fract(vSeed*7.3);
+    if(vHt<35.&&vYr<1945.) t=s2<.34?mix(vec3(.80,.60,.50),vec3(.86,.70,.60),vSeed):s2<.62?mix(vec3(.90,.82,.70),vec3(.94,.88,.78),vSeed):s2<.86?mix(vec3(.84,.72,.62),vec3(.91,.83,.73),vSeed):vec3(.72,.55,.47);
+    else if(vYr<1955.) t=mix(vec3(.94,.90,.81),vec3(.86,.81,.72),vSeed);
+    else if(vHt>45.) t=mix(vec3(.76,.83,.87),vec3(.87,.89,.9),vSeed);
+    b*=mix(vec3(1.),t/.95,.9);
     // windows: one row per floor, a bay every few metres; they fade out with distance so nothing shimmers
-    float fh=vYr<1900.?3.9:(vYr<1955.?3.6:3.8);
-    vec2 q=vec2(vWU/(vHt>45.&&vYr>1955.?1.6:2.7),vWH/fh); vec2 f=fract(q);
-    float glass=(vHt>45.&&vYr>1955.)?1.:0.;
+    float fh=vYr<1900.?3.9:(vYr<1955.?3.6:3.8); float glass=(vHt>45.&&vYr>1955.)?1.:0.;
+    vec2 q=vec2(vWU/(glass>.5?1.6:2.7),vWH/fh); vec2 f=fract(q);
     float w=glass>.5?step(.18,f.y)*step(f.y,.86):step(.24,f.x)*step(f.x,.76)*step(.3,f.y)*step(f.y,.8);
-    w*=step(3.4,vWH)*step(vWH,vHt-1.2);
+    float body=step(3.6,vWH)*step(vWH,vHt-1.6); w*=body;
     float aa=clamp(1.6-max(fwidth(q.x),fwidth(q.y))*2.2,0.,1.);
-    b=mix(b,glass>.5?vec3(.42,.5,.56):vec3(.36,.38,.42),w*aa*vWall*(glass>.5?.42:.5));
+    b=mix(b,glass>.5?vec3(.40,.50,.57):vec3(.33,.35,.39),w*aa*vWall*(glass>.5?.5:.55));
+    // cornices on the older walk-ups, a string course on taller stone fronts, shopfronts and awnings along the street
+    float fa=clamp(1.4-fwidth(vWH)*1.1,0.,1.);
+    float corn=step(vYr,1935.)*step(9.,vHt)*step(vHt,46.)*smoothstep(vHt-1.5,vHt-1.25,vWH);
+    b=mix(b,s2<.5?vec3(.42,.34,.29):vec3(.72,.66,.56),corn*vWall*fa*.85);
+    float shop=step(9.,vHt)*step(vWH,3.7)*step(.5,fract(vSeed*3.7))*step(1850.,vYr);
+    float ah=fract(vSeed*11.+floor(vWU/7.)*.37); vec3 aw=ah<.25?vec3(.62,.23,.18):ah<.5?vec3(.24,.40,.33):ah<.75?vec3(.27,.36,.52):vec3(.80,.62,.30);
+    vec3 sf=vWH>2.7?mix(aw,vec3(.93,.90,.82),step(.5,fract(vWU*.9))*.6):vec3(.27,.30,.32); b=mix(b,sf,shop*vWall*fa*.8);
+    // roofs: a raised parapet round a darker deck
+    vec2 ed=(1.-abs(vRf))*vHalf; float em=min(ed.x,ed.y), ra=clamp(1.3-max(fwidth(ed.x),fwidth(ed.y))*.9,0.,1.);
+    vec3 deck=vYr<1960.?mix(vec3(.60,.56,.51),vec3(.70,.66,.60),fract(vSeed*5.)):mix(vec3(.74,.75,.75),vec3(.84,.84,.82),fract(vSeed*5.));
+    b=mix(b,mix(b*.82,deck,.55),rf*smoothstep(.55,.85,em)*ra); b*=1.-rf*ra*.18*(1.-smoothstep(.85,2.4,em))*smoothstep(.5,.85,em);
+    // after dark: some windows lit, more of them as the years go by; far away they blend into a soft average
+    if(uNight>.01){
+      vec2 c=floor(q); float hh=h12(c+floor(vSeed*919.)), fl=h12(vec2(c.y,floor(vSeed*811.)));
+      float share=uLit*(glass>.5?1.35:1.)*(.55+.9*fract(vSeed*13.)); float lit=glass>.5?step(1.-share,mix(hh,fl,.55)):step(1.-share,hh);
+      float slow=step(.12,fract(hh*7.+uTime*.004)); vec3 wc=mix(uLampC*uLampC,vec3(1.,.86,.62),fract(hh*17.)*.6); if(glass>.5) wc=mix(wc,vec3(.78,.9,1.),step(.55,fract(vSeed*29.))*.7);
+      float near=w*lit*slow*(.9+1.3*fract(hh*31.)), far=body*farWin(q,min(.7,share*.8),floor(vSeed*919.))*(glass>.5?.7:.5)*(.55+.7*fract(vSeed*47.));
+      bGlow=wc*uLampI*uNight*vWall*mix(far,near,aa); bGlow+=uLampC*uLampC*shop*vWall*step(vWH,2.7)*uNight*uLampI*.85*mix(.5,1.,fa); bGlow*=pw;
+      bGlow+=uLampC*uLampC*uLampI*uNight*pw*vWall*.12*exp(-vWH*.12);   // street light washing up the walls
+    }
   }
-  b=mix(b,vec3(.98,.76,.52),vNew*.85); float ao=mix(.8,1.,smoothstep(0.,.4,vTop)); gl_FragColor=vec4(b*vL*ao,1.); }`,
-  });
+  b=mix(b,vec3(.98,.76,.52),vNew*.8*(1.-.5*uNight)); float ao=mix(.72,1.,smoothstep(0.,.35,vTop+vWH*.02));
+  diffuseColor.rgb=pow(b,vec3(2.2))*mix(1.,ao,vWall)*cloudShade(vPk);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.94),uSnow*rf*.92); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.94),uSnow*vWall*.35*smoothstep(1.6,.2,vWH));
+}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=bGlow;');
+  };
+  const bldDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  bldDepth.onBeforeCompile = sh => { Object.assign(sh.uniforms, bldU); sh.vertexShader = bldHead + '\n' + sh.vertexShader.replace('#include <begin_vertex>', 'bldCalc(); vec3 transformed=bW;').replace('#include <project_vertex>', '#include <project_vertex>\n  if(bHid) gl_Position=vec4(2.,2.,2.,1.);'); };
   const bBox = new THREE.BoxGeometry(1, 1, 1); bBox.translate(0, 0.5, 0);
-  async function fetchBld(file) {
+  // the skyline tile uses three stacked tiers, so towers of the 1916–1961 zoning years can step back like wedding cakes
+  const bTier = (() => {
+    const pos = [], nor = [], tier = [], idx = []; let v = 0;
+    [[0, 0.5], [0.5, 0.78], [0.78, 1]].forEach(([a, b], t) => { const P = bBox.attributes.position, N = bBox.attributes.normal; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), a + P.getY(i) * (b - a), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); tier.push(t); } for (let i = 0; i < bBox.index.count; i++) idx.push(bBox.index.getX(i) + v); v += P.count; });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aTier', new THREE.Float32BufferAttribute(tier, 1)); g.setIndex(idx); return g;
+  })();
+  // wooden water tanks on the older roofs, the city's best-loved piece of roof furniture
+  const tankGeo = (() => {
+    const pos = [], nor = [], col = [], idx = []; let v = 0;
+    const add = (g, c) => { g = g.index ? g : g; const P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(...c); } for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + v); v += P.count; };
+    for (const [a, b] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) add(new THREE.BoxGeometry(0.28, 3, 0.28).translate(a, 1.5, b), [0.06, 0.055, 0.05]);
+    add(new THREE.BoxGeometry(3.4, 0.25, 3.4).translate(0, 3, 0), [0.07, 0.06, 0.05]); add(new THREE.CylinderGeometry(1.85, 1.95, 3.5, 9).translate(0, 4.85, 0), [0.26, 0.13, 0.065]); add(new THREE.ConeGeometry(2.15, 1.5, 9).translate(0, 7.3, 0), [0.12, 0.085, 0.06]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
+  })();
+  const tankMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  tankMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, bldU, { uSnow: look.U.uSnow });
+    sh.vertexShader = 'uniform float uYear,uEx,uBs; uniform vec4 uMask; uniform vec3 uMaskH; attribute vec4 iA,iT;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', `float g=clamp((uYear-iT.w-.6)/.5,0.,1.); if(uMaskH.z>.5){ vec2 d=vec2(iA.x-uMask.x,-iA.y-uMask.y); if(abs(d.x*uMask.z+d.y*uMask.w)<uMaskH.x&&abs(-d.x*uMask.w+d.y*uMask.z)<uMaskH.y) g=0.; }
+  float c=cos(iA.w), s=sin(iA.w); vec2 o=iT.xy; float k=.00135*g; vec3 transformed=vec3(iA.x+o.x*c+o.y*s+position.x*k, iA.z*uEx+iT.z*uBs+position.y*k*uBs*1000., iA.y-o.x*s+o.y*c+position.z*k);`);
+    sh.fragmentShader = 'uniform float uSnow;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float up=dot(normalize(normal),(viewMatrix*vec4(0.,1.,0.,0.)).xyz); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.91,.95),uSnow*smoothstep(.3,.7,up)*.9); }');
+  };
+  async function fetchBld(file, tiers = false) {
     // hosts that won't serve binary files get the same tiles as base64 text (manifest flag b64)
     const name = BM.b64 ? file.replace(/\.bin\.gz$/, '.b64.txt') : file;
     const r = await fetch(`data/bldg/${name}?v=${BM.version}`); if (!r.ok) throw new Error(name + ' ' + r.status);
@@ -956,30 +1067,40 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
     const n = dv.getUint32(4, true), ox = dv.getFloat32(8, true), oy = dv.getFloat32(12, true), unit = dv.getFloat32(16, true);
     const rec = new Uint16Array(buf.buffer.slice(buf.byteOffset + 24, buf.byteOffset + 24 + n * 16));
-    const iA = new Float32Array(n * 4), iB = new Float32Array(n * 4); let m = 0;
+    const iA = new Float32Array(n * 4), iB = new Float32Array(n * 4), tkA = [], tkT = []; let m = 0;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (let i = 0; i < n; i++) {
       const o = i * 8, x = ox + rec[o] * unit, y = oy + rec[o + 1] * unit;
       if (excluded(x, y)) continue;
       iA[m * 4] = x; iA[m * 4 + 1] = -y; iA[m * 4 + 2] = Math.max(0, HG(x, y)); iA[m * 4 + 3] = rec[o + 5] / 65535 * Math.PI;
-      iB[m * 4] = rec[o + 2] / 1e4; iB[m * 4 + 1] = rec[o + 3] / 1e4; iB[m * 4 + 2] = rec[o + 4] / 10; iB[m * 4 + 3] = rec[o + 6] * 8 + rec[o + 7];
+      iB[m * 4] = rec[o + 2] / 1e4; iB[m * 4 + 1] = rec[o + 3] / 1e4; iB[m * 4 + 2] = rec[o + 4] / 10; { const h = rec[o + 4] / 10, was = rec[o + 6], yr = (h > 58 && REAL_YEAR[was + '|' + h.toFixed(1)]) || was; if (yr !== was) rec[o + 6] = yr; iB[m * 4 + 3] = yr * 8 + rec[o + 7] + 32768 * riseCode(yr, h); }
+      { const w = rec[o + 2] / 1e4, d = rec[o + 3] / 1e4, h = rec[o + 4] / 10, yr = rec[o + 6], r = Math.abs(Math.sin(x * 91.7 + y * 47.3) * 9973) % 1;   // a tank on about a third of the pre-1955 buildings over six storeys
+        if (h > 19 && h < 120 && yr >= 1884 && yr < 1955 && Math.min(w, d) > 0.0095 && r < 0.36 && Math.floor(rec[o + 7] / 2) === 0) { const r2 = r * 37 % 1, r3 = r * 91 % 1, tk = yr >= 1916 && tiers ? 0.6 : 1; tkA.push(x, -y, iA[m * 4 + 2], iA[m * 4 + 3]); tkT.push((r2 - 0.5) * (w * tk - 0.0065), (r3 - 0.5) * (d * tk - 0.0065), h, yr); } }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; m++;
     }
-    const geo = new THREE.InstancedBufferGeometry(); geo.index = bBox.index; geo.attributes.position = bBox.attributes.position; geo.attributes.normal = bBox.attributes.normal;
+    const geo = new THREE.InstancedBufferGeometry(); { const src = tiers ? bTier : bBox; geo.index = src.index; geo.attributes.position = src.attributes.position; geo.attributes.normal = src.attributes.normal; if (tiers) geo.attributes.aTier = src.attributes.aTier; }
     geo.setAttribute('iA', new THREE.InstancedBufferAttribute(iA.subarray(0, m * 4), 4)); geo.setAttribute('iB', new THREE.InstancedBufferAttribute(iB.subarray(0, m * 4), 4));
     geo.instanceCount = m;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, 0.4, -(y0 + y1) / 2), Math.hypot(x1 - x0, y1 - y0) / 2 + 0.8);
-    const mesh = new THREE.Mesh(geo, bldMat); mesh.renderOrder = 0; scene.add(mesh);
-    return { mesh, n: m };
+    const mesh = new THREE.Mesh(geo, bldMat); mesh.renderOrder = 0; mesh.customDepthMaterial = bldDepth; mesh.receiveShadow = !MOBILE; scene.add(mesh);
+    let tanks = null;
+    if (tkA.length) {
+      const tg = new THREE.InstancedBufferGeometry(); tg.index = tankGeo.index; for (const k of ['position', 'normal', 'color']) tg.attributes[k] = tankGeo.attributes[k];
+      tg.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(tkA), 4)); tg.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array(tkT), 4)); tg.instanceCount = tkA.length / 4; tg.boundingSphere = geo.boundingSphere;
+      tanks = new THREE.Mesh(tg, tankMat); tanks.visible = false; scene.add(tanks);
+    }
+    return { mesh, tanks, n: m };
   }
   const BUDGET = MOBILE ? 160000 : 520000;
   let bldT = 0;
   function updateBuildings(now) {
     const on = !!(BM && canGunzip && ST.layers.buildings);
     bldU.uEx.value = ST.exag / 1000; bldU.uBs.value = bScale() / 1000; bldU.uTex.value = ST.layers.btex === false ? 0 : 1;
-    if (!on) { for (const t of BLD.tiles.values()) if (t.mesh) t.mesh.visible = false; if (BLD.tall && BLD.tall.mesh) BLD.tall.mesh.visible = false; return; }
-    if (!BLD.tall) { BLD.tall = { loading: true }; fetchBld(BM.tall.file).then(r => { BLD.tall = r; }).catch(() => { BLD.tall = { failed: true }; }); }
-    if (BLD.tall.mesh) BLD.tall.mesh.visible = true;
+    if (!on) { for (const t of [...BLD.tiles.values(), BLD.tall]) if (t && t.mesh) { t.mesh.visible = false; if (t.tanks) t.tanks.visible = false; } return; }
+    if (!BLD.tall) { BLD.tall = { loading: true }; fetchBld(BM.tall.file, true).then(r => { BLD.tall = r; }).catch(() => { BLD.tall = { failed: true }; }); }
+    const cdist = camera.position.distanceTo(controls.target), high = look.L.quality === 'high' && !MOBILE, casts = high && cdist < 15, tanksOn = cdist < (MOBILE ? 2.6 : 5.2) && ST.layers.btex !== false;
+    if (BLD.tall.mesh) { BLD.tall.mesh.visible = true; BLD.tall.mesh.castShadow = high && cdist < 30; if (BLD.tall.tanks) BLD.tall.tanks.visible = tanksOn; }
+    for (const t of BLD.tiles.values()) if (t.mesh) { t.mesh.castShadow = casts; if (t.tanks) t.tanks.visible = tanksOn && t.mesh.visible; }
     if (now - bldT < 250) return; bldT = now;
     const tx = controls.target.x, ty = -controls.target.z, dist = camera.position.distanceTo(controls.target);
     const R = dist > 48 ? 0 : Math.min(MOBILE ? 7 : 12, Math.max(2.5, dist * 0.8));
@@ -998,7 +1119,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     }
     if (BLD.count > BUDGET) {
       const loaded = [...BLD.tiles.entries()].filter(([, t]) => t.mesh).map(([k, t]) => { const [i, j] = k.split('_').map(Number); return [Math.hypot(BM.ox + (i + 0.5) * T - tx, BM.oy + (j + 0.5) * T - ty), k, t]; }).sort((a, b) => b[0] - a[0]);
-      for (const [d, k, t] of loaded) { if (BLD.count <= BUDGET * 0.85 || d < R) break; scene.remove(t.mesh); t.mesh.geometry.dispose(); BLD.count -= t.n; BLD.tiles.delete(k); }
+      for (const [d, k, t] of loaded) { if (BLD.count <= BUDGET * 0.85 || d < R) break; scene.remove(t.mesh); t.mesh.geometry.dispose(); if (t.tanks) { scene.remove(t.tanks); t.tanks.geometry.dispose(); } BLD.count -= t.n; BLD.tiles.delete(k); }
     }
   }
   const standingAt = y => { if (!BM || !BM.by_year) return null; const i = Math.max(0, Math.min(BM.by_year.length - 1, Math.floor(y) - (BM.by_year_from || 1600))); return BM.by_year[i]; };
@@ -1144,7 +1265,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   let hudRects = [], hudT = 0;
   const inHud = (x, y) => hudRects.some(r => x > r.left - 14 && x < r.right + 14 && y > r.top - 14 && y < r.bottom + 14);
   function placePins() {
-    if (performance.now() - hudT > 500) { hudT = performance.now(); hudRects = ['#title .year', '#title .era', '#title .stats', '#panel', '#dock', '#tools'].map(s => document.querySelector(s)).filter(e => e && e.offsetParent !== null).map(e => e.getBoundingClientRect()).filter(r => r.width > 0); }
+    if (performance.now() - hudT > 500) { hudT = performance.now(); hudRects = ['#title .year', '#title .era', '#stats', '#stats2', '#mapsrc', '#spotChips .spotChip', '#panel', '#dock', '#tools', '#mapctl'].map(s => document.querySelector(s)).filter(e => e && e.offsetParent !== null).map(e => e.getBoundingClientRect()).filter(r => r.width > 0); }
     const wpx = innerWidth, hpx = innerHeight;
     const put = (el, x, y, lift) => {
       PV.set(x, gy(x, y) + lift, -y).project(camera);
@@ -1152,37 +1273,43 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       el.style.display = ''; el.style.transform = `translate(${(PV.x * 0.5 + 0.5) * wpx}px,${(-PV.y * 0.5 + 0.5) * hpx}px)`;
     };
     const placed = [], quiet = !!(life && life.momentQuiet && life.momentQuiet());   // a moment that fills the screen hides the map's labels and pins
+    const inDio = (x, y) => { const m = DMASK.m; if (!m) return false; const dx = x - m.cx, dy = y - m.cy, c = Math.cos(m.rot), s2 = Math.sin(m.rot); return Math.abs(dx * c + dy * s2) < m.hx && Math.abs(-dx * s2 + dy * c) < m.hy; };
+    const boxes = [];   // everything placed so far, as [centre x, centre y, half width, half height]
+    const hits = (x, y, hw, hh) => boxes.some(b => Math.abs(b[0] - x) < b[2] + hw && Math.abs(b[1] - y) < b[3] + hh);
     for (const s of spotEls) {
       if (quiet || !ST.layers.spots || ST.year < s.first) { s.el.style.display = 'none'; continue; }
       PV.set(s.x, gy(s.x, s.y) + 0.05, -s.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
-      if (PV.z > 1 || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 44)) { s.el.style.display = 'none'; continue; }
-      placed.push([sx, sy]); s.el.style.display = ''; s.el.style.transform = `translate(${sx}px,${sy}px)`;
+      if (PV.z > 1 || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 58)) { s.el.style.display = 'none'; continue; }
+      placed.push([sx, sy]); boxes.push([sx, sy, 13, 13]); s.el.style.display = ''; s.el.style.transform = `translate(${sx}px,${sy}px)`;
     }
     const cdist0 = camera.position.distanceTo(controls.target), win = cdist0 < 5 ? 1e4 : cdist0 < 14 ? 120 : cdist0 < 40 ? 40 : 12;
     const mxy = life && life.momentXY ? life.momentXY() : null;   // during a moment, keep markers off its subject
     const nearM = (x, y) => mxy && Math.hypot(x - mxy[0], y - mxy[1]) < 0.9;
-    for (const m of evMarks) {
-      const age = ST.year - m.t;
-      if (quiet || !ST.layers.markers || age < 0 || age > win || nearM(m.x, m.y)) { m.el.style.display = 'none'; continue; }
+    let evLeft = MOBILE ? 9 : 16; const gap = MOBILE ? 46 : 40;
+    for (let ei = evMarks.length - 1; ei >= 0; ei--) {   // newest first, so the latest events win the space
+      const m = evMarks[ei], age = ST.year - m.t;
+      if (quiet || !ST.layers.markers || age < 0 || age > win || evLeft <= 0 || nearM(m.x, m.y) || inDio(m.x, m.y)) { m.el.style.display = 'none'; continue; }
       PV.set(m.x, gy(m.x, m.y) + 0.03, -m.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
-      if (PV.z > 1 || sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 26)) { m.el.style.display = 'none'; continue; }
-      placed.push([sx, sy]); m.el.style.display = ''; m.el.style.transform = `translate(${sx}px,${sy}px)`;
+      if (PV.z > 1 || sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < gap)) { m.el.style.display = 'none'; continue; }
+      placed.push([sx, sy]); boxes.push([sx, sy, 12, 12]); evLeft--; m.el.style.display = ''; m.el.style.transform = `translate(${sx}px,${sy}px)`;
       const nw = age < 1.2; if (nw !== m.isNew) { m.isNew = nw; m.el.classList.toggle('new', nw); }
       m.el.style.opacity = nw ? 1 : Math.max(0.55, 1 - age / 200);
     }
     const cb = [];
-    for (const c of callouts) { if (mxy) { c.el.style.display = 'none'; continue; } put(c.el, c.x, c.y, c.lm ? c.lm.top * bScale() / 1000 + 0.02 : 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else cb.push(r); }
-    const boxes = []; const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
+    for (const c of callouts) { if (mxy || inDio(c.x, c.y)) { c.el.style.display = 'none'; continue; } put(c.el, c.x, c.y, c.lm ? c.lm.top * bScale() / 1000 + 0.02 : 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else { cb.push(r); boxes.push([(r.left + r.right) / 2, (r.top + r.bottom) / 2, r.width / 2 + 4, r.height / 2 + 4]); } }
+    const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
     for (const L of lmLabels) {
       const l = L.l;
       if (quiet || !ST.layers.landmarks || !ST.layers.labels || cdist > (ST.view === 'paper' ? 26 : 9) || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
       PV.set(l.x, lmTopY(l) + 0.03, -l.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
-      const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx - 8, hw = L.w * 4.1 + 6, hh = 9;
-      if (sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || boxes.some(b => Math.abs(b[0] - sx) < b[2] + hw && Math.abs(b[1] - sy) < b[3] + hh)) { L.el.style.display = 'none'; continue; }
-      boxes.push([sx, sy, hw, hh]); L.el.style.display = ''; L.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+      const hw = L.w * 3.5 + 9, hh = 10; let sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx - 8;
+      if (sx < 0 || sx > wpx || sy < 0 || sy > hpx) { L.el.style.display = 'none'; continue; }
+      const spot = [[0, 0], [0, -22], [hw + 16, 6], [-hw - 16, 6]].find(([ox, oy]) => !inHud(sx + ox - hw * 0.8, sy + oy) && !inHud(sx + ox + hw * 0.8, sy + oy) && !hits(sx + ox, sy + oy - 10, hw, hh));   // above, higher, right, left: the first free place
+      if (!spot) { L.el.style.display = 'none'; continue; } sx += spot[0]; sy += spot[1];
+      boxes.push([sx, sy - 10, hw, hh]); L.el.style.display = ''; L.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
     }
     for (const L of labelEls) {
       if (quiet || !ST.layers.labels || yr < L.a || yr >= L.b + 1) { L.el.style.display = 'none'; continue; }
@@ -1422,7 +1549,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       <p>Opening and closing dates for every subway and elevated segment come from each line's Wikipedia article and nycsubway.org (checked December 2026); 248 segments in all. Company, money and builder facts come from Wikipedia's articles on the IRT, BRT, BMT, IND, Dual Contracts, Hudson & Manhattan and LIRR, plus period sources. Station positions are the MTA's official coordinates. Vanished els are traced along their streets with a street-grid model fitted to those stations (accurate to roughly a block). Dates marked "c." are approximate.</p>
       <p>${TM ? `Terrain: ${esc(TM.source)}, downloaded ${esc(TM.built)}.` : 'Terrain: a hand-built relief from known high points such as Todt Hill (125 m); the real USGS elevation data replaces it once the data pipeline has run.'} ${ERAS_M.length ? `Survey maps: ${ERAS_M.length} USGS map sets from ${ERAS_M[0].from} to today, from the USGS Historical Topographic Map Collection.` : ''} ${BM ? `Buildings: ${BM.buildings.toLocaleString()} footprints from NYC Open Data, with construction years that are approximate before 2002.` : ''}</p>
       <p>Approximate: historic shorelines and landfill, the built-up tint (a model), simplified commuter-rail routes, and the landmark models (simple massings at their official heights). Buildings and landmarks are drawn with a gentler vertical stretch than the land. Route lengths are measured along the drawn lines.</p>
-      <p>Models and moving things: the bridges, the Statue of Liberty and the close-up skyscrapers (Flatiron, Empire State, Chrysler) were built in Blender from published dimensions — main span, tower height, deck clearance, height to the roof. Trains, boats, people and houses are toy-sized and enlarged so you can see them; trains run on whatever lines were open that year, with era-style cars, not real schedules. The trees are decoration that gives way to the built-up model. Expressways come from OpenStreetMap; their opening years are approximate, since most opened in stages.</p>`;
+      <p>Models and moving things: the bridges, the Statue of Liberty and the close-up skyscrapers (Flatiron, Empire State, Chrysler) were built in Blender from published dimensions — main span, tower height, deck clearance, height to the roof. Trains, boats, people and houses are toy-sized and enlarged so you can see them; trains run on whatever lines were open that year, with era-style cars, not real schedules. The trees are decoration that gives way to the built-up model. The city's file dates some new towers by the house that stood on the lot before (it puts 8 Spruce Street in 1741). About forty of those have been given the tower's own year by hand; other buildings far too tall for their recorded year stay low until later. Night lighting, clouds and snow are for looks: how many windows glow, and in what colour, follows the lighting of the time only roughly. Expressways come from OpenStreetMap; their opening years are approximate, since most opened in stages.</p>`;
   }
   function renderPanel() {
     pbody.innerHTML = tab === 'year' ? ledgerHTML() : tab === 'lines' ? linesHTML() : tab === 'cos' ? cosHTML() : tab === 'places' ? placesHTML() : storyHTML();
@@ -1480,7 +1607,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1523,6 +1650,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     ['Close-up: Lower East Side, 1900 (miniature)', { ll: [-73.9887, 40.7182], dist: 1.25, elev: 26, azim: 205, year: [1880, 1931, 1900.5] }],
     ['Close-up: City Hall station, 1904 (miniature)', { ll: [-74.0066, 40.7128], dist: 0.75, elev: 30, azim: 200, year: [1904.82, 2027, 1904.85] }],
     ['Close-up: Brooklyn Bridge, opening day 1883 (miniature)', { ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] }],
+    ["Close-up: Times Square, New Year's Eve 1907 (miniature)", { ll: [-73.98665, 40.7566], dist: 1.0, elev: 13, azim: 203, year: [1904.82, 1963.8, 1907.99] }],
     ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
   ];
@@ -1568,10 +1696,10 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   $('#tourBtn').onclick = () => tourI >= 0 ? (stopTour(), story = { kind: 'intro' }, renderPanel()) : startTour();
 
   // ---------- popovers ----------
-  const popL = $('#popLayers'), popV = $('#popViews');
+  const popL = $('#popLayers'), popV = $('#popViews'), popK = $('#popLook');
   const music = createMusic();
   try { ST.sfx = localStorage.getItem('npt-sfx') !== '0'; } catch (e) { ST.sfx = true; }
-  function placePop(pop, btn) { const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(16, innerWidth - r.right) + 'px'; }
+  function placePop(pop, btn) { const r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(16, Math.min(innerWidth - r.right, innerWidth - pop.offsetWidth - 16)) + 'px'; }
   const LAYER_NAMES = [['lines', 'Transit lines'], ['pillars', 'Elevated columns'], ['stations', 'Stations'], ['ghosts', 'Ghosts of vanished lines'], ['rail', 'Commuter & intercity railroads'], ['cross', 'Bridges & road tunnels'], ['grid', 'Manhattan street grid'], ['built', 'Built-up area (model)'], ['limits', 'City limits'], ['labels', 'Place names'], ['spots', 'Story pins'], ['callouts', 'Event callouts'], ['contours', 'Contour lines'], ['scans', 'Scanned USGS survey maps'], ['buildings', "Buildings (today's, rising the year they were finished)"], ['btex', 'Building windows & colour'], ['landmarks', 'Landmark & bridge models'], ['highways', 'Expressways & parkways (opening years approximate)'], ['markers', 'Event markers'], ['trains', 'Moving trains & boats'], ['trees', 'Trees']];
   function drawLegend() {
     const el = $('#legend'); if (!el) return;
@@ -1609,10 +1737,43 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   }
   popV.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Fly to</h4><div class="row">${VIEWS.map(([n], i) => `<button class="btn" data-v="${i}">${esc(n)}</button>`).join('')}</div>`;
   popV.addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (b) { const v = VIEWS[+b.dataset.v][1]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); FOL.pausedUntil = performance.now() + 15000; flyTo(v); popV.hidden = true; } });
-  $('#layerBtn').onclick = ev => { ev.stopPropagation(); popV.hidden = true; popL.hidden = !popL.hidden; if (!popL.hidden) { renderLayers(); placePop(popL, $('#layerBtn')); } };
-  $('#viewBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
-  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) { popL.hidden = true; popV.hidden = true; } });
+  $('#layerBtn').onclick = ev => { ev.stopPropagation(); popV.hidden = popK.hidden = true; popL.hidden = !popL.hidden; if (!popL.hidden) { renderLayers(); placePop(popL, $('#layerBtn')); } };
+  $('#viewBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popK.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
+  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) { popL.hidden = true; popV.hidden = true; popK.hidden = true; } });
   for (const p of [popL, popV]) p.addEventListener('click', ev => { if (ev.target.closest('.popx')) p.hidden = true; });
+
+  // ---------- light, weather and detail ----------
+  const LK = { light: 'day', snow: false, clouds: true, q: 'auto' };
+  try { Object.assign(LK, JSON.parse(localStorage.getItem('npt-look') || '{}')); } catch (e) {}
+  const LIGHT_NAMES = { day: 'Day', gold: 'Golden hour', night: 'Night', drift: 'A day every two minutes' };
+  const saveLook = () => { try { localStorage.setItem('npt-look', JSON.stringify(LK)); } catch (e) {} };
+  function applyLook(first) {
+    if (first && LK.light !== 'day' && LK.light !== 'drift') look.goTo({ gold: 1, night: 2 }[LK.light], 0.01);
+    look.setLight(LK.light); if (!(life && life.momentActive())) look.setSnow(LK.snow); look.setClouds(LK.clouds); if (LK.q !== 'auto') look.setQuality(LK.q); else if (!first) look.setQuality('high');
+    const b = $('#lookBtn'); if (b) { b.querySelector('i').textContent = { day: '☀', gold: '◐', night: '☾', drift: '↻' }[LK.light]; b.classList.toggle('on', LK.light !== 'day' || LK.snow); }
+  }
+  function renderLook() {
+    const opt = (k, v, label, on) => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${v}">${label}</button>`;
+    popK.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Light</h4><div class="row">${Object.entries(LIGHT_NAMES).map(([k, n]) => opt('light', k, n, LK.light === k)).join('')}</div>
+      <p class="kbd">After dark the city is lit the way it was in the year shown: candles and gas lamps, then electric light from 1882. Play the years at night and watch the lights spread.</p>
+      <h4>Weather</h4><div class="row">${opt('snow', 0, 'Clear', !LK.snow)}${opt('snow', 1, 'Snow', LK.snow)}</div>
+      <h4>Paper clouds</h4><div class="row">${opt('clouds', 1, 'On', LK.clouds)}${opt('clouds', 0, 'Off', !LK.clouds)}</div>
+      <h4>Detail</h4><div class="row">${opt('q', 'auto', 'Automatic', LK.q === 'auto')}${opt('q', 'high', 'Best', LK.q === 'high')}${opt('q', 'fast', 'Fastest', LK.q === 'fast')}</div>
+      <p class="kbd">Automatic lowers the detail by itself if the map starts to stutter. Keys: L light · S snow</p>`;
+  }
+  popK.addEventListener('click', ev => {
+    ev.stopPropagation(); if (ev.target.closest('.popx')) { popK.hidden = true; return; }
+    const b = ev.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k, v = b.dataset.v;
+    LK[k] = k === 'snow' || k === 'clouds' ? v === '1' : v; saveLook(); applyLook(); renderLook();
+  });
+  $('#lookBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popS.hidden = true; popK.hidden = !popK.hidden; if (!popK.hidden) { renderLook(); placePop(popK, $('#lookBtn')); } };
+  addEventListener('keydown', ev => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target.closest && ev.target.closest('input,textarea'))) return;
+    const k = ev.key.toLowerCase(); if (k !== 'l' && k !== 's') return;
+    if (k === 'l') { const o = Object.keys(LIGHT_NAMES); LK.light = o[(o.indexOf(LK.light) + 1) % o.length]; } else LK.snow = !LK.snow;
+    saveLook(); applyLook(); if (!popK.hidden) renderLook();
+    banner.innerHTML = k === 'l' ? `<span>Light</span><b>${LIGHT_NAMES[LK.light]}</b>` : `<span>Weather</span><b>${LK.snow ? 'Snow' : 'Clear'}</b>`; banner.classList.add('on'); bannerT = performance.now();
+  });
 
   // ---------- view: transit vs paper map ----------
   const segBtns = [...document.querySelectorAll('#viewSeg [data-view]')];
@@ -1624,7 +1785,9 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     applyLayers(); updateColors(true); renderPanel(); if (!popL.hidden) renderLayers();
   }
   for (const b of segBtns) b.onclick = () => { setView(b.dataset.view); if (b.dataset.view === 'paper' && tab === 'lines') setTab('places'); };
-  function tallestAt(y) { let best = null; for (const l of LMS) if (l.h && y >= l.done && y < l.end && (!best || l.h[0] > best.h[0])) best = l; return best; }
+  // two record holders that have no model of their own; St. Patrick's counts only once its spires were up (October 1888)
+  const TALL_ALSO = [{ name: 'Manhattan Life Building', h: [348], done: 1894.4, end: 1930 }, { name: 'Park Row Building', h: [391], done: 1899.5, end: 9999 }];
+  function tallestAt(y) { let best = null; for (const l of [...LMS, ...TALL_ALSO]) if (l.h && y >= (l.id === 'stpat' ? 1888.8 : l.done) && y < l.end && (!best || l.h[0] > best.h[0])) best = l; return best; }
   function updateHud() {
     const paper = ST.view === 'paper', y = ST.year;
     $('#stats').hidden = paper; $('#stats2').hidden = !paper; $('#mapsrc').hidden = !paper;
@@ -1677,9 +1840,9 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
       <h4>Captions</h4>
       <label class="sl"><span>Caption hold</span><input type="range" min="1" max="8" step="0.5" value="${ST.hold}" data-r="hold"><b>${ST.hold} s</b></label>
       <p class="kbd">How long a caption stays on the map after its year has passed.</p>
-      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music</p>`;
+      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · L light · S snow</p>`;
   }
-  $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = true; popV.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
+  $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popK.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
   popS.addEventListener('click', ev => {
     ev.stopPropagation();
     if (ev.target.closest('.popx')) { popS.hidden = true; return; }
@@ -1698,7 +1861,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
   addEventListener('keydown', ev => {
     if (ev.target.closest && ev.target.closest('input,textarea')) return;
     if (ev.key === 'Escape' && ST.exhibit) { setExhibit(false); return; }
-    if (ev.key === 'Escape') { if (!popL.hidden || !popV.hidden || !popS.hidden) { popL.hidden = true; popV.hidden = true; popS.hidden = true; } else closePanel(); return; }
+    if (ev.key === 'Escape') { if (!popL.hidden || !popV.hidden || !popS.hidden || !popK.hidden) { popL.hidden = popV.hidden = popS.hidden = popK.hidden = true; } else closePanel(); return; }
     const note = (a, b) => { savePlay(); if (!popS.hidden) renderSpeed(); banner.innerHTML = `<span>${a}</span><b>${b}</b>`; banner.classList.add('on'); bannerT = performance.now(); };
     if (ev.key === 'f' || ev.key === 'F') { ST.cam = ST.cam === 'off' ? 'follow' : 'off'; FOL.pausedUntil = 0; return note('Camera', ST.cam === 'off' ? 'Staying put' : 'Following the action'); }
     if (ev.key === 'c' || ev.key === 'C') { ST.cam = ST.cam === 'cine' ? 'follow' : 'cine'; ST.blur = ST.cam === 'cine'; FOL.pausedUntil = 0; return note('Camera', ST.cam === 'cine' ? 'Cinematic' : 'Following the action'); }
@@ -1926,40 +2089,7 @@ void main(){ vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,
     FOL.stepUntil = performance.now() + 3600; FOL.pausedUntil = 0; FOL.move = null; FOL.force = true;
   }
 
-  // ---------- miniature (tilt-shift) blur: sharp band where you're looking, soft above and below ----------
-  const DBS = new THREE.Vector2();
-  let ftex = null;
-  const tsMat = new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: 0.5 }, uAmt: { value: 0 }, uBand: { value: 0.07 }, uFocusZ: { value: 10 }, uNear: { value: 0.05 }, uFar: { value: 600 }, uDepth: { value: 0 } },
-    defines: { TAPS: MOBILE ? 12 : 24 },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform vec2 uRes; uniform float uFocus, uAmt, uBand, uFocusZ, uNear, uFar, uDepth; varying vec2 vUv;
-float linZ(float d){ return uNear * uFar / (uFar - d * (uFar - uNear)); }
-float coc(vec2 uv){
-  if (uDepth < 0.5) { float d = abs(uv.y - uFocus); return smoothstep(uBand, uBand + 0.42, d) * (uv.y > uFocus ? 1.15 : 0.9); }
-  float z = linZ(texture2D(tDepth, uv).x);
-  return clamp(abs(1.0 - uFocusZ / z) * 1.8 - 0.06, 0.0, 1.0);   // the same blur for "twice as far as the focus" at any zoom: a macro lens on a model
-}
-void main(){
-  vec4 c = texture2D(tDiffuse, vUv);
-  float r = uAmt * coc(vUv);
-  if (r < 0.35) { gl_FragColor = c; } else {
-    vec4 acc = c; float ws = 1.0;
-    for (int i = 0; i < TAPS; i++) {
-      float a = float(i) * 2.39996, rr = sqrt((float(i) + 0.5) / float(TAPS)) * r;
-      vec2 o = vUv + vec2(cos(a), sin(a)) * rr / uRes;
-      float w = uDepth > 0.5 ? mix(0.15, 1.0, coc(o)) : 1.0;   // keep sharp foreground from smearing into the blur
-      acc += texture2D(tDiffuse, o) * w; ws += w;
-    }
-    gl_FragColor = acc / ws;
-  }
-  if (uDepth > 0.5) { gl_FragColor = linearToOutputTexel(gl_FragColor); }
-}`,
-    depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
-  });
-  const tsScene = new THREE.Scene(); tsScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), tsMat));
-  const tsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const ZERO2 = new THREE.Vector2(0, 0);
+  // ---------- miniature blur: sharp where you're looking, soft nearer and farther (drawn by look.js) ----------
   function blurAmount() {
     if (ST.flat || !(ST.blur || ST.exhibit || (life && life.momentActive()))) return 0;
     const off = camera.position.clone().sub(controls.target), el = Math.asin(Math.min(1, off.y / off.length())) * 180 / Math.PI;
@@ -1972,7 +2102,8 @@ void main(){
     if (on === !!ST.exhibit) return;
     if (on) {
       EX.prev = { cam: ST.cam, moments: ST.moments, layers: { ...ST.layers } };
-      stopTour(); closePanel(); popL.hidden = popV.hidden = popS.hidden = true;
+      stopTour(); closePanel(); popL.hidden = popV.hidden = popS.hidden = popK.hidden = true;
+      if (LK.light === 'day') look.setLight('drift');   // the exhibit drifts through day and night
       ST.exhibit = true; ST.cam = 'cine'; ST.moments = true; FOL.force = true; FOL.pausedUntil = 0;
       document.body.classList.add('exhibit'); EX.moveT = performance.now();
       if (ST.year >= Y1 + 0.5) setYear(1609);
@@ -1980,7 +2111,7 @@ void main(){
       try { document.documentElement.requestFullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
     } else {
       ST.exhibit = false; document.body.classList.remove('exhibit');
-      if (EX.prev) { ST.cam = EX.prev.cam; ST.moments = EX.prev.moments; }
+      if (EX.prev) { ST.cam = EX.prev.cam; ST.moments = EX.prev.moments; } applyLook();
       try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
       dispatchEvent(new Event('resize'));
     }
@@ -1992,34 +2123,7 @@ void main(){
     if (EX.endT && now - EX.endT > 7000) { EX.endT = 0; setYear(1609); FOL.force = true; setPlaying(true); }   // loop back to the start, like a gallery film
   }
   addEventListener('pointermove', () => { if (ST.exhibit) EX.moveT = performance.now(); });
-  let dofRT = null, dofOK = true;
-  function renderFrame() {
-    const amt = blurAmount();
-    if (amt >= 0.5 && dofOK && !MOBILE) {   // render into a target that keeps depth, then blur by distance from the focus (phones use the cheaper pass below)
-      try {
-        renderer.getDrawingBufferSize(DBS);
-        if (!dofRT || dofRT.width !== DBS.x || dofRT.height !== DBS.y) {
-          if (dofRT) dofRT.dispose();
-          dofRT = new THREE.WebGLRenderTarget(DBS.x, DBS.y, { samples: MOBILE ? 0 : 4, depthTexture: new THREE.DepthTexture(DBS.x, DBS.y), colorSpace: THREE.SRGBColorSpace });
-        }
-        renderer.setRenderTarget(dofRT); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
-        const u = tsMat.uniforms;
-        u.tDiffuse.value = dofRT.texture; u.tDepth.value = dofRT.depthTexture; u.uRes.value.copy(DBS); u.uAmt.value = amt; u.uDepth.value = 1;
-        u.uFocusZ.value = camera.position.distanceTo(controls.target); u.uNear.value = camera.near; u.uFar.value = camera.far;
-        renderer.render(tsScene, tsCam); return;
-      } catch (e) { console.warn('depth of field unavailable', e); dofOK = false; renderer.setRenderTarget(null); }
-    }
-    renderer.render(scene, camera);
-    if (amt < 0.5) return;
-    tsMat.uniforms.uDepth.value = 0;
-    renderer.getDrawingBufferSize(DBS);
-    if (!ftex || ftex.image.width !== DBS.x || ftex.image.height !== DBS.y) { if (ftex) ftex.dispose(); ftex = new THREE.FramebufferTexture(DBS.x, DBS.y); }
-    renderer.copyFramebufferToTexture(ZERO2, ftex);
-    PV.copy(controls.target).project(camera);
-    tsMat.uniforms.tDiffuse.value = ftex; tsMat.uniforms.uRes.value.copy(DBS);
-    tsMat.uniforms.uFocus.value = Math.min(0.85, Math.max(0.15, PV.y * 0.5 + 0.5)); tsMat.uniforms.uAmt.value = amt;
-    renderer.render(tsScene, tsCam);
-  }
+  function renderFrame() { look.render(blurAmount()); }
 
   // ---------- map buttons: save picture, compass, 2D/3D, zoom ----------
   const DEF_POLAR = controls.maxPolarAngle;
@@ -2061,7 +2165,7 @@ void main(){
       const src = renderer.domElement, dpr = renderer.getPixelRatio(), out = document.createElement('canvas');
       out.width = src.width; out.height = src.height;
       const g = out.getContext('2d');
-      g.fillStyle = getComputedStyle(document.body).backgroundColor || '#d4d1cb'; g.fillRect(0, 0, out.width, out.height);
+      g.fillStyle = look.bg(); g.fillRect(0, 0, out.width, out.height);
       g.drawImage(src, 0, 0);
       g.scale(dpr, dpr); g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const el of pinsEl.querySelectorAll('.mlabel')) {   // place and landmark labels
@@ -2186,25 +2290,35 @@ void main(){
   addEventListener('keydown', ev => { if (!MV.el.hidden && ev.key === 'Escape') { ev.stopImmediatePropagation(); closeMapView(); } }, true);
   $('#mapsrc').addEventListener('click', () => { if (scanInfo.era) openMapView(scanInfo.era.id); else if (ERAS_M.length) openMapView(ERAS_M[0].id); });
 
-  life = initLife({ fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '3', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  {   // headlights and tail lights for the avenues (from the automobile years) and the expressways as they open
+    const lines = [];
+    for (const h of HW) for (const ln of h.lines) if (ln.length > 1) lines.push({ pts: ln, o: Math.max(1915, h.o), c: h.c, w: h.kind === 'motorway' ? 1 : 0.8 });
+    for (const g of WD.gridlines) if (g.major) { let run = null; for (const q of g.segs) { if (run && Math.hypot(run[run.length - 1][0] - q[0], run[run.length - 1][1] - q[1]) < 0.03) run.push([q[2], q[3]]); else { if (run) lines.push({ pts: run, o: Math.max(1910, g.built), c: 9999, w: 0.72 }); run = [[q[0], q[1]], [q[2], q[3]]]; } } if (run) lines.push({ pts: run, o: Math.max(1910, g.built), c: 9999, w: 0.72 }); }
+    if (BW_KM.length) lines.push({ pts: BW_KM, o: 1908, c: 9999, w: 0.8 });
+    try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
+  }
+  life = initLife({ look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '4', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
       if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
     bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
   updateSpot(); if (tab === 'story') renderPanel();
+  applyLook(true);
   $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
   let last = performance.now(), lastExT = 0;
-  // phones: adjust the rendering resolution to keep the frame rate smooth (down when frames run slow, back up when there is room)
-  const PR = { max: Math.min(devicePixelRatio, MOBILE ? 1.5 : 2), acc: 0, n: 0 };
+  // keep the motion smooth: when frames run slow, first lower the drawing resolution, then drop the costlier effects
+  // (building shadows, contact shading, clouds); when there is room again, bring the resolution back
+  const PR = { max: Math.min(devicePixelRatio, MOBILE ? 1.5 : 2), min: MOBILE ? 0.85 : 0.9, acc: 0, n: 0, slow: 0 };
   PR.cur = PR.max;
   function adaptResolution(ms) {
-    if (!MOBILE || document.hidden || ms > 250) return;
+    if (document.hidden || ms > 250 || LK.q === 'high' || navigator.webdriver) return;
     PR.acc += ms; PR.n++;
     if (PR.acc < 2500) return;
     const avg = PR.acc / PR.n; PR.acc = PR.n = 0;
-    const next = avg > 30 ? Math.max(0.85, PR.cur - 0.15) : avg < 19 ? Math.min(PR.max, PR.cur + 0.1) : PR.cur;
+    const next = avg > 30 ? Math.max(PR.min, PR.cur - 0.2) : avg < 18.5 ? Math.min(PR.max, PR.cur + 0.1) : PR.cur;
+    if (avg > 34 && PR.cur <= PR.min + 0.01) { if (++PR.slow >= 2 && LK.q === 'auto') look.setQuality('fast'); } else PR.slow = 0;
     if (Math.abs(next - PR.cur) > 0.01) { PR.cur = next; renderer.setPixelRatio(next); renderer.setSize(innerWidth, innerHeight); }
   }
   // a frame-rate meter for testing (add ?fps to the address, or tick it in Layers): frames per second, the slowest
@@ -2246,7 +2360,9 @@ void main(){
     if ((mapDirty || fy !== lastMapY) && now - lastMapT > (ST.playing || tourAnim ? 180 : 0)) { drawMap(ST.year); lastMapY = fy; lastMapT = now; mapDirty = false; }
     if (bannerT && now - bannerT > 3200) { banner.classList.remove('on'); bannerT = 0; }
     doHover(); placePins();
-    fitShadow(controls.target, camera.position.distanceTo(controls.target));
+    look.update(now, dt);
+    { const live = dist < 7 || (life && life.momentActive()); FS.n++;   // redraw shadows when the frame, the light or the year changes, and every other frame close up where things move
+      if (fitShadow(controls.target, dist) || look.L.moved || (live && FS.n % 2 === 0) || Math.abs(ST.year - FS.y) > 0.03 || now - FS.t > 380) { renderer.shadowMap.needsUpdate = true; FS.t = now; FS.y = ST.year; } }
     if (ST.exhibit) updateExhibit(now);
     renderFrame(); updateCompass();
     requestAnimationFrame(frame);
@@ -2258,6 +2374,6 @@ void main(){
   const toggleMusic = () => { let on = false; try { if (!music.on) music.hold(false); on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } const mc = document.getElementById('musicChk'); if (mc) mc.checked = on; };
   if (musicBtn) musicBtn.onclick = toggleMusic;
   $('#exhibit .exit').onclick = () => setExhibit(false);
-  window.__npt = { HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { look, LK, applyLook,  HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }

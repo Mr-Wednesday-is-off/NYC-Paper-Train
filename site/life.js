@@ -45,7 +45,7 @@ function makePath(pts) {
 }
 
 export function initLife(C) {
-  const { scene, camera, controls, ST, gy, HG, ll, dy, SEGS } = C;
+  const { scene, camera, controls, ST, gy, HG, ll, dy, SEGS, look } = C;
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), COL = new THREE.Color();
   const PV = new THREE.Vector3();
   const camDist = () => camera.position.distanceTo(controls.target);
@@ -66,15 +66,17 @@ export function initLife(C) {
     return cache.get(name);
   }
   const mats = new Map();
+  // how a named part behaves after dark: bulbs and lamps glow, windows light up, the rest gets a soft floodlight
+  const lookOf = (n, flood) => n === 'd_bulba' ? { lamp: true, blink: 0, snow: 0 } : n === 'd_bulbb' ? { lamp: true, blink: 0.5, snow: 0 } : n === 'd_neonr' ? { lamp: true, glow: [1, 0.16, 0.1], snow: 0 } : n === 'd_neonb' ? { lamp: true, glow: [0.2, 0.55, 1], snow: 0 } : /^(d_bulb|d_lamp|flame)$/.test(n) ? { lamp: true, snow: 0 } : /^(win|glass|d_win|d_shop)$/.test(n) ? { win: n === 'd_shop' ? 2.6 : 1.9, flood } : n === 'cable' ? { neck: true, flood, snow: 0.3 } : /water|sea|soil/.test(n) ? { flood: flood * 0.5, snow: 0 } : { flood };
   function paper(name, own) {   // named parts take the app's palette; anything else keeps the colour it was modelled with
-    if (!mats.has(name)) mats.set(name, maskify(new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 })));
+    if (!mats.has(name)) mats.set(name, maskify(look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: name === 'flame' ? 0.4 : 0.85, metalness: 0, emissive: name === 'flame' ? 0x6a4a10 : 0x000000 }), /sail/.test(name) ? { flood: 0.17, thin: 0.42 } : lookOf(name, 0.17))));
     return mats.get(name);
   }
   function dress(root, shadows = true, whole = false) {   // whole: a landmark model, hidden all at once under a diorama rather than clipped
     root.traverse(m => {
       if (!m.isMesh) return;
       const n = m.material.name || '';
-      if (whole) { m.material = dioMat(n, m.material.color); m.userData.matName = n; } else { m.material = paper(n, m.material.color); m.userData.matName = n; m.customDepthMaterial = maskDepth; }
+      if (whole) { m.material = dioMat(n, m.material.color, /^d_(owtc|alu)2?$/.test(n)); m.userData.matName = n; } else { m.material = paper(n, m.material.color); m.userData.matName = n; m.customDepthMaterial = maskDepth; }
       m.castShadow = shadows && !THIN.test(n) && !THIN.test(m.name); m.receiveShadow = true;
     });
     return root;
@@ -98,8 +100,9 @@ export function initLife(C) {
       root.traverse(m => {
         if (!m.isMesh) return;
         const g = toFloat(m.geometry); g.applyMatrix4(m.matrixWorld);
-        const n = g.attributes.position.count, nm = m.material.name || '', c = COLORS[nm] != null ? new THREE.Color(COLORS[nm]) : (m.material.color ? m.material.color.clone() : new THREE.Color(0xdddddd)), tint = /^(tint|leaf|roof)/.test(nm) ? 1 : 0;
+        const n = g.attributes.position.count, nm = m.material.name || '', c = COLORS[nm] != null ? new THREE.Color(COLORS[nm]) : (m.material.color ? m.material.color.clone() : new THREE.Color(0xdddddd)), tint = /^(tint|leaf|roof)/.test(nm) ? 1 : /^(win|glass|d_win)$/.test(nm) ? -1 : /^(d_bulb|d_lamp|flame)$/.test(nm) ? -2 : 0;   // negative: lights up at night
         const col = new Float32Array(n * 4); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b, tint], i * 4);
+        if (/sail/.test(nm) && g.attributes.normal) { const N = g.attributes.normal; for (let i = 0; i < n; i++) { const x = N.getX(i) * 0.45, y = N.getY(i) * 0.45 + 1, z = N.getZ(i) * 0.45, q = Math.hypot(x, y, z); N.setXYZ(i, x / q, y / q, z / q); } }   // thin canvas: bright on both sides, whichever way the sun falls
         g.setAttribute('color', new THREE.BufferAttribute(col, 4)); geos.push(g);
       });
       const g = mergeGeometries(geos, false); g.computeBoundingBox(); return g;
@@ -109,7 +112,7 @@ export function initLife(C) {
   const tintChunk = `#if defined( USE_COLOR_ALPHA )
   vColor = vec4( color.xyz, 1.0 );
   #ifdef USE_INSTANCING_COLOR
-    vColor.xyz = mix( color.xyz, color.xyz * instanceColor.xyz, color.w );
+    vColor.xyz = mix( color.xyz, color.xyz * instanceColor.xyz, max( color.w, 0.0 ) );
   #endif
 #elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
   vColor = vec3( 1.0 );
@@ -137,23 +140,25 @@ export function initLife(C) {
       sh.fragmentShader = 'uniform vec4 uMask; uniform vec3 uMaskH; varying vec2 vMaskP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
   if ( uMaskH.z > 0.5 ) { vec2 dm = vMaskP - uMask.xy; if ( abs( dm.x * uMask.z + dm.y * uMask.w ) < uMaskH.x && abs( -dm.x * uMask.w + dm.y * uMask.z ) < uMaskH.y ) discard; }`);
     };
-    const key = 'mask|' + (prev ? prev.toString() : '');
+    const key = 'mask|' + (Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : prev ? prev.toString() : '');
     mat.customProgramCacheKey = () => key;
     return mat;
   }
-  maskify(tintMat);
+  look.patch(tintMat, { em: true, flood: 0.14 }); maskify(tintMat);
   const maskDepth = maskify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   // the dioramas' own materials: never masked, and they keep their modelled colours
   const dioMats = new Map();
-  function dioMat(name, own) {
+  function dioMat(name0, own, offices) {   // offices: a tower whose windows are drawn by the shader
+    const name = offices ? name0 + '|windows' : name0;
     if (!dioMats.has(name)) {
-      const bulb = name === 'd_bulb', flame = name === 'flame';
-      dioMats.set(name, new THREE.MeshStandardMaterial({ color: COLORS[name] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? 0x6b5a2a : flame ? 0x6a4a10 : 0x000000 }));
+      const bulb = /^d_(bulb|neon)/.test(name), flame = name === 'flame';
+      dioMats.set(name, look.patch(new THREE.MeshStandardMaterial({ color: COLORS[name0] ?? own ?? 0xe8e2d6, roughness: bulb || flame ? 0.45 : 0.85, metalness: 0, emissive: bulb ? (/neon/.test(name) ? 0x331511 : 0x6b5a2a) : flame ? 0x6a4a10 : 0x000000 }), offices ? { flood: 0.12, grid: true } : lookOf(name0, 0.2)));
     }
     return dioMats.get(name);
   }
   const dioTint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   dioTint.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', tintChunk); };
+  look.patch(dioTint, { em: true, flood: 0.24 });
   function instanced(geo, n, mat = tintMat) {
     const m = new THREE.InstancedMesh(geo, mat, n);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -222,6 +227,8 @@ export function initLife(C) {
     const y = ST.year, dist = camDist();
     const on = ST.layers.lines && ST.layers.trains !== false && dist < 26 && !ST.flat;
     for (const m of Object.values(TR.mesh)) m.visible = on;
+    if (VIG.m && VIG.m.trains === 'off') { for (const m of Object.values(TR.mesh)) m.visible = false; return; }
+    if (VIG.m && VIG.m.trains === 'stop' && VIG.t > (VIG.m.stopAt || 0)) dt = 0;
     if (!on) return;
     if (now - TR.t > 1600 || Math.floor(y) !== TR.y || Math.hypot(controls.target.x - TR.tx, -controls.target.z - TR.ty) > dist * 0.4) { assignTrains(y); TR.t = now; }
     const w = C.ribbonU.uWidth.value, k = Math.max(1, 0.6 * w * 1000 / 2.8), sc = k / 1000;
@@ -417,7 +424,15 @@ export function initLife(C) {
   float tk = clamp((uYear - aLife.x) / 6.0, 0., 1.) * (1.0 - clamp((uYear - aLife.y) / 5.0, 0., 1.));
   transformed *= tk; transformed.y *= uVS;`);
   };
-  maskify(treeMat);
+  look.patch(treeMat, { flood: 0.03 }); maskify(treeMat);
+  const treeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });   // a tree that has not been planted yet, or has been cleared, casts no shadow
+  treeDepth.onBeforeCompile = sh => {
+    sh.uniforms.uYear = treeU.uYear; sh.uniforms.uVS = treeU.uVS;
+    sh.vertexShader = 'uniform float uYear, uVS; attribute vec2 aLife;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  float tk = clamp((uYear - aLife.x) / 6.0, 0., 1.) * (1.0 - clamp((uYear - aLife.y) / 5.0, 0., 1.));
+  transformed *= tk; transformed.y *= uVS;`);
+  };
+  maskify(treeDepth);
   function treeGeo() {   // a faceted paper tree: icosahedron crown on a little trunk
     const crown = new THREE.IcosahedronGeometry(4.2, 0); crown.translate(0, 8.2, 0); crown.scale(1, 1.05, 1);
     const trunk = new THREE.CylinderGeometry(0.45, 0.6, 5, 5); trunk.translate(0, 2.5, 0);
@@ -465,7 +480,7 @@ export function initLife(C) {
   function initTrees() {
     plantTrees();
     const g = treeGeo(); g.setAttribute('aLife', new THREE.InstancedBufferAttribute(new Float32Array(treePts.length * 2), 2));
-    TREES.mesh = instanced(g, treePts.length, treeMat); TREES.mesh.castShadow = true; TREES.mesh.receiveShadow = true;
+    TREES.mesh = instanced(g, treePts.length, treeMat); TREES.mesh.castShadow = true; TREES.mesh.receiveShadow = true; TREES.mesh.customDepthMaterial = treeDepth;
     TREES.ready = true;
   }
   try { initTrees(); } catch (e) { console.warn('trees unavailable', e); }
@@ -568,7 +583,7 @@ export function initLife(C) {
         return;
       }
       libStage.root = root;
-      const copperM = paper('copper').clone(); root.traverse(m => { if (m.isMesh && m.userData.matName === 'copper') m.material = copperM; });
+      const copperM = look.patch(new THREE.MeshStandardMaterial({ color: COLORS.copper, roughness: 0.6 }), { flood: 0.42, snow: 0.8 }); root.traverse(m => { if (m.isMesh && m.userData.matName === 'copper') m.material = copperM; });
       const A = new THREE.Color(0xb06a3c), B = new THREE.Color(0x7fbfa6);
       C.attachLandmark(id, root, y => {
         const yr = libStage.p != null ? l.start + libStage.p * (l.done - l.start) : y;
@@ -635,6 +650,7 @@ export function initLife(C) {
     }
     return { P, at };
   })();
+  const BALL = { p: null };   // the New Year's ball during its moment: 0 at the top, 1 landed
   const DIO_FX = {
     les: {   // the Second Avenue El: a steam engine and three cars each way (steam ran on the Manhattan els until 1903), four electric cars after
       need: [['loco_dummy', 2], ['car_el', 8]],
@@ -698,6 +714,49 @@ export function initLife(C) {
           const a = ad * D2R;
           setInst(I.car_el, i, R * Math.sin(a), -11.0, 55 - R * Math.cos(a), a, 0.9 * k, 0.9 * k, col);
         }
+      },
+    },
+    tsquare: {   // the subway under 42nd Street, streetcars and taxis above, the New Year's ball, and the zipper
+      need: [['car_sub', 8], ['streetcar', 6], ['flivver', 16], ['carriage', 6], ['nyball', 1]],
+      T: [[-9, 15], [8.7, 15], [-2.92, 59], [-9, 59]],
+      init(d, root) {   // the moving headlines wrap the tower as one long strip of light
+        const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 32; const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+        const P = this.T.map(([x, y]) => [x + (x > -5 ? 1.05 : -1.05), y + (y > 30 ? 1.05 : -1.05)]), pos = [], uv = [], idx = []; let L = 0;
+        for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = pos.length / 3; for (const [q, u] of [[a, L], [b, L + l]]) for (const z of [14.75, 17.25]) { pos.push(q[0], z, -q[1]); uv.push(u / 160, z > 16 ? 1 : 0); } idx.push(k, k + 2, k + 1, k + 2, k + 3, k + 1); L += l; }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); root.add(m); d.zip = { cv, tex, m, y: -1 };
+      },
+      headlines(d, y) {
+        const c = d.zip.cv, x = c.getContext('2d'); x.fillStyle = '#17110a'; x.fillRect(0, 0, c.width, c.height);
+        const ev = (typeof EVENTS !== 'undefined' ? EVENTS : []).filter(e => e[0] <= y && e[0] > y - 9).slice(-5).map(e => e[3].toUpperCase()); let txt = `${y}  *  ` + (ev.length ? ev : ['TIMES SQUARE']).join('  *  ') + '  *  ';
+        x.font = '800 25px "Inter Tight", Arial, sans-serif'; x.textBaseline = 'middle'; x.fillStyle = '#ffc766'; if ('letterSpacing' in x) x.letterSpacing = '2px';
+        let px = 0; while (px < c.width) { x.fillText(txt, px, 17); px += Math.max(60, x.measureText(txt).width); }
+        x.fillStyle = 'rgba(15,10,5,.62)'; for (let i = 0; i < c.width; i += 3) x.fillRect(i, 0, 1, 32); for (let j = 0; j < 32; j += 3) x.fillRect(0, j, c.width, 1);   // little bulbs
+        d.zip.tex.needsUpdate = true;
+      },
+      update(d, T, y, I, used) {
+        const X0 = -62, X1 = 62, iy = Math.floor(y);
+        if (d.zip) { d.zip.m.visible = y >= 1928.85; if (d.zip.m.visible) { if (d.zip.y !== iy) { d.zip.y = iy; this.headlines(d, iy); } d.zip.tex.offset.x = (T * 0.045) % 1; d.zip.m.material.color.setScalar(0.9 + 1.9 * look.U.uNight.value); } }
+        // two subway tracks: a train pulls in, waits with its doors open, pulls out
+        const col = y < 1948 ? '#6e2b22' : '#4a5c50';
+        [[2.4, -1, 0], [6.0, 1, 17]].forEach(([yy, dir, off]) => {
+          const t = (T + off) % 34, S = 33, far = 135, head = t < 9 ? S - (S + far) * (1 - t / 9) ** 2 : t < 18 ? S : t < 28 ? S + far * ((t - 18) / 10) ** 2 : 999;
+          runTrain(I, used, dir > 0 ? head : -head, dir, yy, -8.14, Array(4).fill(['car_sub', 16.2, col]), X0, X1);
+        });
+        const sc = (on, f) => { if (on) f(); };
+        sc(y < 1946.9, () => [[4.2, -1, 0, '#8f2f27'], [8.0, 1, 11, '#2f5140']].forEach(([yy, dir, off, c]) => { const p = ((T + off) % 26) / 26, head = dir > 0 ? X0 - 12 + p * 150 : X1 + 12 - p * 150; runTrain(I, used, head, dir, yy, 0.05, [['streetcar', 11, c]], X0, X1); }));
+        sc(y < 1936.3, () => [[-24.6, -1, 4, '#8a6a2a'], [-20.4, 1, 17, '#8f2f27']].forEach(([xx, dir, off, c]) => { const p = ((T + off) % 30) / 30, y0 = dir > 0 ? 2 + p * 126 : 122 - p * 126; runTrainY(I, used, y0, dir, xx, 0.05, [['streetcar', 11, c]], 11, 111); }));
+        // Broadway slants through the square: carriages at first, then taxis
+        const TX = ['#d9a520', '#2a2a2c', '#d9a520', '#7a2622', '#2f4a63'], n = y < 1909 ? 5 : y < 1920 ? 9 : 15; let ci = 0, fi = 0;
+        for (let j = 0; j < 15; j++) {
+          const dir = j % 2 ? 1 : -1, lane = (dir > 0 ? 3.1 : -3.1) + (j % 4 > 1 ? 2.5 * dir : 0), v = 5.2 + (j % 3) * 0.9, u = ((T * v + j * 97 / n * 1.7) % 104), yy = dir > 0 ? 10 + u : 114 - u, xx = 22 - 0.264 * (yy - 15) + lane, h = Math.atan2(dir, -0.264 * dir), k = edgeK(yy, 2, 10, 111);
+          const horse = y < 1912 && j % 3 !== 0; if (j >= n || k <= 0) continue;
+          if (horse) { if (ci < 6) setInst(I.carriage, ci++, xx, 0.05, yy, h, k, k, ['#2d2b28', '#5a2e24', '#2f3e4f'][j % 3]); } else if (fi < 16) setInst(I.flivver, fi++, xx, 0.05, yy, h, k * 1.12, k * 1.12, TX[j % 5]);
+        }
+        for (; ci < 6; ci++) hideInst(I.carriage, ci); for (; fi < 16; fi++) hideInst(I.flivver, fi);
+        for (const nm of ['streetcar', 'car_sub']) for (let i = used[nm] || 0; i < I[nm].count; i++) hideInst(I[nm], i);
+        // the ball waits at the top of the flagpole each New Year's Eve; during the 1907 moment it comes down
+        if (y >= 1907.97) { const z = BALL.p != null ? 129.2 - 15.6 * BALL.p : y % 1 > 0.99 ? 129.2 : 113.6; setInst(I.nyball, 0, -1.4, z, 24, T * 0.25, 2.1, 2.1, '#ffffff'); } else hideInst(I.nyball, 0);
       },
     },
     coney: {   // trolleys on Surf Avenue, trains at the Culver Depot, Shoot-the-Chutes boats, a sailboat offshore
@@ -776,7 +835,7 @@ export function initLife(C) {
       const g = new THREE.Group(), [cx, cy] = d.xy;
       g.position.set(cx, Math.max(0, HG(cx, cy)) * ST.exag / 1000, -cy); g.rotation.y = d.rot * Math.PI / 180;
       const side = sheetTex.clone(); side.repeat.set(1, d.base / 0.06); side.needsUpdate = true;
-      const sideM = new THREE.MeshStandardMaterial({ map: side, roughness: 1 }), topM = new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 1 });
+      const sideM = look.patch(new THREE.MeshStandardMaterial({ map: side, roughness: 1 }), { flood: 0.2 }), topM = look.patch(new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 1 }), { flood: 0.2 });
       if (d.stand !== false) {
         const ped = new THREE.Mesh(new THREE.BoxGeometry(sx * 1.02, d.base, sz * 1.02), [sideM, sideM, topM, topM, sideM, sideM]);
         ped.position.set(ox * k, d.base / 2, oz * k); ped.castShadow = ped.receiveShadow = true; g.add(ped);
@@ -789,6 +848,7 @@ export function initLife(C) {
         for (let j = 0; j < cnt; j++) hideInst(m, j);
         root.add(m); d.I[n] = m;
       });
+      if (fx.init) try { fx.init(d, root); } catch (e) { console.warn('diorama extras', e); }
       d.fx = fx; d.people = pm; d.root = root; d.g = g; d.half = [sx / 2, sz / 2];
       d.parts = root.children.filter(o => o.name);
       const c = Math.cos(g.rotation.y), s2 = Math.sin(g.rotation.y);
@@ -816,7 +876,8 @@ export function initLife(C) {
       if (!vis) continue;
       const t = d.rise, back = d.want ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : t * t;   // springs up, sinks quietly
       d.g.scale.y = Math.max(0.0001, back);
-      mask = { cx, cy, rot: d.rot * Math.PI / 180, hx: d.half[0] * 1.04, hy: d.half[1] * 1.04 };
+      const fr = (d.front || 0) / 2, ra = d.rot * Math.PI / 180;   // clear a little more ground on the open side, so nothing stands in front
+      mask = { cx: cx + Math.sin(ra) * fr, cy: cy - Math.cos(ra) * fr, rot: ra, hx: d.half[0] * (d.clear || 1.04), hy: d.half[1] * (d.clear || 1.04) + fr };
       for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = y >= ph[1] && y < ph[2]; }
       // people: walking along their lanes (wrapping at the lane's ends), or standing still
       const T = now / 1000;
@@ -833,11 +894,14 @@ export function initLife(C) {
       const used = {};
       d.fx.update(d, T, y, d.I, used);
       for (const m of Object.values(d.I)) flush(m);
-      // labels on the model
+      // labels on the model: only when close, and never on top of each other
+      const taken = []; let title = true;   // from further off, only the miniature's own name
       for (const L of d.labels) {
-        if (t < 0.95 || y < L.y0 || y >= L.y1) continue;
+        if (t < 0.95 || y < L.y0 || y >= L.y1 || dist > (d.labelDist || 2.6) || (VIG.m && VIG.m.noTags)) continue;
+        if (!title && dist > (d.labelDist || 2.6) * 0.68) continue; title = false;
         QV.set(L.x, L.h, -L.y); d.root.localToWorld(QV); QV.project(camera);
         if (QV.z > 1) continue;
+        { const px = (QV.x * 0.5 + 0.5) * innerWidth, py = (-QV.y * 0.5 + 0.5) * innerHeight, hw = L.el.textContent.length * 3.3 + 10; if (taken.some(b => Math.abs(b[0] - px) < b[2] + hw && Math.abs(b[1] - py) < 22)) continue; taken.push([px, py, hw]); }
         L.el.style.display = ''; L.el.style.transform = `translate(${(QV.x * 0.5 + 0.5) * innerWidth}px,${(-QV.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`;
       }
     }
@@ -1363,6 +1427,63 @@ export function initLife(C) {
         walkers(ppl, spots, t, vs * 0.8, { colors: CLOTHES });
       };
     },
+    async blizzard(m, vs) {
+      // March 12, 1888: an el train stuck fast in the snow, with drifts climbing the street and a ladder for hire
+      const [cx, cy] = ll(...m.ll), s = nearSeg(cx, cy, 1888.2, 1.2) || segPath(() => true, 1888.2), P = s.path; let d0 = 0, bd = 1e9; for (let i = 0; i <= 300; i++) { const a = P.at(P.len * i / 300), d = Math.hypot(a.x - cx, a.y - cy); if (d < bd) { bd = d; d0 = P.len * i / 300; } }
+      const k = 0.001 * vs * 0.95, engine = await crowd('loco_dummy', 1), cars = await crowd('car_el', 4), ppl = await crowd('person', 26), hc = await crowd('horsecar', 1);
+      const A = P.at(d0), side = [Math.cos(A.h - Math.PI / 2), Math.sin(A.h - Math.PI / 2)], fwd = [Math.cos(A.h), Math.sin(A.h)], top = trackY(s, A.x, A.y, A.i), g0 = ground(A.x, A.y);
+      const drift = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 10), look.patch(new THREE.MeshStandardMaterial({ color: 0xf2f5f9, roughness: 1 })), 70); drift.frustumCulled = false; drift.receiveShadow = true; scene.add(drift); VIG.objs.push(drift);
+      const r = rng(1888), D = Array.from({ length: 70 }, (_, i) => { const u = (r() - 0.5) * 0.95, o = (i % 2 ? 1 : -1) * (0.014 + r() * 0.055) * vs * 0.32; return { x: A.x + fwd[0] * u + side[0] * o, y: A.y + fwd[1] * u + side[1] * o, s: (0.006 + r() * 0.010) * vs * 0.62, h: 0.07 + r() * 0.16, a: A.h + (r() - 0.5) * 0.7, t: r() * 5 }; });
+      // the elevated structure itself (the transit lines may be switched off in this view)
+      const via = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), look.patch(new THREE.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.9 })), 220); via.frustumCulled = false; via.castShadow = true; scene.add(via); VIG.objs.push(via);
+      { let n = 0; const L = 0.034, half = 1.1; for (let u = -half; u <= half && n < 214; u += L) { const du = d0 + u; if (du < 0 || du > P.len) continue; const a = P.at(du), y1 = trackY(s, a.x, a.y, a.i) - k * 0.55, gg = ground(a.x, a.y); M4.compose(V.set(a.x, y1, -a.y), Q.setFromAxisAngle(UP, a.h), S3.set(L * 1.04, k * 0.9, k * 3.6)); via.setMatrixAt(n++, M4); for (const w of [-1, 1]) { const px = a.x - Math.sin(a.h) * w * k * 1.6, py = a.y + Math.cos(a.h) * w * k * 1.6; M4.compose(V.set(px, (gg + y1) / 2, -py), Q.setFromAxisAngle(UP, a.h), S3.set(k * 0.5, Math.max(1e-4, y1 - gg), k * 0.5)); via.setMatrixAt(n++, M4); } } via.count = n; via.instanceMatrix.needsUpdate = true; }
+      const wood = new THREE.MeshStandardMaterial({ color: 0x8a5c34, roughness: 0.9 }), lad = new THREE.Group(), out = 0.0092 * vs, H = Math.max(0.004, top - g0 + k * 1.2), rung = new THREE.BoxGeometry(1, 1, 1);
+      const foot = [A.x + side[0] * out * 1.65, A.y + side[1] * out * 1.65], head = [A.x + side[0] * k * 1.7, A.y + side[1] * k * 1.7];
+      for (const w of [-1, 1]) { const o = w * k * 0.55, a = new THREE.Vector3(foot[0] + fwd[0] * o, g0, -(foot[1] + fwd[1] * o)), b = new THREE.Vector3(head[0] + fwd[0] * o, g0 + H, -(head[1] + fwd[1] * o)), m1 = new THREE.Mesh(rung, wood); m1.position.copy(a).lerp(b, 0.5); m1.scale.set(k * 0.18, a.distanceTo(b), k * 0.18); m1.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize()); lad.add(m1); }
+      for (let i = 1; i < 12; i++) { const u = i / 12, m1 = new THREE.Mesh(rung, wood); m1.position.set(foot[0] + (head[0] - foot[0]) * u, g0 + H * u, -(foot[1] + (head[1] - foot[1]) * u)); m1.rotation.y = A.h; m1.scale.set(k * 1.2, k * 0.14, k * 0.14); lad.add(m1); }
+      scene.add(lad); VIG.objs.push(lad);
+      const l1 = vlabel('Stuck for hours in the snow', 'dio'), l2 = vlabel('25¢ to climb down', 'big'), l3 = vlabel('Drifts 15 to 30 feet high', 'old');
+      const walk = Array.from({ length: 22 }, (_, i) => ({ u: (r() - 0.5) * 0.7, o: (i % 2 ? 1 : -1) * (0.010 + r() * 0.012) * vs * 0.55, v: (0.004 + r() * 0.004) * (r() > 0.5 ? 1 : -1) }));
+      return t => {
+        const crawl = -0.05 * (1 - smooth(0, 5, t)), jig = t < 6 ? Math.sin(t * 9) * 0.0002 * (1 - t / 6) : 0; let o = 0;
+        const at = (len, mesh, i, col) => { const a = P.at(Math.max(0, Math.min(P.len, d0 + 1.6 * 14.2 * k + crawl + jig - (o + len / 2) * k))); setInst(mesh, i, a.x, trackY(s, a.x, a.y, a.i), a.y, a.h, k, k, col); o += len + 0.4; };
+        at(8.2, engine, 0, '#2f3b2c'); for (let i = 0; i < 3; i++) at(14.2, cars, i, '#5b4632'); engine.count = 1; cars.count = 3; flush(engine); flush(cars);
+        D.forEach((q, i) => { const g = smooth(q.t * 0.5, 7 + q.t, t); M4.compose(V.set(q.x, ground(q.x, q.y) - q.s * 0.1, -q.y), Q.setFromAxisAngle(UP, q.a), S3.set(q.s * (1.0 + 0.9 * g), q.s * q.h * 1.5 * g + 1e-5, q.s * (0.5 + 0.45 * g))); drift.setMatrixAt(i, M4); }); drift.instanceMatrix.needsUpdate = true;
+        const spots = walk.map(w => { const u = ((w.u + w.v * t + 0.35) % 0.7 + 0.7) % 0.7 - 0.35; return [A.x + fwd[0] * u + side[0] * w.o, A.y + fwd[1] * u + side[1] * w.o]; });
+        walkers(ppl, spots, t * 0.6, vs * 0.9, { colors: CLOTHES });
+        let n = ppl.count; for (let i = 0; i < 3; i++) { const u = ((t * 0.16 + i / 3) % 1), y0 = g0 + H * (1 - u); if (t > 5 && n < 26) setInst(ppl, n++, head[0] + (foot[0] - head[0]) * u, y0, head[1] + (foot[1] - head[1]) * u, A.h + Math.PI / 2, k * 1.05, null, CLOTHES[(i * 3 + 1) % CLOTHES.length]); } ppl.count = n; flush(ppl);
+        const hx = A.x - side[0] * out * 1.3 + fwd[0] * 0.09, hy = A.y - side[1] * out * 1.3 + fwd[1] * 0.09; setInst(hc, 0, hx, ground(hx, hy) - k * 0.5, hy, A.h + 0.25, k * 0.95, null, '#b5432f'); hc.count = 1; flush(hc);
+        l1.x = A.x; l1.y = A.y; l1.h = top + k * 9; l1.show = t > 2.5 && t < 9.5; l2.x = foot[0] - fwd[0] * 0.085; l2.y = foot[1] - fwd[1] * 0.085; l2.h = g0 + H * 0.42; l2.show = t > 6; l3.x = A.x - side[0] * out * 2.4; l3.y = A.y - side[1] * out * 2.4; l3.h = g0 + k * 8; l3.show = t > 9.5;
+      };
+    },
+    async balldrop(m, vs) {
+      // New Year's Eve, 1907. The Times Square miniature carries the scene; this lowers the ball and counts it down.
+      const d = DIORAMAS.find(q => q.id === 'tsquare'), N = 260, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 4), top = new THREE.Vector3();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 3.4, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false })); pts.frustumCulled = false; scene.add(pts); VIG.objs.push(pts);
+      const r = rng(1908), bits = Array.from({ length: N }, () => ({ a: r() * 6.283, u: 0.1 + r() * 0.9, h: r(), s: r() * 6, c: [[1, 0.8, 0.35], [1, 1, 0.9], [0.95, 0.35, 0.3], [0.45, 0.7, 1]][Math.floor(r() * 4)] }));
+      const lab = vlabel('Iron and wood, 5 feet across, 100 bulbs', 'dio'), cnt = vlabel('10', 'big'), hur = vlabel('Hurrah for 1908!', 'big'); const T0 = 7.5, T1 = 17.5; let fired = 0;
+      return t => {
+        const p = clamp01((t - T0) / (T1 - T0)); BALL.p = p;
+        if (d && d.root) { top.set(-1.4, 129.2 - 15.6 * p, -24); d.root.localToWorld(top); }
+        const s = 0.0022; for (const L of [lab, cnt, hur]) { L.x = top.x; L.y = -top.z; L.h = top.y + 0.02; }
+        lab.show = t > 3 && t < T0 && !!(d && d.rise > 0.95); const n = Math.ceil((1 - p) * 10); cnt.show = t >= T0 && t < T1; if (cnt.el.textContent !== String(n)) cnt.el.textContent = String(n); hur.show = t >= T1;
+        if (!fired && t > T1 - 1.02) fired = C.fanfare ? (C.fanfare() || 1) : 1;
+        const k = t - T1, live = k > 0 && k < 11;
+        bits.forEach((b, i) => { const spread = 0.17 * b.u * (1 - Math.exp(-k * 1.6)), y0 = top.y + 0.05 * (1 - Math.exp(-k * 3)) * b.h - k * (0.022 + 0.014 * b.h), g = d && d.g ? d.g.position.y + 0.045 : 0; pos[i * 3] = top.x + Math.cos(b.a + Math.sin(k + b.s) * 0.1) * spread; pos[i * 3 + 1] = live ? Math.max(g, y0) : -20; pos[i * 3 + 2] = top.z + Math.sin(b.a) * spread; col[i * 4] = b.c[0]; col[i * 4 + 1] = b.c[1]; col[i * 4 + 2] = b.c[2]; col[i * 4 + 3] = live ? Math.min(1, (11 - k) / 3) : 0; });
+        geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+      };
+    },
+    async blackout(m, vs) {
+      // November 9, 1965, 5:27 p.m.: the lights go out from the north; Staten Island and a corner of Brooklyn stay lit.
+      // Power came back to Brooklyn first, by midnight, and to the whole city by about seven the next morning.
+      const [cx, cy] = ll(-73.86, 40.90), a = vlabel('5:27 p.m.', 'big'), b = vlabel('More than 800,000 people stuck in the subway', 'dio'), c = vlabel('Staten Island stays lit', 'old'), d = vlabel('A bright full moon', 'old'), e = vlabel('Brooklyn has power again by midnight', 'dio'), f = vlabel('Nearly 7 a.m.: the whole city is back', 'dio');
+      const put = (L, lon, lat, h, on) => { const [x, y] = ll(lon, lat); L.x = x; L.y = y; L.h = ground(x, y) + h; L.show = on; };
+      return t => {
+        const R = 33 * smooth(4.2, 9.5, t) - 13 * smooth(17, 20, t) - 24 * smooth(21.5, 25, t); look.blackout([cx, cy, R - 2.5]);
+        put(a, -73.965, 40.775, 0.9, t > 3.2 && t < 8); put(b, -73.955, 40.715, 0.5, t > 9.8 && t < 17); put(c, -74.14, 40.595, 0.4, t > 9.8 && t < 17); put(d, -73.90, 40.835, 0.5, t > 11.5 && t < 17); put(e, -73.95, 40.645, 0.5, t > 17.6 && t < 21.6); put(f, -73.96, 40.765, 0.7, t > 24);
+      };
+    },
     async tall(m, vs) {
       const l = m.lm, prev = m.prev; const b = bs();
       const H = l.h[1], g0 = Math.max(0, HG(l.x, l.y)) * ST.exag / 1000;
@@ -1401,6 +1522,7 @@ export function initLife(C) {
   function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t) return m; return null; }
   async function startMoment(m, opts = {}) {
     if (VIG.m) clearVig();
+    look.borrow(m.light || m.snow != null ? { light: m.light, snow: m.snow, storm: m.storm, dur: 2.6 } : null);
     VIG.m = m; VIG.t = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
     const [tx, ty] = m.xy || ll(...m.ll);
     const off = camera.position.clone().sub(controls.target), d0 = off.length();
@@ -1423,11 +1545,12 @@ export function initLife(C) {
   function clearVig() {
     clearVigObjs();
     if (VIG.m && VIG.m.vig === 'liberty') { libStage.p = null; libStage.green = null; if (libStage.root) libStage.root.scale.set(1, 1, 1); C.refreshLandmarks(); }
+    if (VIG.m && VIG.m.vig === 'balldrop') BALL.p = null;
     if (VIG.m && VIG.m.vig === 'tall') C.setLandmarkK(VIG.m.lm.id, null);
   }
   function endMoment() {
     if (!VIG.m) return;
-    clearVig(); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true;
+    clearVig(); look.borrow(null); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true;
     card.classList.remove('on'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
     C.momentEnded(m, VIG.manual);
   }
