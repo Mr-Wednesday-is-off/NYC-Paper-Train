@@ -5904,4 +5904,1198 @@ def m_dio_fair():
     gr.done()
 
 
+# ---------------- the Bronx ----------------
+DIO11 = {'d_bcream': '#e7dbc2', 'd_bcream2': '#d8c9aa', 'd_bterra': '#d9b98c', 'd_bterra2': '#c39a68', 'd_bbrick': '#a9563c', 'd_bbrick2': '#b97050', 'd_bdark': '#4a423b', 'd_bred': '#a8322a', 'd_btile': '#ece5d3', 'd_btileb': '#8d2f2a',
+         'd_bconc': '#bdb5a6', 'd_bconc2': '#a59d8f', 'd_bgrn': '#6f9a55', 'd_binf': '#c79a62', 'd_bcop': '#86ab98', 'd_bseat': '#7d8f86', 'd_bseat2': '#93a49a', 'd_bwhite': '#f6f2e6', 'd_bgold': '#d9b04a', 'd_bblue': '#5f8fb0',
+         'd_bclap': '#efe9da', 'd_bclap2': '#cfdcdc', 'd_bclap3': '#e3cf9f', 'd_bclap4': '#c9b7a5', 'd_bshing': '#6b625a', 'd_bship': '#fbf8ef', 'd_bwood': '#b88b5a', 'd_bwood2': '#8e6a45', 'd_bmarsh': '#a8a968', 'd_bshell': '#ddd3bd',
+         'd_beleph': '#8f8c88', 'd_bbison': '#5d4030', 'd_bbison2': '#3f2c22', 'd_bgiraf': '#d9a55a', 'd_bgiraf2': '#9a6434', 'd_blion': '#d2a566', 'd_blion2': '#8f5f2e', 'd_bseal': '#4a4642', 'd_bpenc': '#2e3136', 'd_bpath': '#ddd0b4', 'd_bpool': '#79b3bd', 'd_brockw': '#b3a793',
+         'd_bfrost': '#dfeef0', 'd_bpalm': '#4f8a4a', 'd_bpalm2': '#6aa35a', 'd_bflow1': '#d7506a', 'd_bflow2': '#e9b93e', 'd_bflow3': '#8a5fb0', 'd_bflow4': '#e8803a', 'd_bfall': '#eef5f5', 'd_bbark': '#7a5a3e',
+         'd_bmud': '#8a765a', 'd_bditch': '#7f9a8c', 'd_bsewer': '#9b6248', 'd_bfill': '#b59a72', 'd_btan': '#8a6a48', 'd_bhide': '#c08a58', 'd_bsmokb': '#a65a40'}
+PALETTE.update({k: _lin(v) for k, v in DIO11.items()})
+
+
+def lit_sign(b, text, x, y, z, size, w, h, face='d_sign2', ink='d_bulb', turn=0.0):   # a board with raised letters that light up at night, facing -Y
+    with placed(b, x, y, 0, turn):
+        b.boxz(face, -w / 2, w / 2, -0.25, 0.25, z, z + h)
+        letters(b, ink, text, 0, -0.34, z + (h - size * 0.72) / 2, size)
+
+
+def shopfronts(b, x0, x1, y, z, h, n, r, aws=('d_aw1', 'd_aw2', 'd_aw3', 'd_aw4', 'd_aw5')):   # a row of shop windows and awnings along a front that faces -Y
+    w = (x1 - x0) / n
+    for i in range(n):
+        a = x0 + i * w
+        b.boxz('d_shop', a + 0.5, a + w - 0.5, y - 0.12, y + 0.05, z + 0.5, z + h - 1.0)
+        b.boxz('d_bdark', a + w * 0.44, a + w * 0.56, y - 0.18, y, z, z + h - 1.0)
+        m = r.choice(aws)
+        quad(b, m, [(a + 0.4, y - 0.1, z + h - 0.7), (a + w - 0.4, y - 0.1, z + h - 0.7), (a + w - 0.4, y - 2.0, z + h - 1.7), (a + 0.4, y - 2.0, z + h - 1.7)])
+        quad(b, m, [(a + 0.4, y - 2.0, z + h - 1.7), (a + w - 0.4, y - 2.0, z + h - 1.7), (a + w - 0.4, y - 0.1, z + h - 0.7), (a + 0.4, y - 0.1, z + h - 0.7)])
+
+
+@model('dio_fordham')
+def m_dio_fordham():
+    """Fordham Road and the Grand Concourse, cut open along the middle of the Concourse to show the D train station.
+    X runs north up the Concourse, +Y west. Fordham Road crosses at x = -14. Loew's Paradise has been moved closer to fit."""
+    import random
+    r = random.Random(1933)
+    X0, X1, Y0, Y1, BOT = -128.0, 124.0, -15.0, 66.0, -19.0
+    FA, FB = -26.0, -2.0                                    # Fordham Road
+    base = B('base')
+    dip = lambda x: -5.2 * max(0.0, min(1.0, (62 - abs(x + 14)) / 40)) if abs(x + 14) < 62 else 0.0
+    n = 84
+    for i in range(n):                                      # the main roadway, which dives under Fordham Road
+        a, c = X0 + (X1 - X0) * i / n, X0 + (X1 - X0) * (i + 1) / n
+        za, zc = dip(a), dip(c)
+        quad(base, 'd_asph', [(a, Y0, za), (c, Y0, zc), (c, -4.2, zc), (a, -4.2, za)])
+        if zc < 0 or za < 0:
+            quad(base, 'd_bconc', [(a, -4.2, za), (c, -4.2, zc), (c, -4.2, 0.0), (a, -4.2, 0.0)])
+        quad(base, 'd_soil', [(a, Y0, -6.4), (c, Y0, -6.4), (c, Y0, zc), (a, Y0, za)])
+    base.boxz('d_bconc', FA - 1, FB + 1, Y0, -4.2, -0.9, 0.0)
+    base.boxz('d_bconc2', FA - 1.2, FA - 0.4, Y0, -4.2, 0, 1.0)
+    base.boxz('d_bconc2', FB + 0.4, FB + 1.2, Y0, -4.2, 0, 1.0)
+    for a, c in ((X0, FA - 1), (FB + 1, X1)):               # planted malls, the side road, the wide pavement
+        base.boxz('d_curb', a, c, -4.2, 0.0, -0.3, 0.16)
+        base.boxz('d_lawn', a + 0.5, c - 0.5, -3.8, -0.4, 0.16, 0.24)
+        base.boxz('d_walk', a, c, 9.0, 14.0, -0.3, 0.16)
+        base.boxz('d_yard', a, c, 14.0, Y1, -0.3, 0.1)
+    base.boxz('d_asph', X0, X1, 0.0, 9.0, -0.3, 0.02)
+    base.boxz('d_asph', FA + 3.5, FB - 3.5, -4.2, Y1, -0.3, 0.03)
+    for a, c in ((FA, FA + 3.5), (FB - 3.5, FB)):
+        base.boxz('d_walk', a, c, 9.0, Y1, -0.3, 0.16)
+    base.boxz('d_asph', FA - 1, FB + 1, Y0, 9.0, -0.02, 0.03)
+    for s in (-3.2, 3.2):
+        for d in (-0.72, 0.72):
+            base.boxz('d_rail', -14 + s + d - 0.07, -14 + s + d + 0.07, Y0, Y1, 0.03, 0.09)
+    # the station: a long hall under the Concourse, its near wall taken away
+    base.boxz('d_bconc2', X0, X1, Y0, 13.0, -7.0, -6.4)
+    base.boxz('d_bconc2', X0, X1, Y0, 13.0, -16.6, -15.8)
+    base.boxz('d_btile', X0, X1, 12.4, 13.0, -15.8, -7.0)
+    base.boxz('d_btileb', X0, X1, 12.25, 12.45, -10.2, -9.4)
+    base.boxz('d_ballast' if 'd_ballast' in PALETTE else 'd_bdark', X0, X1, Y0, 12.4, -15.8, -15.45)
+    for y in (-11.2, 1.0, 11.0) if False else (-11.2, 1.2):
+        for d in (-0.72, 0.72):
+            base.boxz('d_rail', X0, X1, y + d - 0.07, y + d + 0.07, -15.45, -15.2)
+    for a, c in ((-96, 96),):
+        base.boxz('d_bconc', a, c, -8.6, -1.6, -15.45, -14.25)
+        base.boxz('d_bgold', a, c, -8.62, -8.2, -14.25, -14.18)
+        base.boxz('d_bconc', a, c, 4.2, 12.4, -15.45, -14.25)
+    for i in range(33):
+        x = -96 + i * 6
+        base.boxz('d_btileb' if i % 1 == 0 else 'd_btile', x - 0.28, x + 0.28, -5.4, -4.8, -14.25, -7.0)
+        if i % 4 == 2:
+            base.boxz('d_bdark', x - 1.6, x + 1.6, 12.1, 12.3, -12.4, -11.6)
+            letters(base, 'd_bwhite', 'FORDHAM RD', x, 12.05, -12.2, 0.55, 0, 0.1)
+    for i in range(20):
+        base.boxz('d_bulb', -92 + i * 9.6, -90.6 + i * 9.6, -5.6, -4.6, -7.35, -7.1)
+    for x, s in ((-44, 1), (16, -1), (70, -1)):             # stairs up to the street
+        for i in range(14):
+            base.boxz('d_bconc', x + s * i * 0.55 - 0.3, x + s * i * 0.55 + 0.3, -4.4, -2.2, -14.25 + i * 0.52, -13.7 + i * 0.52)
+    for y0, y1, z0, z1, m in ((Y0, Y0 + 0.02, BOT, -16.6, 'd_schist'),):
+        base.boxz(m, X0, X1, y0, Y1, z0, z1)
+    base.boxz('d_soil', X0, X1, 13.0, Y1, -16.6, -0.3)
+    for x in (X0, X1):
+        pass
+    for k in range(26):
+        x = r.uniform(X0 + 6, X1 - 6)
+        base.box('d_schist2', x, Y0 - 0.04, r.uniform(BOT + 0.4, -17.2), r.uniform(4, 10), 0.1, 0.2)
+    base.done()
+
+    st = B('street')
+    for i in range(27):                                     # plane trees on the malls and lamp posts
+        x = X0 + 6 + i * 9.4
+        if FA - 6 < x < FB + 6 or x > X1 - 3:
+            continue
+        tree(st, x, -2.1, 0.2, 7.5, ('d_leaf', 'd_leaf2', 'd_leaf3')[i % 3], 2.5)
+        if i % 2 == 0:
+            st.cyl('d_iron', (x + 4.6, 9.8, 0), (x + 4.6, 9.8, 6.2), 0.12, 0.08, 6)
+            st.sphere('d_lamp', (x + 4.6, 9.8, 6.5), 0.42, 8, 6)
+    for x in (-46, 14, 72):                                 # subway stairs with green railings
+        st.boxz('d_bdark', x - 3.4, x + 3.4, 10.4, 12.2, 0.16, 0.2)
+        for y in (10.3, 12.3):
+            st.boxz('d_bgrn', x - 3.4, x + 3.4, y - 0.08, y + 0.08, 0.16, 1.3)
+        for y in (10.3, 12.3):
+            st.cyl('d_bgrn', (x + 3.4, y, 0), (x + 3.4, y, 2.7), 0.1, None, 6)
+            st.sphere('d_lamp', (x + 3.4, y, 2.95), 0.32, 8, 6)
+    for x in (FA - 1.2, FB + 1.2):                          # railings of the bridge over the underpass
+        for k in range(8):
+            st.boxz('d_iron', x - 0.06, x + 0.06, Y0 + 0.4 + k * 1.4, Y0 + 0.52 + k * 1.4, 1.0, 2.0)
+        st.boxz('d_iron', x - 0.08, x + 0.08, Y0, -4.2, 1.95, 2.1)
+    st.done()
+
+    al = B('alexanders')                                    # Alexander's, 1933: a long cream building with bands of windows
+    ax0, ax1, ay0, ay1, H = 2.0, 118.0, 14.0, 63.0, 23.0
+    al.boxz('d_bcream', ax0, ax1, ay0, ay1, 0, H)
+    al.boxz('d_bcream2', ax0 - 0.3, ax1 + 0.3, ay0 - 0.3, ay1, H - 1.6, H - 0.9)
+    al.boxz('d_bcream2', ax0 - 0.3, ax1 + 0.3, ay0 - 0.4, ay1, 5.6, 6.6)
+    al.boxz('d_roof', ax0 + 1, ax1 - 1, ay0 + 1, ay1 - 1, H - 0.05, H + 0.05)
+    for i in range(30):
+        x = ax0 + 1.0 + i * (ax1 - ax0 - 2) / 29
+        al.boxz('d_bcream2', x - 0.45, x + 0.45, ay0 - 0.35, ay0, 6.6, H - 1.6)
+    for f in range(3):
+        for i in range(29):
+            a = ax0 + 1.9 + i * (ax1 - ax0 - 2) / 29
+            al.boxz('d_win', a, a + 2.5, ay0 - 0.1, ay0 + 0.05, 7.8 + f * 4.6, 10.7 + f * 4.6)
+    for i in range(12):
+        y = ay0 + 3 + i * 4.0
+        al.boxz('d_bcream2', ax0 - 0.35, ax0, y - 0.4, y + 0.4, 6.6, H - 1.6)
+        for f in range(3):
+            al.boxz('d_win', ax0 - 0.1, ax0 + 0.05, y + 0.8, y + 3.2, 7.8 + f * 4.6, 10.7 + f * 4.6)
+        al.boxz('d_shop', ax0 - 0.12, ax0 + 0.05, y - 0.2, y + 3.4, 0.6, 4.4)
+    shopfronts(al, ax0 + 1, ax1 - 1, ay0, 0.16, 5.4, 15, r, ('d_bred', 'd_bred', 'd_aw2'))
+    al.boxz('d_bcream2', 66, 88, 30, 48, H, H + 5)
+    for x in (30, 48, 100):
+        al.cyl('d_wood', (x, 40, H + 3), (x, 40, H + 8), 2.6, 2.6, 12)
+        al.cyl('d_roofl', (x, 40, H + 8), (x, 40, H + 9.6), 2.9, 0.2, 12)
+        for sx in (-1.5, 1.5):
+            for sy in (-1.5, 1.5):
+                al.cyl('d_iron', (x + sx, 40 + sy, H), (x + sx, 40 + sy, H + 3), 0.16, None, 5)
+    al.done()
+    for nm, big, small, face in (('a1_sign', "ALEXANDER'S", None, 'd_bred'), ('a2_sign', 'CALDOR', None, 'd_bblue'), ('a3_sign', 'P.C. RICHARD', 'MARSHALLS', 'd_bdark')):
+        sg = B(nm)
+        if nm == 'a1_sign':
+            lit_sign(sg, big, 60, ay0 - 0.6, 15.6, 6.4, 62, 6.4, 'd_bcream', 'd_bred')
+            with placed(sg, ax0 - 0.2, ay0 - 1.2, 0, -45):   # the corner sign that everyone met under
+                sg.boxz(face, -1.6, 1.6, -0.35, 0.35, 6.4, 24.5)
+                for i, ch in enumerate("ALEXANDER'S"):
+                    letters(sg, 'd_bulb', ch, 0, -0.45, 22.6 - i * 1.58, 1.9, 0, 0.2)
+        elif nm == 'a2_sign':
+            lit_sign(sg, big, 60, ay0 - 0.6, 15.6, 6.0, 40, 6.2, 'd_bwhite', 'd_bblue')
+        else:
+            lit_sign(sg, big, 34, ay0 - 0.7, 6.8, 3.2, 34, 3.6, face, 'd_bwhite')
+            lit_sign(sg, small, 90, ay0 - 0.7, 6.8, 3.2, 30, 3.6, 'd_bblue', 'd_bwhite')
+        sg.done()
+
+    sh = B('shops')                                         # a row of small shops between Fordham Road and the theater
+    for i, (a, c, h, m, t) in enumerate(((-40, -27, 13, 'd_bbrick', 'SHOES'), (-53, -40, 10, 'd_bterra', 'ICE CREAM'), (-66, -53, 14, 'd_bbrick2', 'HATS'))):
+        sh.boxz(m, a, c, 14, 44, 0, h)
+        sh.boxz('d_trim', a - 0.1, c + 0.1, 13.6, 44, h - 0.9, h)
+        shopfronts(sh, a + 0.5, c - 0.5, 14, 0.16, 4.4, 2, r)
+        lit_sign(sh, t, (a + c) / 2, 13.5, 4.7, 1.5, 11, 1.9, ('d_sign1', 'd_sign2', 'd_sign3')[i])
+        for f in range(int((h - 6) // 3.4)):
+            for k in range(4):
+                sh.boxz('d_win', a + 1.4 + k * 3.0, a + 2.9 + k * 3.0, 13.88, 14.05, 7.6 + f * 3.4, 9.6 + f * 3.4)
+    sh.boxz('d_bbrick', -66, -27, 44, 63, 0, 17)
+    facade_windows(sh, [(-66, 44), (-27, 44), (-27, 63), (-66, 63)], 0.5, 16.5, 3.3, 3.0, 'd_win', 0.08, 0.42, 0.52)
+    sh.done()
+
+    pa = B('paradise')                                      # Loew's Paradise, 1929: a terracotta front with a clock, a marquee, and the big hall behind
+    px0, px1 = -122.0, -68.0
+    pa.boxz('d_bterra', px0, px1, 14, 30, 0, 13)
+    pa.boxz('d_bcream2', px0 - 0.3, px1 + 0.3, 13.6, 30, 12.2, 13.4)
+    pa.boxz('d_bbrick2', px0 + 1, px1 - 1, 30, 64, 0, 27)
+    pa.boxz('d_bdark', px0 + 2, px1 - 2, 31, 63, 27, 27.4)
+    for i in range(13):
+        pa.boxz('d_bcream2', px0 + 3 + i * 4, px0 + 3.7 + i * 4, 29.8, 30.1, 14, 26)
+    cx = -95.0
+    pa.boxz('d_bterra', cx - 12, cx + 12, 12.6, 20, 0, 18)
+    pa.prism('d_bterra', [(cx - 12, 18), (cx - 9, 21), (cx - 5, 21.6), (cx, 25), (cx + 5, 21.6), (cx + 9, 21), (cx + 12, 18)], 12.6, 19, axes='xzy')
+    for s in (-1, 1):
+        column(pa, 'd_bcream', cx + s * 9.5, 12.2, 5.4, 17.4, 0.7, 10)
+        column(pa, 'd_bcream', cx + s * 5.4, 12.2, 5.4, 17.4, 0.7, 10)
+        pa.cyl('d_bcream', (cx + s * 11, 14, 18), (cx + s * 11, 14, 20.6), 0.7, 0.2, 8)
+    pa.prism('d_bdark', [(cx + 2.6 * math.cos(q * math.pi / 8), 17.2 + 2.6 * math.sin(q * math.pi / 8)) for q in range(16)], 12.3, 12.7, axes='xzy')   # the clock in its niche, and St. George's horse above it
+    pa.prism('d_lamp', [(cx + 1.7 * math.cos(q * math.pi / 8), 17.2 + 1.7 * math.sin(q * math.pi / 8)) for q in range(16)], 12.1, 12.4, axes='xzy')
+    pa.bar('d_bdark', (cx, 12.05, 17.2), (cx, 12.05, 18.5), 0.16)
+    pa.bar('d_bdark', (cx, 12.05, 17.2), (cx + 0.9, 12.05, 16.8), 0.16)
+    pa.box('d_bcop', cx, 12.4, 20.9, 1.9, 0.6, 0.9)
+    pa.box('d_bcop', cx + 1.1, 12.4, 21.7, 0.5, 0.5, 1.1)
+    pa.boxz('d_bgold', cx - 13, cx + 13, 8.4, 13.4, 4.6, 6.4)                # the marquee
+    pa.boxz('d_bwhite', cx - 12.6, cx + 12.6, 8.2, 13.4, 4.9, 6.1)
+    letters(pa, 'd_bdark', "LOEW'S PARADISE", cx, 8.1, 5.0, 1.45, 0, 0.12)
+    for i in range(27):
+        pa.box('d_bulb', cx - 13 + i, 8.3, 6.55, 0.28, 0.28, 0.28)
+        pa.box('d_bulb', cx - 13 + i, 8.3, 4.5, 0.28, 0.28, 0.28)
+    pa.boxz('d_bred', cx - 8, cx + 8, 12.4, 12.7, 0.16, 4.0)
+    for i in range(6):
+        pa.boxz('d_shop', cx - 7.4 + i * 2.5, cx - 5.5 + i * 2.5, 12.25, 12.45, 0.4, 3.6)
+    shopfronts(pa, px0 + 1, cx - 13, 14, 0.16, 4.6, 3, r)
+    shopfronts(pa, cx + 13, px1 - 1, 14, 0.16, 4.6, 3, r)
+    for i in range(4):
+        for s0 in (px0 + 1.5, cx + 13.5):
+            pa.boxz('d_win', s0 + i * 3.2, s0 + 1.7 + i * 3.2, 13.85, 14.05, 7.2, 10.6)
+    pa.done()
+
+
+@model('lm_yankee')
+def m_lm_yankee():
+    """Yankee Stadium as it opened in 1923: three decks round home plate with the copper frieze, open bleachers in the outfield.
+    Home plate at (-66, -66); the foul lines run along +X and +Y."""
+    H = -66.0
+    f = B('field')
+    n = 40
+    fence = lambda q: 88 + 61 * math.sin(2 * q) ** 1.15 if 0 < q < math.pi / 2 else 88.0
+    pts = [(H + fence(math.pi / 2 * i / n) * math.cos(math.pi / 2 * i / n), H + fence(math.pi / 2 * i / n) * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
+    out = [(H - 14, H - 14), (H + 90, H - 14)] + pts + [(H - 14, H + 90)]
+    for i in range(n):                                       # the grass, in wedges from home plate out to the fence
+        f.prism('d_bgrn', [(H, H), pts[i], pts[i + 1]], 0.0, 0.6)
+    f.boxz('d_bgrn', H - 14, H + 90, H - 14, H, 0.0, 0.6)
+    f.boxz('d_bgrn', H - 14, H, H, H + 90, 0.0, 0.6)
+    rim = [(H + (fence(math.pi / 2 * i / n) + 27) * math.cos(math.pi / 2 * i / n), H + (fence(math.pi / 2 * i / n) + 27) * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
+    for i in range(n):
+        f.prism('d_bconc2', [(H, H), rim[i], rim[i + 1]], -9.0, 0.3)
+    f.boxz('d_bconc2', H - 54, H + 112, H - 54, H, -9.0, 0.3)
+    f.boxz('d_bconc2', H - 54, H, H, H + 112, -9.0, 0.3)
+    R = 27.4 * 1.15
+    dia = [(H + 29 * math.cos(q * math.pi / 24) * 1.02, H + 29 * math.sin(q * math.pi / 24) * 1.02) for q in range(13)]
+    f.prism('d_binf', [(H - 2, H - 2)] + [(H + 41 * math.cos(q * math.pi / 24), H + 41 * math.sin(q * math.pi / 24)) for q in range(13)], 0.6, 0.68)
+    f.box('d_bgrn', H + 14.5, H + 14.5, 0.7, 24, 24, 0.1)
+    f.cyl('d_binf', (H + 13, H + 13, 0.72), (H + 13, H + 13, 1.0), 2.8, 2.4, 14)
+    f.cyl('d_binf', (H, H, 0.6), (H, H, 0.74), 4.2, None, 16)
+    for x, y in ((0, 0), (27.4, 0), (27.4, 27.4), (0, 27.4)):
+        f.box('d_bwhite', H + x, H + y, 0.82, 1.1, 1.1, 0.2)
+    f.boxz('d_bwhite', H, H + 88, H - 0.12, H + 0.12, 0.68, 0.76)
+    f.boxz('d_bwhite', H - 0.12, H + 0.12, H, H + 88, 0.68, 0.76)
+    f.done()
+
+    # the grandstand follows a rounded L round home plate: s runs along it, t outward from the field
+    LEG, CR = 96.0, 20.0
+    def at(s, t):
+        a, r0 = LEG, CR
+        arc = math.pi / 2 * r0
+        cx = H + 6
+        if s < a:                                            # along the right-field line, from the far end in
+            return (cx + (a - s), H - 14 - t)
+        if s < a + arc:
+            q = (s - a) / r0
+            return (cx - (r0 * 0 + t + 0.0) * math.sin(q) - 20 * math.sin(q), H + 6 - (20 + t) * math.cos(q))
+        return (H - 14 - t, H + 6 + (s - a - arc))
+    ARC = math.pi / 2 * CR
+    LT = 2 * LEG + ARC
+    g = B('stand')
+    def strip(m, s0, s1, prof, n, cap=True):                 # sweep an outline (t, z) along the stand
+        V = []
+        for i in range(n + 1):
+            s = s0 + (s1 - s0) * i / n
+            V.append([(*at(s, t), z) for t, z in prof])
+        k = len(prof)
+        for i in range(n):
+            for j in range(k):
+                quad(g, m, [V[i][j], V[i][(j + 1) % k], V[i + 1][(j + 1) % k], V[i + 1][j]])
+        if cap:
+            for e, rev in ((V[0], False), (V[-1], True)):
+                vs = [g.bm.verts.new(p) for p in (e if not rev else e[::-1])]
+                g.bm.faces.new(vs).material_index = g._mi(m)
+    N = 54
+    strip('d_bconc', 0, LT, [(0, 0.6), (24, 9.6), (24, 8.6), (3, 0.6)], N)                    # lower deck
+    strip('d_bseat', 0.4, LT - 0.4, [(0.6, 1.1), (23.4, 9.9), (23.4, 9.7), (0.6, 0.8)], N)
+    a, c = 4.0, LT - 4.0
+    strip('d_bconc', a, c, [(15, 12.4), (31, 17.4), (31, 16.2), (15, 11.4)], N)               # mezzanine
+    strip('d_bseat2', a + 0.3, c - 0.3, [(15.4, 12.9), (30.6, 17.7), (30.6, 17.5), (15.4, 12.6)], N)
+    a, c = 22.0, LT - 22.0
+    strip('d_bconc', a, c, [(17, 20.4), (37, 30.4), (37, 29.2), (17, 19.4)], N)               # upper deck
+    strip('d_bseat', a + 0.3, c - 0.3, [(17.4, 20.9), (36.6, 30.7), (36.6, 30.5), (17.4, 20.6)], N)
+    strip('d_bconc2', a, c, [(18, 35.0), (39.4, 37.0), (39.4, 36.3), (18, 34.4)], N)          # the roof
+    strip('d_bcream', 0, LT, [(38.2, 0), (39.4, 0), (39.4, 17.4), (38.2, 17.4)], N)           # the outer wall
+    strip('d_bcream', a, c, [(38.2, 17.4), (39.4, 17.4), (39.4, 36.3), (38.2, 36.3)], N)
+    strip('d_bcop', a, c, [(17.6, 35.0), (18.1, 35.0), (18.1, 33.2), (17.6, 33.2)], N)        # the copper frieze
+    k = 86
+    for i in range(k):
+        s = a + (c - a) * (i + 0.5) / k
+        x, y = at(s, 17.8)
+        x2, y2 = at(s, 18.4)
+        ang = math.atan2(y2 - y, x2 - x) + math.pi / 2
+        g.box('d_bcop', x, y, 32.4, 1.7, 0.45, 1.7, ang)
+        g.box('d_bcop', x, y, 31.2, 0.9, 0.4, 1.0, ang)
+        g.box('d_bcop', x, y, 35.9, 0.35, 0.35, 2.0, ang)
+    for i in range(44):                                      # columns, and tall arched windows in the outer wall
+        s = 3 + (LT - 6) * i / 43
+        x, y = at(s, 16)
+        g.cyl('d_iron', (x, y, 5), (x, y, 34.4 if a < s < c else 12.4), 0.35, None, 5)
+        x, y = at(s, 39.5)
+        x2, y2 = at(s, 41)
+        ang = math.atan2(y2 - y, x2 - x) + math.pi / 2
+        g.box('d_win', x, y, 8.8, 3.0, 0.3, 12.0, ang)
+        if a < s < c:
+            g.box('d_win', x, y, 25, 3.0, 0.3, 9.0, ang)
+    g.done()
+    bl = B('bleachers')
+    n = 30
+    for j in range(9):                                       # open wooden bleachers in the outfield
+        for i in range(n):
+            q0, q1 = 0.10 + 1.37 * i / n, 0.10 + 1.37 * (i + 1) / n
+            r0, r1 = fence(q0) + 3 + j * 2.4, fence(q1) + 3 + j * 2.4
+            P = lambda q, rr: (H + rr * math.cos(q), H + rr * math.sin(q))
+            z = 2.2 + j * 0.95
+            a0, a1, b1, b0 = P(q0, r0), P(q1, r1), P(q1, r1 + 2.4), P(q0, r0 + 2.4)
+            quad(bl, 'd_bwood' if j % 2 else 'd_bterra', [(*a0, z), (*b0, z), (*b1, z), (*a1, z)][::-1])
+            quad(bl, 'd_bwood2', [(*a0, z - 0.95 if j else 0.6), (*a1, z - 0.95 if j else 0.6), (*a1, z), (*a0, z)][::-1])
+            if j == 8:
+                quad(bl, 'd_bcream2', [(*b0, 0), (*b1, 0), (*b1, z + 1.0), (*b0, z + 1.0)])
+                quad(bl, 'd_bcream2', [(*b0, z + 1.0), (*b1, z + 1.0), (*b1, 0), (*b0, 0)])
+    q = 0.80
+    cxs, cys = H + 181 * math.cos(q), H + 181 * math.sin(q)
+    bl.box('d_bdark', cxs, cys, 13, 24, 1.4, 12, q + math.pi / 2)
+    for i in range(3):
+        bl.box('d_bwhite', cxs - 0.9 * math.cos(q), cys - 0.9 * math.sin(q), 10 + i * 3.0, 21, 0.3, 0.8, q + math.pi / 2)
+    for i in range(16):
+        th = 0.12 + 1.33 * i / 15
+        rr = fence(th) + 26
+        x, y = H + rr * math.cos(th), H + rr * math.sin(th)
+        bl.cyl('d_iron', (x, y, 10), (x, y, 17), 0.14, None, 5)
+        bl.box('d_bred' if i % 2 else 'd_bblue', x + 1.1, y, 16.2, 2.0, 0.1, 1.2)
+    bl.done()
+
+
+def clap_house(b, x0, x1, yf, depth, floors, wall, roof, r, porch=True, sgn=1):   # a clapboard house with a porch; its front at y = yf faces -Y when sgn = 1
+    y0, y1 = (yf, yf + depth) if sgn > 0 else (yf - depth, yf)
+    h = 3.0 * floors + 0.6
+    b.boxz(wall, x0, x1, y0, y1, 0, h)
+    b.boxz('d_bconc2', x0 - 0.1, x1 + 0.1, y0 - 0.1, y1 + 0.1, 0, 0.5)
+    m = (x0 + x1) / 2
+    b.prism(wall, [(x0, h), (m, h + (x1 - x0) * 0.42), (x1, h)], y0, y1, axes='xzy')
+    for s in (-1, 1):
+        e = m + s * ((x1 - x0) / 2 + 0.5)
+        b.prism(roof, [(e, h - 0.3), (m, h + (x1 - x0) * 0.42 + 0.35), (m, h + (x1 - x0) * 0.42), (e, h - 0.6)][::s], y0 - 0.5, y1 + 0.5, axes='xzy')
+    f = y0 - 0.06 if sgn > 0 else y1 + 0.06
+    for fl in range(floors):
+        for k in range(2 if x1 - x0 < 8 else 3):
+            w = (x1 - x0) / (2 if x1 - x0 < 8 else 3)
+            cx = x0 + (k + 0.5) * w
+            b.boxz('d_win', cx - 0.5, cx + 0.5, min(f, f + 0.1 * sgn), max(f, f + 0.1 * sgn), 1.3 + fl * 3.0, 2.9 + fl * 3.0)
+            b.boxz('d_bwhite', cx - 0.7, cx + 0.7, min(f, f + 0.05 * sgn), max(f, f + 0.05 * sgn), 2.9 + fl * 3.0, 3.1 + fl * 3.0)
+    b.boxz('d_win', m - 0.4, m + 0.4, min(f, f + 0.1), max(f, f + 0.1), h + 0.7, h + 1.8)
+    if porch:
+        p0, p1 = (y0 - 2.2, y0) if sgn > 0 else (y1, y1 + 2.2)
+        b.boxz('d_bwood2', x0, x1, p0, p1, 0.3, 0.6)
+        b.boxz(roof, x0 - 0.2, x1 + 0.2, p0 - 0.2, p1 + 0.2, 3.0, 3.25)
+        for k in range(4):
+            x = x0 + 0.3 + k * (x1 - x0 - 0.6) / 3
+            b.boxz('d_bwhite', x - 0.1, x + 0.1, p0 if sgn > 0 else p1 - 0.2, p0 + 0.2 if sgn > 0 else p1, 0.6, 3.0)
+    b.boxz('d_chim', x1 - 1.6, x1 - 0.8, y0 + depth * 0.5, y0 + depth * 0.5 + 0.8, h, h + (x1 - x0) * 0.42 + 1.4)
+
+
+@model('flyinglady')
+def m_flyinglady():   # City Island's monorail car of 1910: a long pointed cabin that balances on one rail and is steadied from above
+    b = B('car')
+    L = 13.5
+    prof = [(-L / 2, 0.05), (-L / 2 + 1.2, 0.8), (-L / 2 + 2.6, 1.25), (L / 2 - 2.6, 1.25), (L / 2 - 1.2, 0.8), (L / 2, 0.05)]
+    for i in range(len(prof) - 1):
+        (a, w0), (c, w1) = prof[i], prof[i + 1]
+        z0, z1 = 0.75, 3.35
+        for s in (-1, 1):
+            q = [(a, s * w0, z0), (c, s * w1, z0), (c, s * w1, z1), (a, s * w0, z1)]
+            quad(b, 'tint', q if s < 0 else q[::-1])
+        quad(b, 'd_bcream', [(a, -w0, z1), (c, -w1, z1), (c, w1, z1), (a, w0, z1)])
+        quad(b, 'd_bdark', [(a, w0, z0), (c, w1, z0), (c, -w1, z0), (a, -w0, z0)])
+    b.prism('d_bcream', [(-L / 2 + 2.4, 3.35), (-L / 2 + 3.4, 3.9), (L / 2 - 3.4, 3.9), (L / 2 - 2.4, 3.35)], -0.75, 0.75, axes='xzy')
+    for i in range(8):
+        x = -L / 2 + 3.0 + i * 1.08
+        for s in (-1, 1):
+            b.boxz('d_win', x, x + 0.8, min(s * 1.24, s * 1.31), max(s * 1.24, s * 1.31), 1.95, 2.95)
+    for s in (-1, 1):
+        b.boxz('d_bgold', -L / 2 + 2.6, L / 2 - 2.6, min(s * 1.25, s * 1.3), max(s * 1.25, s * 1.3), 1.5, 1.68)
+    for x in (-4.2, -2.6, 2.6, 4.2):
+        b.cyl('d_iron', (x, -0.14, 0.5), (x, 0.14, 0.5), 0.5, None, 12)
+    for x in (-4.0, 4.0):
+        b.boxz('d_iron', x - 0.12, x + 0.12, -0.5, 0.5, 3.9, 4.9)
+        for s in (-1, 1):
+            b.cyl('d_iron', (x, s * 0.5, 4.8), (x, s * 0.5, 5.1), 0.24, None, 8)
+    b.box('d_lamp', L / 2 - 0.4, 0, 2.1, 0.3, 0.3, 0.3)
+    b.done()
+
+
+ISL_Y = 9.0
+
+
+@model('dio_cityisland')
+def m_dio_cityisland():
+    """City Island about 1910: the mainland and its monorail on the left, the steel bridge of 1901, and the island with its boatyard. X runs toward the island."""
+    import random
+    r = random.Random(1910)
+    X0, X1, Y0, Y1, WL, BOT = -136.0, 132.0, -48.0, 58.0, -2.4, -9.5
+    base = B('base')
+    base.boxz('d_bmud', X0, X1, Y0, Y1, BOT, -7.6)
+    base.boxz('d_water2', X0, X1, Y0, Y1, -7.6, WL - 0.25)
+    base.boxz('d_water', X0, X1, Y0, Y1, WL - 0.25, WL)
+    ml = [(X0, Y0), (-92, Y0), (-86, -36), (-74, -22), (-66, -6), (-60, 4), (-60, 15), (-68, 28), (-72, 44), (-70, Y1), (X0, Y1)]
+    isl = [(20, 3), (24, -4), (29, -9), (31, -30), (86, -30), (90, -27), (120, -26), (X1, -22), (X1, Y1), (34, Y1), (28, 46), (30, 34), (22, 24), (20, 15)]
+    for poly, m in ((ml, 'd_bmarsh'), (isl, 'd_lot2')):
+        base.prism(m, poly, -7.7, 0.0)
+        big = [(x + (1.8 if x > -50 and x < 40 else 0) * (-1 if x > 0 else 1), y) for x, y in poly]
+    base.prism('d_sand', [(-96, Y0), (-90, Y0), (-84, -36), (-72, -22), (-64, -6), (-58, 4), (-58, 15), (-66, 28), (-70, 44), (-68, Y1), (-74, Y1), (-76, 44), (-72, 28), (-64, 15), (-64, 4), (-70, -6), (-78, -20), (-90, -34)], -3.2, 0.06)
+    base.prism('d_grass2' if 'd_grass2' in PALETTE else 'd_lawn', [(X0, 18), (-74, 18), (-78, 44), (-76, Y1), (X0, Y1)], 0.0, 0.1)
+    base.boxz('d_pile', 30.6, 86.4, -30.5, -29.9, -7, 0.35)
+    for i in range(24):
+        base.cyl('d_pile', (31 + i * 2.4, -30.6, -7), (31 + i * 2.4, -30.6, 1.0), 0.26, None, 6)
+    for a, c in ((X0, -58), (20, X1)):                       # the road, and on the island the horsecar rails
+        base.boxz('d_dirt' if a < 0 else 'd_cobble', a, c, ISL_Y - 5, ISL_Y + 5, 0, 0.1)
+    base.boxz('d_walk', 22, X1, ISL_Y - 7, ISL_Y - 5, 0, 0.18)
+    base.boxz('d_walk', 22, X1, ISL_Y + 5, ISL_Y + 7, 0, 0.18)
+    for d in (-0.72, 0.72):
+        base.boxz('d_rail', -60, X1, ISL_Y + d - 0.07, ISL_Y + d + 0.07, 0.1, 0.17)
+    base.done()
+
+    br = B('bridge')                                        # the steel bridge of 1901, with a span in the middle that turned to let ships through
+    Z = 0.0
+    br.boxz('d_deck' if 'd_deck' in PALETTE else 'd_plank', -61, 22, ISL_Y - 5.5, ISL_Y + 5.5, -0.9, 0.06)
+    for d in (-0.72, 0.72):
+        br.boxz('d_rail', -61, 22, ISL_Y + d - 0.07, ISL_Y + d + 0.07, 0.06, 0.15)
+    for x in (-46, -33, -6, 7):
+        br.boxz('d_granite', x - 1.6, x + 1.6, ISL_Y - 6.4, ISL_Y + 6.4, -8, -0.9)
+    br.cyl('d_granite', (-19.5, ISL_Y, -8), (-19.5, ISL_Y, -0.9), 6.6, None, 20)
+    for s in (-5.3, 5.3):
+        y = ISL_Y + s
+        for a, c in ((-60, -46), (-46, -33), (-6, 7), (7, 21)):
+            nn = 3
+            br.bar('d_truss', (a + 1.5, y, 2.6), (c - 1.5, y, 2.6), 0.32)
+            br.bar('d_truss', (a, y, 0.1), (a + 1.5, y, 2.6), 0.3)
+            br.bar('d_truss', (c, y, 0.1), (c - 1.5, y, 2.6), 0.3)
+            for i in range(1, nn + 1):
+                x = a + (c - a) * i / (nn + 1)
+                br.bar('d_truss', (x, y, 0), (x, y, 2.6), 0.2)
+                br.bar('d_truss', (x, y, 2.6), (x + (c - a) / (nn + 1), y, 0.1), 0.14)
+        mid = -19.5
+        for q in (-1, 1):
+            br.bar('d_truss', (mid + q * 13.5, y, 0.1), (mid + q * 10.5, y, 3.4), 0.36)
+            br.bar('d_truss', (mid + q * 10.5, y, 3.4), (mid, y, 7.4), 0.36)
+            for i in range(1, 4):
+                x = mid + q * i * 3.4
+                zt = 7.4 - i * 1.33
+                br.bar('d_truss', (x, y, 0), (x, y, zt), 0.2)
+                br.bar('d_truss', (x, y, 0.1), (mid + q * (i - 1) * 3.4, y, zt + 1.3), 0.15)
+        br.bar('d_truss', (mid, y, 0), (mid, y, 7.4), 0.34)
+    br.bar('d_truss', (-19.5, ISL_Y - 5.3, 7.3), (-19.5, ISL_Y + 5.3, 7.3), 0.3)
+    br.boxz('d_bcream', -22, -19.5, ISL_Y - 9.4, ISL_Y - 6.6, -0.9, 2.2)
+    hip_roof(br, 'd_bshing', -22, -19.5, ISL_Y - 9.4, ISL_Y - 6.6, 2.3, 1.2, 0.3)
+    br.done()
+
+    mo = B('m1_monorail')                                   # one rail on the ground, two above to steady the car
+    for i in range(-1, 24):
+        x = -134 + i * 3.1
+        if x < X0 or x > -66:
+            continue
+        for s in (-1, 1):
+            mo.bar('d_bwood', (x, 22 + s * 2.5, 0), (x, 22 + s * 1.3, 5.6), 0.24)
+        mo.bar('d_bwood', (x, 20.4, 5.6), (x, 23.6, 5.6), 0.24)
+        mo.boxz('d_bwood2', x - 0.3, x + 0.3, 21.0, 23.0, 0, 0.16)
+    mo.boxz('d_rail', X0, -66, 21.9, 22.1, 0.16, 0.36)
+    for s in (-0.75, 0.75):
+        mo.boxz('d_iron', X0, -66, 22 + s - 0.08, 22 + s + 0.08, 5.0, 5.3)
+    mo.boxz('d_bwood', -84, -68, 24.6, 27.6, 0, 0.9)          # the platform at Marshall's Corner
+    for x in (-83, -76, -69):
+        mo.boxz('d_bwood2', x - 0.12, x + 0.12, 27.0, 27.3, 0.9, 3.9)
+        mo.boxz('d_bwood2', x - 0.12, x + 0.12, 25.0, 25.3, 0.9, 3.6)
+    quad(mo, 'd_bshing', [(-85, 24.0, 3.5), (-67, 24.0, 3.5), (-67, 28.4, 4.3), (-85, 28.4, 4.3)])
+    quad(mo, 'd_bshing', [(-85, 28.4, 4.2), (-67, 28.4, 4.2), (-67, 24.0, 3.4), (-85, 24.0, 3.4)])
+    lit_sign(mo, 'CITY ISLAND', -76, 24.1, 2.55, 0.8, 7.4, 1.0, 'd_bcream', 'd_bdark')
+    mo.done()
+
+    is_ = B('island')
+    walls = ('d_bclap', 'd_bclap2', 'd_bclap3', 'd_bclap4')
+    x = 28.0
+    k = 0
+    while x < X1 - 12:                                       # houses and shops along City Island Avenue
+        w = r.uniform(7.5, 10.5)
+        if 62 < x < 76:
+            is_.boxz('d_bwhite', 64, 74, 24, 46, 0, 8)         # the church
+            is_.prism('d_bwhite', [(64, 8), (69, 13), (74, 8)], 24, 46, axes='xzy')
+            for s in (-1, 1):
+                is_.prism('d_bshing', [(69 + s * 5.6, 7.6), (69, 13.4), (69, 13.0), (69 + s * 5.6, 7.2)][::s], 23.6, 46.4, axes='xzy')
+            is_.boxz('d_bwhite', 67, 71, 21, 25, 0, 14)
+            is_.cyl('d_bshing', (69, 23, 14), (69, 23, 23), 2.7, 0.05, 4)
+            is_.prism('d_win', [(68.3, 6), (68.3, 9), (69, 10), (69.7, 9), (69.7, 6)], 20.9, 21.1, axes='xzy')
+            is_.boxz('d_oak' if 'd_oak' in PALETTE else 'd_bwood2', 68.2, 69.8, 20.9, 21.1, 0, 3)
+            x = 77.5
+            continue
+        clap_house(is_, x, x + w, ISL_Y + 11.5, r.uniform(9, 12), 2, walls[k % 4], 'd_bshing', r)
+        if k % 2:
+            clap_house(is_, x + 1, x + w, ISL_Y + 32, 9, 2, walls[(k + 1) % 4], 'd_bshing', r, False)
+        x += w + r.uniform(2.6, 4.2)
+        k += 1
+    for i in range(26):
+        tx, ty = r.uniform(30, X1 - 4), r.uniform(33, Y1 - 3)
+        if 60 < tx < 78 and ty < 50:
+            continue
+        tree(is_, tx, ty, 0, r.uniform(6, 9), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2, 3))
+    for i in range(34):
+        tx, ty = r.uniform(X0 + 4, -80), r.uniform(-44, Y1 - 3)
+        if ISL_Y - 8 < ty < 31 or ty < -14 and tx > -98:
+            continue
+        tree(is_, tx, ty, 0, r.uniform(6, 10), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2.2, 3.4))
+    for i in range(60):                                      # salt marsh grass
+        tx = r.uniform(X0 + 2, -92)
+        ty = r.uniform(Y0 + 1, -16)
+        is_.cyl('d_bmarsh', (tx, ty, 0), (tx, ty, 1.3), 0.7, 0.05, 5)
+    # the boatyard: a big shed, a yacht being planked on the slip, timber, and a pier
+    is_.boxz('d_bclap4', 33, 57, -12, 1, 0, 9)
+    is_.prism('d_bclap4', [(33, 9), (45, 15), (57, 9)], -12, 1, axes='xzy')
+    for s in (-1, 1):
+        is_.prism('d_bshing', [(45 + s * 12.8, 8.6), (45, 15.5), (45, 15.1), (45 + s * 12.8, 8.2)][::s], -12.6, 1.6, axes='xzy')
+    is_.boxz('d_bdark', 37, 53, -12.15, -11.9, 0, 8.2)
+    lit_sign(is_, 'YACHTS', 45, -12.4, 9.2, 2.6, 13, 2.9, 'd_bwhite', 'd_bblue')
+    for i in range(5):
+        is_.boxz('d_bwood', 78, 85, -20 + i * 1.7, -18.7 + i * 1.7, 0, 1.4 - (i % 2) * 0.4)
+    is_.done()
+    ya = B('yacht')
+    with placed(ya, 45, -20.5, 0.9, 90):
+        L, W, D = 25.0, 5.2, 3.6
+        n = 16
+        S = []
+        for i in range(n + 1):
+            u = -1 + 2 * i / n
+            w = W / 2 * max(0.02, (1 - abs(u) ** 2.4))
+            S.append([(u * L / 2, -w, D), (u * L / 2 * 0.86, -w * 0.72, D * 0.55), (u * L / 2 * 0.6, 0, 0.35), (u * L / 2 * 0.86, w * 0.72, D * 0.55), (u * L / 2, w, D)])
+        for i in range(n):
+            for j in range(4):
+                m = 'd_bship' if (i < 11 or j in (0, 3)) else 'd_bwood'
+                quad(ya, m, [S[i][j], S[i + 1][j], S[i + 1][j + 1], S[i][j + 1]])
+                quad(ya, m, [S[i][j + 1], S[i + 1][j + 1], S[i + 1][j], S[i][j]])
+            quad(ya, 'd_bwood', [S[i][0], S[i][4], S[i + 1][4], S[i + 1][0]][::-1])
+        ya.prism('d_bdark', [(-4, 0.5), (4.5, 0.5), (3.2, -1.2), (-2.6, -1.2)], -0.25, 0.25, axes='xzy')
+        for q in (-7, -3, 1, 5, 8):
+            for s in (-1, 1):
+                ya.bar('d_bwood2', (q, s * 3.6, -0.9), (q, s * 1.6, 2.2), 0.25)
+        ya.boxz('d_bwood2', -13, 13, -1.4, 1.4, -1.6, -1.2)
+    for yy in (-31, -34, -37, -40):
+        ya.boxz('d_bwood2', 42.6, 47.4, yy - 0.3, yy + 0.3, -2.6, -1.6)
+    for s in (-1.6, 1.6):
+        quad(ya, 'd_bwood2', [(45 + s - 0.3, -42, -3.4), (45 + s + 0.3, -42, -3.4), (45 + s + 0.3, -29, 0.2), (45 + s - 0.3, -29, 0.2)])
+    ya.done()
+    do = B('dock')
+    do.boxz('d_plank', 66, 69, -45, -29.8, -0.3, 0.05)
+    for i in range(6):
+        for s in (66.2, 68.8):
+            do.cyl('d_pile', (s, -44 + i * 2.8, -7), (s, -44 + i * 2.8, 0.9), 0.24, None, 6)
+    def moored(cx, cy, L, mast, sail, hull):                # a boat lying at the pier, bow toward the open water
+        n = 10
+        S = []
+        for i in range(n + 1):
+            u = -1 + 2 * i / n
+            w = L * 0.13 * max(0.03, 1 - abs(u) ** 2.2)
+            S.append([(cx - w, cy + u * L / 2, WL + 1.3), (cx - w * 0.5, cy + u * L / 2 * 0.86, WL - 0.1), (cx + w * 0.5, cy + u * L / 2 * 0.86, WL - 0.1), (cx + w, cy + u * L / 2, WL + 1.3)])
+        for i in range(n):
+            for j in range(3):
+                quad(do, hull, [S[i][j], S[i + 1][j], S[i + 1][j + 1], S[i][j + 1]])
+                quad(do, hull, [S[i][j + 1], S[i + 1][j + 1], S[i + 1][j], S[i][j]])
+            quad(do, 'd_bwood', [S[i][0], S[i][3], S[i + 1][3], S[i + 1][0]])
+        do.cyl('d_bwood', (cx, cy - L * 0.08, WL + 1), (cx, cy - L * 0.08, WL + mast), 0.18, 0.08, 6)
+        if sail:
+            my = cy - L * 0.08
+            for a, c, t in (((my + 0.2, WL + 2.4), (my + L * 0.52, WL + 2.8), (my + 0.2, WL + mast - 1)), ((my - 0.3, WL + mast - 3), (my - 0.3, WL + 2.6), (my - L * 0.40, WL + 1.8))):
+                q = [(cx + 0.05, a[0], a[1]), (cx + 0.6, c[0], c[1]), (cx + 0.05, t[0], t[1])]
+                quad(do, 'd_sail', q); quad(do, 'd_sail', q[::-1])
+    moored(74.5, -37, 17, 25, True, 'd_bship')
+    moored(61, -38.5, 10, 11, False, 'd_bgrn')
+    moored(82, -38, 11, 13, True, 'd_bblue')
+    do.done()
+    lo = B('c2_lobster')                                     # the seafood places that line the shore from the 1930s on
+    lo.boxz('d_bclap', 94, 122, -24, -10, 0, 5)
+    hip_roof(lo, 'd_bred', 94, 122, -24, -10, 5.1, 3.2, 0.8)
+    lo.boxz('d_shop', 95, 121, -24.15, -23.95, 1.2, 3.9)
+    for i in range(10):
+        lo.boxz('d_bwhite', 95 + i * 2.8, 95.25 + i * 2.8, -24.25, -24, 0.6, 4.4)
+    lit_sign(lo, 'LOBSTERS', 108, -24.6, 7.4, 2.6, 18, 3.0, 'd_bblue', 'd_bulb')
+    lo.boxz('d_plank', 90, 128, -34, -26, -0.3, 0.05)
+    for i in range(12):
+        lo.cyl('d_pile', (91 + i * 3.3, -33.6, -7), (91 + i * 3.3, -33.6, 0.9), 0.24, None, 6)
+    for i in range(6):
+        tx = 94 + i * 6
+        lo.cyl('d_bwood', (tx, -30, 0), (tx, -30, 0.9), 0.8, None, 8)
+        lo.cyl('d_iron', (tx, -30, 0.9), (tx, -30, 3), 0.06, None, 4)
+        lo.cyl(('d_bred', 'd_bwhite', 'd_bblue')[i % 3], (tx, -30, 2.7), (tx, -30, 3.5), 1.7, 0.05, 8)
+    lo.done()
+    e1 = B('c1_oyster')                                      # before that: an oyster shack and its heap of shells
+    e1.boxz('d_bwood2', 98, 108, -22, -14, 0, 3.4)
+    e1.prism('d_bshing', [(97.4, 3.2), (103, 6), (108.6, 3.2)], -22.4, -13.6, axes='xzy')
+    e1.cyl('d_bshell', (115, -18, 0), (115, -18, 3.4), 5.4, 0.4, 10)
+    lit_sign(e1, 'OYSTERS', 103, -22.6, 2.3, 1.0, 7, 1.2, 'd_bwhite', 'd_bdark')
+    e1.done()
+
+
+# ---- animals, each standing at the origin, facing +X ----
+def legs(b, m, xs, ys, h, t):
+    for x in xs:
+        for y in ys:
+            b.boxz(m, x - t / 2, x + t / 2, y - t / 2, y + t / 2, 0, h)
+
+
+@model('elephant')
+def m_elephant():
+    b = B('elephant'); m = 'd_beleph'
+    legs(b, m, (-1.25, 1.15), (-0.62, 0.62), 1.95, 0.62)
+    b.ico(m, (0, 0, 2.15), 1.35, 2, 1.45, 0.88, 0.95)
+    b.ico(m, (2.05, 0, 2.6), 0.86, 1, 1, 0.9, 1.05)
+    for s in (-1, 1):
+        b.box(m, 1.75, s * 0.95, 2.55, 0.22, 0.85, 1.35, s * 0.5)
+        b.cyl('d_bwhite', (2.6, s * 0.34, 2.05), (3.3, s * 0.4, 1.75), 0.1, 0.02, 5)
+        b.box('d_bdark', 2.72, s * 0.5, 2.85, 0.1, 0.12, 0.12)
+    p = [(2.75, 0, 2.35), (3.15, 0, 1.75), (3.2, 0, 1.0), (3.4, 0, 0.4), (3.75, 0, 0.32)]
+    for i in range(4):
+        b.cyl(m, p[i], p[i + 1], 0.3 - i * 0.05, 0.25 - i * 0.05, 7)
+    b.cyl(m, (-1.9, 0, 2.3), (-2.2, 0, 1.1), 0.09, 0.05, 5)
+    b.done()
+
+
+@model('giraffe')
+def m_giraffe():
+    b = B('giraffe'); m = 'd_bgiraf'
+    legs(b, m, (-0.85, 0.75), (-0.3, 0.3), 2.6, 0.22)
+    b.ico(m, (0, 0, 2.55), 0.78, 1, 1.5, 0.72, 0.85)
+    b.cyl(m, (0.8, 0, 2.8), (1.75, 0, 5.0), 0.36, 0.2, 7)
+    b.box(m, 2.05, 0, 5.05, 0.85, 0.34, 0.36, 0, 0.25)
+    for s in (-1, 1):
+        b.cyl('d_bgiraf2', (1.8, s * 0.1, 5.2), (1.75, s * 0.12, 5.5), 0.05, 0.06, 5)
+    import random
+    r = random.Random(5)
+    for i in range(16):
+        x = r.uniform(-0.95, 0.95)
+        for s in (-1, 1):
+            b.box('d_bgiraf2', x, s * 0.53 * math.sqrt(max(0.1, 1 - (x / 1.25) ** 2)), 2.55 + r.uniform(-0.35, 0.35), 0.28, 0.06, 0.26)
+    for i in range(6):
+        q = 0.12 + i * 0.15
+        for s in (-1, 1):
+            b.box('d_bgiraf2', 0.8 + q * 0.95, s * (0.34 - q * 0.16), 2.8 + q * 2.2, 0.2, 0.05, 0.24)
+    b.done()
+
+
+@model('bison')
+def m_bison():
+    b = B('bison'); m = 'd_bbison'
+    legs(b, 'd_bbison2', (-1.0, 0.8), (-0.35, 0.35), 1.2, 0.24)
+    b.ico(m, (-0.4, 0, 1.25), 0.72, 1, 1.45, 0.75, 0.85)
+    b.ico('d_bbison2', (0.65, 0, 1.55), 0.85, 1, 0.95, 0.8, 1.0)
+    b.ico('d_bbison2', (1.55, 0, 1.0), 0.45, 1, 1, 0.8, 1.05)
+    for s in (-1, 1):
+        b.cyl('d_bwhite', (1.45, s * 0.34, 1.3), (1.5, s * 0.55, 1.6), 0.07, 0.01, 5)
+    b.cyl(m, (-1.4, 0, 1.5), (-1.6, 0, 0.7), 0.05, 0.05, 4)
+    b.done()
+
+
+@model('zebra')
+def m_zebra():
+    b = B('zebra')
+    legs(b, 'd_bwhite', (-0.7, 0.65), (-0.24, 0.24), 1.2, 0.17)
+    b.ico('d_bwhite', (0, 0, 1.28), 0.5, 1, 1.75, 0.72, 0.8)
+    b.cyl('d_bwhite', (0.65, 0, 1.4), (1.2, 0, 2.1), 0.26, 0.18, 6)
+    b.box('d_bwhite', 1.42, 0, 2.05, 0.6, 0.26, 0.28, 0, 0.35)
+    b.box('d_bdark', 1.7, 0, 1.94, 0.16, 0.22, 0.2)
+    for i in range(7):
+        x = -0.75 + i * 0.24
+        for s in (-1, 1):
+            b.box('d_bdark', x, s * 0.36 * math.sqrt(max(0.15, 1 - (x / 0.95) ** 2)), 1.28, 0.09, 0.04, 0.62)
+    b.box('d_bdark', 0.86, 0, 1.9, 0.6, 0.07, 0.2, 0, -0.9)
+    b.done()
+
+
+@model('sealion')
+def m_sealion():
+    b = B('sealion'); m = 'd_bseal'
+    b.cyl(m, (-1.0, 0, 0.12), (0.2, 0, 0.3), 0.1, 0.36, 8)
+    b.cyl(m, (0.2, 0, 0.3), (0.75, 0, 0.7), 0.36, 0.22, 8)
+    b.sphere(m, (0.85, 0, 0.85), 0.2, 8, 6)
+    b.box(m, 1.05, 0, 0.84, 0.2, 0.14, 0.12)
+    for s in (-1, 1):
+        b.box(m, 0.25, s * 0.45, 0.1, 0.3, 0.55, 0.06, s * 0.5)
+    b.box(m, -1.1, 0, 0.12, 0.3, 0.5, 0.05)
+    b.done()
+
+
+@model('dio_zoo')
+def m_dio_zoo():
+    """The Bronx Zoo round Astor Court. X runs east, +Y north. The buildings have been moved a little closer together."""
+    import random
+    r = random.Random(1899)
+    X0, X1, Y0, Y1, BOT = -112.0, 112.0, -60.0, 76.0, -7.0
+    b = B('base')
+    b.boxz('d_schist', X0, X1, Y0, Y1, BOT, -2.4)
+    b.boxz('d_soil', X0, X1, Y0, Y1, -2.4, -0.2)
+    b.boxz('d_lawn', X0, X1, Y0, Y1, -0.2, 0.0)
+    b.boxz('d_bpath', -40, 40, -18, 32, 0, 0.1)                # the court and its paths
+    b.boxz('d_bpath', -100, 100, -20, -14, 0, 0.08)
+    b.boxz('d_bpath', -6, 6, Y0, -18, 0, 0.09)
+    b.boxz('d_bpath', -96, -40, 4, 10, 0, 0.08)
+    b.boxz('d_bpath', 40, 96, 4, 10, 0, 0.08)
+    for s in (-1, 1):                                         # lawns and flower beds in the court
+        b.boxz('d_grass2' if 'd_grass2' in PALETTE else 'd_lawn', s * 22 - 7, s * 22 + 7, -10, 24, 0.1, 0.2)
+        for k in range(5):
+            b.box(('d_bflow1', 'd_bflow2')[k % 2], s * 22, -6 + k * 6.5, 0.4, 9, 2.0, 0.5)
+    b.lathe('d_blime2' if 'd_blime2' in PALETTE else 'd_bcream2', [(18.6, 0), (18.6, 0.9), (17.6, 0.9), (17.6, 0.2)], 40, 0, 5, 1.0, 0.62)   # the sea lion pool
+    b.lathe('d_bpool', [(17.6, 0.45), (0.01, 0.45)], 40, 0, 5, 1.0, 0.62)
+    for i in range(10):
+        b.ico('d_brockw', (r.uniform(-4, 4), 5 + r.uniform(-2, 2), 0.6 + r.uniform(0, 0.8)), r.uniform(1.0, 1.9), 1, 1, 1, 0.8)
+    for i in range(44):
+        a = i / 44 * 6.2832
+        b.cyl('d_iron', (19.4 * math.cos(a), 5 + 12.2 * math.sin(a), 0), (19.4 * math.cos(a), 5 + 12.2 * math.sin(a), 1.2), 0.06, None, 4)
+    b.done()
+
+    def pavil(b, w, d, h, wall='d_bcream', roof='d_bcop'):   # a Beaux-Arts animal house, front toward -Y
+        b.boxz('d_granite', -w / 2 - 0.4, w / 2 + 0.4, -0.4, d + 0.4, 0, 1.0)
+        b.boxz(wall, -w / 2, w / 2, 0, d, 0, h)
+        b.boxz('d_bcream2', -w / 2 - 0.5, w / 2 + 0.5, -0.5, d + 0.5, h - 1.0, h)
+        hip_roof(b, roof, -w / 2, w / 2, 0, d, h + 0.3, 3.0, 0.4)
+        n = int((w - 12) / 2 / 3.4)
+        for s in (-1, 1):
+            for i in range(n):
+                x = s * (7.6 + i * 3.4)
+                b.prism('d_win', [(x - 1, 2), (x - 1, 5), (x - 0.6, 5.9), (x, 6.2), (x + 0.6, 5.9), (x + 1, 5), (x + 1, 2)], -0.12, 0.1, axes='xzy')
+        for x in (-4.8, -2.6, 2.6, 4.8):                       # a porch with four columns and a pediment full of animals
+            column(b, 'd_bcream', x, -2.6, 0.6, h - 1.0, 0.5, 10)
+        b.boxz('d_bcream', -6, 6, -3.4, 0, h - 1.0, h + 0.2)
+        b.prism('d_bcream', [(-6.4, h + 0.2), (0, h + 3.0), (6.4, h + 0.2)], -3.4, 0, axes='xzy')
+        for i in range(5):
+            b.ico('d_bterra', (-3 + i * 1.5, -3.5, h + 0.7 + (1 - abs(i - 2) / 2) * 0.9), 0.42, 1)
+        b.boxz('d_bdark', -1.5, 1.5, -0.1, 0.1, 0, 4.2)
+
+    h = B('e1_elephants')                                    # each house rises in its own year: see phases in site/boroughs.js
+    with placed(h, 0, 40, 0, 0):                              # 1908: the Elephant House and its tiled dome
+        pavil(h, 44, 20, 9.4)
+        h.boxz('d_bcream', -8.5, 8.5, 3, 18, 9, 13)
+        h.lathe('d_bcream2', [(7.6, 13), (7.6, 15), (7.0, 15.4)], 24, 0, 10.5)
+        h.lathe('d_bcop', [(7.4 * math.cos(q / 8 * math.pi / 2), 15.3 + 6.6 * math.sin(q / 8 * math.pi / 2)) for q in range(9)], 24, 0, 10.5)
+        h.cyl('d_bcream', (0, 10.5, 21.6), (0, 10.5, 24), 0.9, 0.7, 10)
+        h.cyl('d_bcop', (0, 10.5, 24), (0, 10.5, 25.6), 1.0, 0.05, 10)
+    h.done()
+    for nm, x, y, w, d, hh in (('l1_lions', -64, 40, 40, 14, 7.4), ('b1_birds', 64, 40, 34, 14, 7.4), ('p1_primates', -52, 13, 18, 9, 6.0), ('o1_office', 52, 13, 18, 9, 6.0)):
+        h = B(nm)
+        with placed(h, x, y, 0, 0):
+            pavil(h, w, d, hh)
+        h.done()
+
+    f = B('fences')
+    def pen(x0, x1, y0, y1, step=2.2, hh=1.7, m='d_bpenc'):
+        for a, c, fx in ((x0, x1, True), (y0, y1, False)):
+            n = int((c - a) / step)
+            for i in range(n + 1):
+                p = a + (c - a) * i / n
+                for e in ((y0, y1) if fx else (x0, x1)):
+                    q = (p, e) if fx else (e, p)
+                    f.boxz(m, q[0] - 0.06, q[0] + 0.06, q[1] - 0.06, q[1] + 0.06, 0, hh)
+        for z in (hh * 0.55, hh):
+            for y in (y0, y1):
+                f.boxz(m, x0, x1, y - 0.04, y + 0.04, z - 0.05, z + 0.05)
+            for x in (x0, x1):
+                f.boxz(m, x - 0.04, x + 0.04, y0, y1, z - 0.05, z + 0.05)
+    pen(-108, -12, -57, -23)
+    pen(12, 108, -57, -23)
+    f.done()
+    f = B('y1_yard')
+    pen(26, 44, 18, 36, 1.4, 2.4)                            # the elephants' yard
+    f.boxz('d_dirt', 26, 44, 18, 36, 0.02, 0.12)
+    f.boxz('d_bpool', 38, 43, 30, 35, 0.1, 0.22)
+    f.done()
+    f = B('l1_cages')
+    pen(-82, -46, 30, 38, 1.1, 3.0)                          # outdoor cages at the Lion House
+    f.boxz('d_bpath', -82, -46, 30, 38, 0.02, 0.12)
+    for x, y, a in ((-74, 34, 0.5), (-60, 33, -0.7), (-52, 35, 2.4)):
+        with placed(f, x, y, 0.1, math.degrees(a)):
+            legs(f, 'd_blion', (-0.7, 0.6), (-0.22, 0.22), 0.75, 0.2)
+            f.ico('d_blion', (0, 0, 1.0), 0.42, 1, 1.9, 0.75, 0.8)
+            f.ico('d_blion2', (0.95, 0, 1.3), 0.5, 1)
+            f.ico('d_blion', (1.2, 0, 1.3), 0.27, 1)
+    f.done()
+    a2 = B('z2_plains')                                      # from 1941: the African Plains, with a moat where the bars used to be
+    a2.boxz('d_lot2', 14, 106, -56, -25, 0.01, 0.08)
+    a2.boxz('d_bpool', 14, 106, -27, -24.4, 0.05, 0.14)
+    for x, y in ((30, -46), (74, -50), (97, -38)):
+        a2.cyl('trunk', (x, y, 0), (x + 0.4, y, 4.2), 0.3, 0.2, 5)
+        a2.ico('d_leaf2', (x + 0.4, y, 5.0), 3.2, 1, 1.15, 1, 0.3)
+    for i in range(7):
+        a2.ico('d_brockw', (60 + r.uniform(-4, 4), -34 + r.uniform(-2, 2), 0.5), r.uniform(0.9, 1.8), 1, 1, 1, 0.8)
+    a2.done()
+    mo = B('z3_monorail')                                    # from 1977: the Wild Asia Monorail
+    for i in range(20):
+        x = X0 + 4 + i * 11.4
+        mo.boxz('d_bconc', x - 0.4, x + 0.4, 69.6, 70.4, 0, 8.6)
+        mo.boxz('d_bconc', x - 0.5, x + 0.5, 67.6, 70.4, 8.6, 9.2)
+    mo.boxz('d_iron', X0, X1, 68.0, 68.6, 9.2, 9.9)
+    mo.done()
+    g = B('greens')
+    for i in range(170):
+        x, y = r.uniform(X0 + 2, X1 - 2), r.uniform(-20, Y1 - 2)
+        if abs(x) < 45 and -20 < y < 35 or 36 < y < 63 and (abs(x) < 27 or 42 < abs(x) < 88) or -22 < y < -12 or 2 < y < 12 or 38 < abs(x) < 64 and 8 < y < 25 or 24 < x < 46 and 16 < y < 38 or -84 < x < -44 and 28 < y < 40 or 66 < y < 72:
+            continue
+        tree(g, x, y, 0, r.uniform(6, 10), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2.2, 3.4))
+    for i in range(26):
+        x = r.choice((-1, 1)) * r.uniform(14, 106)
+        tree(g, x, r.uniform(-57, -26), 0, r.uniform(5, 8), 'd_leaf2', 2.4) if i % 3 == 0 and x < 0 else None
+    g.done()
+
+
+def glass_range(b, x0, x1, y0, y1, h, rise, along='x', step=2.6):
+    """A run of greenhouse: white ribs, clear panes, a curved roof. It runs along X (or Y)."""
+    if along == 'y':
+        L0, L1, W0, W1 = y0, y1, x0, x1
+        P = lambda l, w, z: (w, l, z)
+    else:
+        L0, L1, W0, W1 = x0, x1, y0, y1
+        P = lambda l, w, z: (l, w, z)
+    W, mid = (W1 - W0) / 2, (W0 + W1) / 2
+    n = 8
+    prof = [(mid - W, 0), (mid - W, h)] + [(mid + W * math.cos(math.pi * (1 - i / n)), h + rise * math.sin(math.pi * i / n)) for i in range(1, n)] + [(mid + W, h), (mid + W, 0)]
+    k = max(2, int((L1 - L0) / step))
+    for i in range(len(prof) - 1):
+        (w0, z0), (w1, z1) = prof[i], prof[i + 1]
+        q = [P(L0, w0, z0), P(L1, w0, z0), P(L1, w1, z1), P(L0, w1, z1)]
+        quad(b, 'd_sky', q)
+    for j in range(k + 1):
+        l = L0 + (L1 - L0) * j / k
+        for i in range(len(prof) - 1):
+            b.bar('d_bwhite', P(l, *prof[i]), P(l, *prof[i + 1]), 0.17)
+    for i in (1, 3, 5, 7, len(prof) - 2):
+        b.bar('d_bwhite', P(L0, *prof[i]), P(L1, *prof[i]), 0.2)
+    for w in (W0, W1):
+        a, c = P(L0, w - 0.2, 0), P(L1, w + 0.2, 1.0)
+        b.boxz('d_bcream2', min(a[0], c[0]), max(a[0], c[0]), min(a[1], c[1]), max(a[1], c[1]), 0, 1.0)
+
+
+def palm(b, x, y, z, h, s=1.0):
+    b.cyl('d_bbark', (x, y, z), (x + 0.4 * s, y, z + h), 0.32 * s, 0.2 * s, 6)
+    for i in range(9):
+        a = i / 9 * 6.2832
+        p = [(x + 0.4 * s, y, z + h), (x + 0.4 * s + 1.9 * s * math.cos(a), y + 1.9 * s * math.sin(a), z + h + 0.9 * s), (x + 0.4 * s + 3.6 * s * math.cos(a), y + 3.6 * s * math.sin(a), z + h - 0.5 * s)]
+        nx, ny = -math.sin(a) * 0.42 * s, math.cos(a) * 0.42 * s
+        m = 'd_bpalm' if i % 2 else 'd_bpalm2'
+        for q0, q1, w0, w1 in ((p[0], p[1], 0.3, 1), (p[1], p[2], 1, 0.1)):
+            v = [(q0[0] - nx * w0, q0[1] - ny * w0, q0[2]), (q1[0] - nx * w1, q1[1] - ny * w1, q1[2]), (q1[0] + nx * w1, q1[1] + ny * w1, q1[2]), (q0[0] + nx * w0, q0[1] + ny * w0, q0[2])]
+            quad(b, m, v); quad(b, m, v[::-1])
+
+
+@model('dio_nybg')
+def m_dio_nybg():
+    """The New York Botanical Garden: the great glasshouse of 1902, the old forest, and the stone mill on the Bronx River (moved closer). X along the glasshouse, front toward -Y."""
+    import random
+    r = random.Random(1902)
+    X0, X1, Y0, Y1, BOT = -112.0, 118.0, -56.0, 60.0, -9.0
+    RV = lambda y: 90 + 5 * math.sin(y * 0.06)               # the river's middle line
+    b = B('base')
+    b.boxz('d_schist', X0, 80, Y0, Y1, BOT, -2.6)
+    b.boxz('d_soil', X0, 80, Y0, Y1, -2.6, -0.2)
+    b.boxz('d_lawn', X0, 80, Y0, Y1, -0.2, 0.0)
+    n = 40
+    drop = lambda y: -2.2 if y > 6 else -5.6                 # above and below the waterfall
+    for i in range(n):
+        y0, y1 = Y0 + (Y1 - Y0) * i / n, Y0 + (Y1 - Y0) * (i + 1) / n
+        for a0, a1, z0, z1, m in ((80, None, 0, 'w', 'd_brockw'), ('l', 'r', 'w', 'w', 'd_bpool'), ('r', 118, 'w', 0.4, 'd_brockw')):
+            def X(k, y): return RV(y) - 6 if k in ('l', None) else RV(y) + 6 if k == 'r' else k
+            def Z(k, y): return drop((y0 + y1) / 2) if k == 'w' else k
+            quad(b, m, [(X(a0, y0), y0, Z(z0, y0)), (X(a1, y0), y0, Z(z1, y0)), (X(a1, y1), y1, Z(z1, y1)), (X(a0, y1), y1, Z(z0, y1))])
+    b.boxz('d_schist2', 80, 118, Y0, Y1, BOT, -6.2)
+    quad(b, 'd_schist', [(80, Y0, -6.2), (118, Y0, -6.2), (118, Y0, 0.4), (RV(Y0) + 6, Y0, -5.6)])
+    quad(b, 'd_schist', [(80, Y0, -6.2), (RV(Y0) + 6, Y0, -5.6), (RV(Y0) - 6, Y0, -5.6), (80, Y0, 0)])
+    quad(b, 'd_schist', [(118, Y0, -6.2), (118, Y1, -6.2), (118, Y1, 0.4), (118, Y0, 0.4)])
+    fy = 6.2
+    quad(b, 'd_bfall', [(RV(fy) - 6, fy - 0.9, -5.5), (RV(fy) + 6, fy - 0.9, -5.5), (RV(fy) + 6, fy + 0.4, -2.15), (RV(fy) - 6, fy + 0.4, -2.15)])
+    for i in range(16):
+        b.ico('d_brockw', (RV(fy) + r.uniform(-7, 7), fy + r.uniform(-3.5, 1.2), r.uniform(-5.6, -2.6)), r.uniform(0.6, 1.4), 1)
+    b.boxz('d_bpath', -100, 72, -14, -9.5, 0, 0.09)           # paths and flower beds
+    b.boxz('d_bpath', -14, -6, Y0, 14, 0, 0.1)
+    b.boxz('d_bpath', -52, 32, -30, -26.5, 0, 0.08)
+    fl = B('fl_beds')                                         # flowers and lily pads: they hide when it snows
+    for s in (-1, 1):
+        cx = -10 + s * 21
+        b.boxz('d_bcream2', cx - 11, cx + 11, -6, 6, 0, 0.6)   # the two lily pools between the wings
+        b.boxz('d_bpool', cx - 10.4, cx + 10.4, -5.4, 5.4, 0.6, 0.64)
+        for k in range(16):
+            b.cyl('d_bpalm', (cx + r.uniform(-9, 9), r.uniform(-4.4, 4.4), 0.64), (cx + 0, 0, 0.7) if False else (0, 0, 0), 0.01, 0.01, 3) if False else None
+        for k in range(18):
+            px, py = cx + r.uniform(-9, 9), r.uniform(-4.4, 4.4)
+            fl.cyl('d_bpalm2', (px, py, 0.64), (px, py, 0.72), 0.75, None, 8)
+            if k % 3 == 0:
+                fl.ico('d_bflow1', (px, py, 0.95), 0.34, 1)
+        for k in range(5):
+            m = ('d_bflow1', 'd_bflow2', 'd_bflow3', 'd_bflow4', 'd_bwhite')[k]
+            for j in range(9):
+                fl.ico(m, (cx - 9 + j * 2.3 + (k % 2) * 1.1, -17.2 - k * 1.6, 0.35), 0.72, 1, 1, 1, 0.75)
+    b.done()
+    fl.done()
+
+    g = B('glass')
+    CY, CX = 22.0, -10.0
+    for s in (-1, 1):                                         # long galleries, corner houses, and wings that come forward
+        x0, x1 = sorted((CX + s * 13.5, CX + s * 46))
+        glass_range(g, x0, x1, CY - 5, CY + 5, 4.2, 4.0)
+        x0, x1 = sorted((CX + s * 48, CX + s * 57))
+        glass_range(g, x0, x1, -10, CY - 7, 4.0, 3.6, 'y')
+        for yy, rr in ((CY, 7.6), (-14, 7.0)):
+            cx = CX + s * 52.5
+            m = 8
+            for i in range(m):
+                a0, a1 = (i + 0.5) / m * 6.2832, (i + 1.5) / m * 6.2832
+                p, q = (cx + rr * math.cos(a0), yy + rr * math.sin(a0)), (cx + rr * math.cos(a1), yy + rr * math.sin(a1))
+                quad(g, 'd_sky', [(*p, 0), (*q, 0), (*q, 7), (*p, 7)])
+                for (r0, z0), (r1, z1) in (((1.0, 7.0), (0.72, 10.0)), ((0.72, 10.0), (0.25, 11.8))):
+                    A = [(cx + (p[0] - cx) * r0, yy + (p[1] - yy) * r0, z0), (cx + (q[0] - cx) * r0, yy + (q[1] - yy) * r0, z0), (cx + (q[0] - cx) * r1, yy + (q[1] - yy) * r1, z1), (cx + (p[0] - cx) * r1, yy + (p[1] - yy) * r1, z1)]
+                    quad(g, 'd_sky', A)
+                    g.bar('d_bwhite', A[0], A[3], 0.22); g.bar('d_bwhite', A[0], A[1], 0.22)
+                g.bar('d_bwhite', (*p, 0), (*p, 7), 0.3)
+                g.bar('d_bwhite', ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0), ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 7), 0.16)
+            g.cyl('d_bwhite', (cx, yy, 11.8), (cx, yy, 13.6), 1.7, 1.4, 8)
+            g.cyl('d_bwhite', (cx, yy, 13.6), (cx, yy, 15), 1.5, 0.05, 8)
+    R = 15.0                                                  # the Palm Dome
+    m = 20
+    lv = [(1.0, 0), (1.0, 10.5)] + [(math.cos(q / 7 * 1.32), 10.5 + 14.0 * math.sin(q / 7 * 1.32) / math.sin(1.32)) for q in range(1, 8)]
+    for i in range(m):
+        a0, a1 = i / m * 6.2832, (i + 1) / m * 6.2832
+        for (r0, z0), (r1, z1) in zip(lv, lv[1:]):
+            A = [(CX + R * r0 * math.cos(a0), CY + R * r0 * math.sin(a0), z0), (CX + R * r0 * math.cos(a1), CY + R * r0 * math.sin(a1), z0), (CX + R * r1 * math.cos(a1), CY + R * r1 * math.sin(a1), z1), (CX + R * r1 * math.cos(a0), CY + R * r1 * math.sin(a0), z1)]
+            quad(g, 'd_sky', A)
+            g.bar('d_bwhite', A[0], A[3], 0.26)
+            g.bar('d_bwhite', A[0], A[1], 0.2)
+        g.box('d_bcream2', CX + R * math.cos((a0 + a1) / 2), CY + R * math.sin((a0 + a1) / 2), 0.6, 0.5, 4.8, 1.2, (a0 + a1) / 2)
+    rt = R * lv[-1][0]
+    g.lathe('d_bwhite', [(rt, 24.5), (rt, 27.4), (rt + 0.4, 27.6), (rt * 0.6, 28.8), (0.15, 29.6), (0.1, 31.4)], 16, CX, CY)
+    g.boxz('d_bcream', CX - 4, CX + 4, CY - R - 3.4, CY - R + 1, 0, 5.6)
+    g.prism('d_bcream', [(CX - 4.4, 5.6), (CX, 8.0), (CX + 4.4, 5.6)], CY - R - 3.6, CY - R + 1, axes='xzy')
+    g.boxz('d_bdark', CX - 1.4, CX + 1.4, CY - R - 3.5, CY - R - 3.3, 0, 3.8)
+    g.done()
+
+    p = B('plants')                                           # what grows inside
+    for i in range(10):
+        a, d = r.uniform(0, 6.28), r.uniform(0, 10)
+        palm(p, CX + d * math.cos(a), CY + d * math.sin(a), 0.2, r.uniform(7, 14), 1.0)
+    for i in range(30):
+        a, d = r.uniform(0, 6.28), r.uniform(2, 13)
+        p.ico(r.choice(('d_bpalm', 'd_bpalm2', 'd_leaf3')), (CX + d * math.cos(a), CY + d * math.sin(a), 1.2), r.uniform(0.9, 1.9), 1)
+    for s in (-1, 1):
+        for i in range(26):
+            x = CX + s * r.uniform(15, 45)
+            p.ico(r.choice(('d_bpalm', 'd_bpalm2', 'd_bflow4', 'd_bflow1', 'd_leaf')), (x, CY + r.uniform(-3.6, 3.6), r.uniform(0.8, 2.4)), r.uniform(0.6, 1.4), 1)
+        for i in range(12):                                   # a desert house with cactus
+            x, y = CX + s * 52.5 + r.uniform(-3, 3), r.uniform(-8, 13)
+            if s > 0:
+                p.cyl('d_bpalm', (x, y, 0.2), (x, y, r.uniform(1.6, 4)), 0.32, 0.26, 7)
+            else:
+                p.ico(r.choice(('d_bflow3', 'd_bflow1', 'd_bpalm2')), (x, y, 1.2), r.uniform(0.6, 1.2), 1)
+        palm(p, CX + s * 52.5, CY, 0.2, 5.5, 0.8)
+    p.done()
+
+    w = B('woods')                                            # the forest that was never cut down
+    for i in range(210):
+        x, y = r.uniform(X0 + 2, X1 - 2), r.uniform(Y0 + 2, Y1 - 2)
+        riv = abs(x - RV(y)) < 8.5
+        if riv or (-72 < x < 53 and y < 34 and y > -34) or -16 < x < -4 or (68 < x < 84 and -16 < y < 12) or y < -33 and x < 60:
+            continue
+        z = 0.0 if x < 80 else 0.2
+        tree(w, x, y, z, r.uniform(8, 14) if x > 52 or y > 34 else r.uniform(5, 8), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2.4, 4.0))
+    w.done()
+    ml = B('mill')                                            # the snuff mill of 1840
+    with placed(ml, 74, -3, 0, 0):
+        ml.boxz('d_brockw', -7, 7, -9, 9, -5.4, 8.6)
+        ml.prism('d_brockw', [(-7, 8.6), (0, 13.4), (7, 8.6)], -9, 9, axes='xzy')
+        for s in (-1, 1):
+            ml.prism('d_bshing', [(s * 7.8, 8.0), (0, 13.9), (0, 13.4), (s * 7.8, 7.5)][::s], -9.6, 9.6, axes='xzy')
+        facade_windows(ml, [(-7, -9), (7, -9), (7, 9), (-7, 9)], 0.4, 8.0, 3.4, 3.2, 'd_win', 0.1, 0.34, 0.5)
+        ml.boxz('d_bdark', -1.1, 1.1, -9.1, -8.9, 0, 2.6)
+    ml.done()
+
+    t = B('t2_show')                                          # the Holiday Train Show: small New York buildings made of bark, leaves and seeds
+    t.boxz('d_bbark', -78, 56, -48, -36, 0, 0.5)
+    t.boxz('d_lawn', -77.4, 55.4, -47.4, -36.6, 0.5, 0.56)
+    def arch(x, y, rr, h):
+        for s in (-1, 1):
+            t.boxz('d_bbark', x + s * rr - 0.5, x + s * rr + 0.5, y - 0.8, y + 0.8, 0.5, h)
+        t.boxz('d_bbark', x - rr - 0.5, x + rr + 0.5, y - 0.8, y + 0.8, h, h + 0.5)
+    for (x, y, hh) in ((-60, -42, 9), ):                      # the Empire State Building
+        t.boxz('d_bbark', x - 2.4, x + 2.4, y - 2, y + 2, 0.5, 3.2); t.boxz('d_bbark', x - 1.6, x + 1.6, y - 1.3, y + 1.3, 3.2, 8.6); t.boxz('d_bbark', x - 0.9, x + 0.9, y - 0.8, y + 0.8, 8.6, 10); t.cyl('d_bgold', (x, y, 10), (x, y, 12), 0.25, 0.05, 6)
+        for i in range(5):
+            t.boxz('d_lamp', x - 1.2, x + 1.2, y - 1.36, y - 1.28, 3.8 + i * 1.0, 4.2 + i * 1.0)
+    for x in (-34, -18):                                      # the Brooklyn Bridge
+        t.boxz('d_bbark', x - 0.8, x + 0.8, -44, -40, 0.5, 6.4)
+        for y in (-43, -41):
+            t.boxz('d_lamp', x - 0.86, x + 0.86, y - 0.35, y + 0.35, 3.2, 5.2)
+    t.boxz('d_bwood', -46, -6, -43.2, -40.8, 2.6, 2.9)
+    for y in (-43.2, -40.8):
+        for (xa, za), (xb, zb) in (((-46, 2.8), (-34, 6.4)), ((-34, 6.4), (-26, 3.3)), ((-26, 3.3), (-18, 6.4)), ((-18, 6.4), (-6, 2.8))):
+            t.bar('d_bgold', (xa, y, za), (xb, y, zb), 0.12)
+    t.boxz('d_bbark', 12, 24, -44, -39, 0.5, 4.2)               # the old Penn Station, with acorn-cap columns
+    for i in range(8):
+        t.cyl('d_bwood', (12.8 + i * 1.5, -44.5, 0.5), (12.8 + i * 1.5, -44.5, 3.6), 0.24, None, 6)
+    t.prism('d_bgold', [(14, 4.2), (18, 6.0), (22, 4.2)], -44, -39, axes='xzy')
+    t.boxz('d_bbark', 40, 44, -44, -40, 0.5, 2.6); t.boxz('d_bbark', 41, 43, -43, -41, 2.6, 4.4)   # the Statue of Liberty
+    t.cyl('d_bcop', (42, -42, 4.4), (42, -42, 8), 0.7, 0.4, 8); t.sphere('d_bcop', (42, -42, 8.4), 0.45, 8, 6); t.bar('d_bcop', (42.3, -42, 7.6), (42.9, -42, 9.6), 0.24); t.sphere('d_lamp', (42.95, -42, 9.9), 0.32, 8, 6)
+    for i in range(7):
+        t.cyl('d_leaf3', (-72 + i * 20.3, -38.4, 0.5), (-72 + i * 20.3, -38.4, 4.6), 1.5, 0.05, 7)
+        t.sphere('d_bulb', (-72 + i * 20.3, -38.4, 4.8), 0.25, 6, 5)
+    N = 72                                                    # the track: a long loop on a little trestle
+    def loop(q):
+        L, W = 62.0, 5.0
+        s = q % 1.0 * (4 * L + 2 * math.pi * W)
+        if s < 2 * L: return (-11 - L + s, -42 - W)
+        s -= 2 * L
+        if s < math.pi * W: return (-11 + L + W * math.sin(s / W), -42 - W * math.cos(s / W))
+        s -= math.pi * W
+        if s < 2 * L: return (-11 + L - s, -42 + W)
+        s -= 2 * L
+        return (-11 - L - W * math.sin(s / W), -42 + W * math.cos(s / W))
+    for i in range(N * 2):
+        p0, p1 = loop(i / N / 2), loop((i + 1) / N / 2)
+        t.bar('d_iron', (*p0, 1.25), (*p1, 1.25), 0.22)
+        if i % 2 == 0:
+            t.boxz('d_bwood2', p0[0] - 0.14, p0[0] + 0.14, p0[1] - 0.4, p0[1] + 0.4, 0.5, 1.2)
+    t.done()
+
+
+@model('dio_canal')
+def m_dio_canal():
+    """Canal Street, cut open down its middle: first Collect Pond, then an open canal, then a street with the canal still running underneath.
+    X runs from the Hudson (west) to the pond (east). Distances are shortened; depths are not."""
+    import random
+    r = random.Random(1805)
+    X0, X1, Y0, Y1, BOT = -132.0, 128.0, -8.0, 62.0, -25.0
+    PX, PA, PB = 66.0, 50.0, 36.0                             # the pond: middle, half length, half width
+    bowl = lambda x: -3.2 - 16.6 * max(0.0, 1 - ((x - PX) / PA) ** 2) ** 0.6 if abs(x - PX) < PA else -3.2
+    SH = -112.0                                               # the shore of the Hudson
+    # the ground everywhere but pond, canal and river: the cut face shows soil over sand over clay
+    b = B('base')
+    def face(m, xa, xb, za, zb, y=Y0):
+        quad(b, m, [(xa, y, za), (xb, y, za), (xb, y, zb), (xa, y, zb)])
+    b.boxz('d_schist2', X0, X1, Y0 + 0.02, Y1, BOT, -21.5)
+    n = 65
+    for i in range(n):
+        a, c = X0 + (X1 - X0) * i / n, X0 + (X1 - X0) * (i + 1) / n
+        quad(b, 'd_schist2', [(a, Y0, BOT), (c, Y0, BOT), (c, Y0, -21.5), (a, Y0, -21.5)])
+        za, zc = bowl(a), bowl(c)
+        quad(b, 'd_soil', [(a, Y0, -21.5), (c, Y0, -21.5), (c, Y0, min(zc, -3.2)), (a, Y0, min(za, -3.2))])
+    b.boxz('d_soil', X0, X1, Y1 - 0.2, Y1, -21.5, -3.2)
+    b.boxz('d_soil', X0, X0 + 0.1, Y0, Y1, -21.5, -3.2)
+    b.boxz('d_soil', X1 - 0.1, X1, Y0, Y1, -21.5, -3.2)
+    b.boxz('d_water', X0, SH, Y0, Y1, -3.4, -3.0)             # the Hudson
+    b.boxz('d_water2', X0, SH, Y0, Y1, -9, -3.4)
+    b.done()
+
+    def land(name, m, zfun=None, hole=True, pond=True, strip=True):   # the surface: a grid with holes for the pond and the canal strip
+        g = B(name)
+        nx, ny = 86, 28
+        zf = zfun or (lambda x, y: 0.0)
+        for i in range(nx):
+            for j in range(ny):
+                xa, xb = SH + (X1 - SH) * i / nx, SH + (X1 - SH) * (i + 1) / nx
+                ya, yb = Y0 + (Y1 - Y0) * j / ny, Y0 + (Y1 - Y0) * (j + 1) / ny
+                xm, ym = (xa + xb) / 2, (ya + yb) / 2
+                if pond and ((xm - PX) / PA) ** 2 + ((ym - Y0) / PB) ** 2 < 1:
+                    continue
+                if strip and ym < -2.0 and (xm < PX - PA or not pond):
+                    continue
+                mm = m(xm, ym) if callable(m) else m
+                quad(g, mm, [(xa, ya, zf(xa, ya)), (xb, ya, zf(xb, ya)), (xb, yb, zf(xb, yb)), (xa, yb, zf(xa, yb))])
+        return g
+    hill = lambda x, y, k=1.0: 27.0 * k * max(0.0, 1 - ((x - 70) / 56) ** 2 - ((y - 58) / 25) ** 2) ** 0.8 if ((x - 70) / 56) ** 2 + ((y - 58) / 25) ** 2 < 1 else 0.0
+    grass = lambda x, y: ('d_bmarsh' if x < 8 and y < 40 else 'd_grass2' if (int(x / 9) + int(y / 11)) % 2 else 'd_lawn')
+    raw = lambda x, y: ('d_bfill' if hill(x, y) > 0.5 else 'd_dirt' if y < 8 else 'd_lot' if (int(x / 8) + int(y / 9)) % 2 else 'd_lot2')
+
+    p1 = land('p1_land', grass, lambda x, y: -0.6 + hill(x, y), strip=False)                      # 1: the pond, sixty feet deep
+    def sheet(g, m, z, wall=None):
+        N = 48
+        pts = [(PX + PA * math.cos(math.pi * i / N), Y0 + PB * math.sin(math.pi * i / N)) for i in range(N + 1)]
+        g.prism(m, pts, z - 0.05, z)
+        for i in range(N):
+            q = [(*pts[i], z - 1.0), (*pts[i + 1], z - 1.0), (*pts[i + 1], 0.0), (*pts[i], 0.0)]
+            quad(g, wall or 'd_soil', q); quad(g, wall or 'd_soil', q[::-1])
+    def pondface(g, m, z0fun, z1fun, y=Y0 - 0.02):
+        for i in range(50):
+            a, c = PX - PA + 2 * PA * i / 50, PX - PA + 2 * PA * (i + 1) / 50
+            if z1fun(a) - z0fun(a) < 0.02 and z1fun(c) - z0fun(c) < 0.02:
+                continue
+            quad(g, m, [(a, y, z0fun(a)), (c, y, z0fun(c)), (c, y, max(z0fun(c), z1fun(c))), (a, y, max(z0fun(a), z1fun(a)))])
+    sheet(p1, 'd_water', -1.6)
+    pondface(p1, 'd_water2', bowl, lambda x: -1.6)
+    for i in range(9):                                        # springs bubbling up from the bottom
+        x = PX + (-28, -12, 8, 26)[i % 4] + r.uniform(-2, 2)
+        for k in range(5):
+            p1.sphere('d_foam', (x + r.uniform(-0.8, 0.8), Y0 - 0.1, bowl(x) + 0.8 + k * r.uniform(1.2, 2.2)), r.uniform(0.18, 0.4), 6, 4)
+    for x, y in ((104, 16), (114, 4), (112, 28)):             # tanneries on the bank, their hides hung up to dry
+        p1.boxz('d_bwood2', x - 6, x + 6, y, y + 7, -0.6, 3.6)
+        p1.prism('d_bshing', [(x - 6.6, 3.4), (x, 7), (x + 6.6, 3.4)], y - 0.5, y + 7.5, axes='xzy')
+        for k in range(4):
+            p1.boxz('d_bhide', x - 5 + k * 2.8, x - 3.2 + k * 2.8, y - 2.0, y - 1.9, 0.2, 2.2)
+        p1.bar('d_bwood2', (x - 6, y - 1.95, 2.3), (x + 6, y - 1.95, 2.3), 0.14)
+        p1.cyl('d_btan', (x + 7.4, y - 1, -0.6), (x + 7.4, y - 1, 0.8), 1.3, None, 10)
+    p1.boxz('d_bsmokb', 98, 106, 33, 43, -0.6, 8); p1.cyl('d_chim', (105, 38, 8), (105, 38, 14), 0.9, 0.7, 8)   # a brewery
+    for i in range(46):
+        x, y = r.uniform(-100, 24), r.uniform(-4, 60)
+        if y < 34 and r.random() < 0.72:
+            p1.cyl('d_bmarsh', (x, y, -0.6), (x, y, 1.0), 0.7, 0.05, 5)
+        else:
+            tree(p1, x, y, -0.6, r.uniform(5, 8), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), 2.6)
+    for i in range(18):
+        a, d = r.uniform(0, 6.28), r.uniform(0.1, 0.85)
+        x, y = 70 + 50 * d * math.cos(a), 58 - abs(20 * d * math.sin(a))
+        tree(p1, x, y, hill(x, y) - 0.8, r.uniform(5, 8), 'd_leaf3', 2.4)
+    p1.boxz('d_bpool', SH, PX - PA, 4, 6.4, -0.62, -0.52)      # a stream through Lispenard's Meadow to the Hudson
+    p1.done()
+
+    def canal(g, x1, planks=True):                            # an open ditch, forty feet wide and eight deep
+        g.boxz('d_bditch', SH, x1, Y0, -2.4, -3.1, -1.9)
+        g.boxz('d_bwood2', SH, x1, -2.4, -2.0, -3.2, 0.35)
+        k = int((x1 - SH) / 3.4)
+        for i in range(k + 1):
+            g.cyl('d_pile', (SH + i * 3.4, -2.5, -3.2), (SH + i * 3.4, -2.5, 0.7), 0.24, None, 6)
+        face2 = [(SH, Y0 - 0.02, -3.2), (x1, Y0 - 0.02, -3.2), (x1, Y0 - 0.02, -1.9), (SH, Y0 - 0.02, -1.9)]
+        quad(g, 'd_bditch', face2)
+
+    p2 = land('p2_land', raw, lambda x, y: hill(x, y, 0.5) * (1 if (x * 7 + y * 3) % 5 > 1 else 0.86), strip=True)   # 2: the hill is carted into the pond, and the canal is dug
+    half = lambda x: min(-1.6, -1.2 - 0.62 * max(0.0, (78 - x))) if x > 40 else bowl(x)
+    sheet(p2, 'd_bditch', -2.2, 'd_bfill')
+    pondface(p2, 'd_bditch', bowl, lambda x: -2.2)
+    pondface(p2, 'd_bfill', bowl, lambda x: max(bowl(x), min(0.0, -0.4 - 0.55 * max(0.0, 84 - x))), Y0 - 0.06)
+    N = 24
+    p2.prism('d_bfill', [(84, Y0)] + [(PX + PA * math.cos(math.pi * i / N), Y0 + PB * math.sin(math.pi * i / N)) for i in range(0, 9)] + [(80, 22), (84, 6)], -2.4, 0.0)
+    canal(p2, PX - PA)
+    for i in range(7):
+        x = 56 + i * 5
+        p2.cyl('d_bfill', (x + 26, 6 + (i % 3) * 5, 0), (x + 26, 6 + (i % 3) * 5, 1.8), 2.6, 0.3, 8)
+    p2.done()
+
+    p3 = land('p3_land', raw, None, pond=False)               # 3: the pond is gone; the open canal carries its springs to the river
+    pondface(p3, 'd_bmuck' if 'd_bmuck' in PALETTE else 'd_bmud', bowl, lambda x: max(bowl(x), bowl(x) * 0.55 - 1.2))
+    pondface(p3, 'd_bfill', lambda x: max(bowl(x), bowl(x) * 0.55 - 1.2), lambda x: -3.0, Y0 - 0.04)
+    canal(p3, X1)
+    p3.done()
+
+    row = ('d_bbrick', 'd_bbrick2', 'd_bclap', 'd_bclap3', 'd_bclap4')
+    hs = B('p5_houses')                                       # houses along the north side, from about 1812
+    x = -104.0
+    k = 0
+    while x < X1 - 10:
+        w = r.uniform(7.0, 9.4)
+        if k % 7 == 5:
+            x += 8
+        lean = 0.0 if x < 22 else r.uniform(2.0, 4.2) * (1 if k % 2 else -1)   # on the filled pond the ground sinks and houses tilt
+        with placed(hs, x + w / 2, 14, 0 if x < 22 else -r.uniform(0.3, 1.0), 0):
+            fl = 2 + (k % 3 == 0)
+            m = row[k % 5]
+            H = fl * 3.2 + 0.8
+            P = [(-w / 2, 0), (w / 2, 0), (w / 2, 11), (-w / 2, 11)]
+            sk = math.tan(math.radians(lean)) * H
+            V = [hs.bm.verts.new((px, py, 0)) for px, py in P] + [hs.bm.verts.new((px + sk, py, H)) for px, py in P]
+            for q in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)):
+                hs.bm.faces.new([V[t] for t in q]).material_index = hs._mi(m)
+            hs.prism('d_roof', [(-w / 2 - 0.3 + sk, H), (sk, H + 2.6), (w / 2 + 0.3 + sk, H)], -0.3, 11.3, axes='xzy') if k % 2 else hs.boxz('d_trim', -w / 2 - 0.2 + sk, w / 2 + 0.2 + sk, -0.4, 11.2, H - 0.3, H + 0.3)
+            for f in range(fl):
+                for c in range(3):
+                    cx = -w / 2 + (c + 0.5) * w / 3 + sk * (f * 3.2 + 1.8) / H
+                    hs.boxz('d_shop' if f == 0 and k % 3 == 0 else 'd_win', cx - 0.55, cx + 0.55, -0.1, 0.05, 1.0 + f * 3.2, 2.7 + f * 3.2)
+            hs.boxz('d_chim', w / 2 - 1.6 + sk, w / 2 - 0.8 + sk, 5, 6, H, H + 3.4)
+        x += w + 0.25
+        k += 1
+    for i in range(18):
+        hs.boxz('d_yard', 0, 0.01, 0, 0.01, 0, 0.01)
+    hs.done()
+    bw = B('p6_back')
+    for i in range(20):
+        a = -100 + i * 11.4
+        w, d, h = r.uniform(7, 10), r.uniform(8, 11), r.uniform(6, 10)
+        bw.boxz(row[(i * 3) % 5], a, a + w, 38, 38 + d, 0, h)
+        bw.boxz('d_roof', a - 0.2, a + w + 0.2, 37.8, 38.2 + d, h, h + 0.4)
+        facade_windows(bw, [(a, 38), (a + w, 38), (a + w, 38 + d), (a, 38 + d)], 0.4, h, 3.2, 2.6, 'd_win', 0.08, 0.36, 0.5)
+    bw.done()
+    p4 = land('p4_land', lambda x, y: 'd_cobble' if y < 9 else 'd_walk' if y < 12.5 else 'd_yard', None, pond=False, strip=False)   # 4: the canal is covered with a brick arch, and the street goes on top
+    pondface(p4, 'd_bmud', bowl, lambda x: max(bowl(x), bowl(x) * 0.55 - 1.2))
+    pondface(p4, 'd_bfill', lambda x: max(bowl(x), bowl(x) * 0.55 - 1.2), lambda x: -4.2, Y0 - 0.04)
+    n = 10
+    arc = [(Y0 + 5.6 * math.sin(math.pi / 2 * i / n), -3.0 + 2.2 * math.cos(math.pi / 2 * i / n)) for i in range(n + 1)] + [(Y0 + 5.6, -4.0)]
+    for i in range(len(arc) - 1):                             # half of the sewer, seen from the middle
+        (ya, za), (yb, zb) = arc[i], arc[i + 1]
+        quad(p4, 'd_bsewer', [(SH, ya, za), (X1, ya, za), (X1, yb, zb), (SH, yb, zb)])
+        quad(p4, 'd_bsewer', [(SH, yb, zb), (X1, yb, zb), (X1, ya, za), (SH, ya, za)])
+    for i in range(48):
+        x = SH + 2.5 + i * 5
+        for k in range(n):
+            p4.bar('d_bsmokb', (x, arc[k][0] - 0.05, arc[k][1] - 0.05), (x, arc[k + 1][0] - 0.05, arc[k + 1][1] - 0.05), 0.24)
+    p4.boxz('d_bditch', SH, X1, Y0, Y0 + 5.6, -4.1, -3.7)
+    p4.boxz('d_bsewer', SH, X1, Y0 - 0.05, Y0 + 5.8, -4.5, -4.1)
+    p4.boxz('d_bfill', SH, X1, Y0 - 0.03, Y0 + 0.2, -0.75, -0.1)
+    p4.boxz('d_curb', SH, X1, 9.0, 9.3, 0, 0.16)
+    p4.done()
+
+
 print('done')

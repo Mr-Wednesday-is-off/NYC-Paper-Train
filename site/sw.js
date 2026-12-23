@@ -1,7 +1,7 @@
 // NYC Paper Train service worker: works offline after the first visit.
 // App files: network first (so updates arrive), cache as fallback.
 // Map sheets and building tiles: cache first (their URLs carry a version).
-const SHELL = 'npt-shell-v10';
+const SHELL = 'npt-shell-v11';
 const DATA = 'npt-data-v1';
 const FONTS = 'npt-fonts-v1';
 const CORE = ['./', 'index.html', 'app.js', 'life.js', 'scenes.js', 'look.js', 'content.js', 'facts.js', 'landmarks.js', 'stories.js', 'transit.js', 'boroughs.js', 'music.js', 'manifest.webmanifest',

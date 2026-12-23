@@ -966,7 +966,8 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
       l.k = k; l.ghost = ghost;
       g.visible = (k > 0.001 || ghost || (on && l.forceK != null)) && !underDiorama(l);
       if (!g.visible) continue;
-      g.position.set(l.x, Math.max(0, HG(l.x, l.y)) * ex, -l.y);
+      if (l.hg == null) { l.hg = HG(l.x, l.y); if (l.parts.some(p => p[0] === 'stadium')) for (let i = 0; i < 24; i++) { const q = i / 24 * 6.2832, d = (i % 2 ? 0.12 : 0.07); l.hg = Math.max(l.hg, HG(l.x + d * Math.cos(q), l.y + d * Math.sin(q))); } }   // a ballpark stands on the highest ground under it, so its field stays flat
+      g.position.set(l.x, Math.max(0, l.hg) * ex, -l.y);
       g.scale.set(0.001, bs * (ghost || l.stage ? 1 : (l.forceK ?? k)), 0.001);
       g.traverse(m => { if (!m.isMesh) return; if (m.userData.baseMat === undefined) m.userData.baseMat = m.material; m.material = ghost ? lmGhost : m.userData.baseMat; m.castShadow = !ghost && (m.userData.baseMat === lmMat || !!m.userData.lmShadow); m.visible = !(m.userData.since && y < m.userData.since); });
       if (l.stage && !ghost) l.stage(y, l);
@@ -1679,7 +1680,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', subway: 'cityhall' };
+  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1700,9 +1701,15 @@ void bldCalc(){
   // ---------- camera ----------
   let fly = null;
   function sph(target, dist, elev, azim) { const el = elev * Math.PI / 180, az = azim * Math.PI / 180; return new THREE.Vector3(target.x + dist * Math.cos(el) * Math.sin(az), target.y + dist * Math.sin(el), target.z - dist * Math.cos(el) * Math.cos(az)); }
+  const exFor = d => TM ? Math.round(Math.max(3, Math.min(8, 2 + d * 0.07))) : Math.round(Math.max(4, Math.min(14, 3 + d * 0.16)));
+  function setExag(tx) {   // flatten or raise the relief, and keep the camera at the same height above the ground
+    if (tx === ST.exag) return; const g0 = Math.max(0, gy(controls.target.x, -controls.target.z)); ST.exag = tx; lastExT = performance.now(); rebuildHeights(); updateWall();
+    if (!fly && camera.position.distanceTo(controls.target) < 30) { const dy = Math.max(0, gy(controls.target.x, -controls.target.z)) - g0; controls.target.y += dy; camera.position.y += dy; }
+    const ev = document.getElementById('exv'); if (ev) { ev.textContent = tx + '×'; document.getElementById('exag').value = tx; }
+  }
   function flyTo({ ll: lonlat, xy, dist = 10, elev = 50, azim = null, up = 0 }) {   // up: aim this far above the ground (km), for a close look into something tall
     const [x, y] = xy || ll(...lonlat);
-    const tgt = new THREE.Vector3(x, Math.max(0, gy(x, y)) + up, -y);
+    const tgt = new THREE.Vector3(x, Math.max(0, gy(x, y)) * (ST.autoExag ? exFor(dist) / ST.exag : 1) + up, -y);   // the relief flattens as you come closer: aim for where the ground will be
     const off = camera.position.clone().sub(controls.target); const curAz = Math.atan2(off.x, -off.z) * 180 / Math.PI;
     const pos = sph(tgt, dist, elev, azim ?? curAz);
     fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt };
@@ -1731,6 +1738,13 @@ void bldCalc(){
     ['Close-up: Pennsylvania Station, 1910 (miniature, cut open)', { ll: [-73.9934, 40.7506], dist: 0.66, elev: 13, azim: 196, year: [1910.7, 1963.8, 1912.5] }],
     ["Close-up: Times Square, New Year's Eve 1907 (miniature)", { ll: [-73.98665, 40.7566], dist: 1.0, elev: 13, azim: 203, year: [1904.82, 1963.8, 1907.99] }],
     ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
+    ['Close-up: Canal Street, from pond to street (miniature, cut open)', { ll: [-74.0035, 40.7197], dist: 0.62, elev: 12, azim: 224, year: [1640, 1845, 1815.5] }],
+    ['Close-up: Fordham and the Concourse (miniature, cut open)', { ll: [-73.8975, 40.8625], dist: 0.52, elev: 9, azim: 120, year: [1933.8, 2027, 1952.5] }],
+    ['Close-up: City Island and its monorail, 1910 (miniature)', { ll: [-73.7928, 40.8562], dist: 0.62, elev: 17, azim: 218, year: [1910.6, 2027, 1911.5] }],
+    ['Close-up: The Bronx Zoo (miniature)', { ll: [-73.8777, 40.8533], dist: 0.66, elev: 24, azim: 208, year: [1907, 2027, 1950.5] }],
+    ['Close-up: The Botanical Garden and its train show (miniature)', { ll: [-73.8809, 40.8659], dist: 0.66, elev: 22, azim: 150, year: [1902.5, 2027, 1993.5] }],
+    ['Close-up: Yankee Stadium', { ll: [-73.9274, 40.8276], dist: 0.66, elev: 27, azim: 205, year: [1923.4, 2009.4, 1927.6] }],
+    ['Close-up: Tracey Towers', { ll: [-73.8864, 40.8796], dist: 1.35, elev: 24, azim: 160, year: [1972.6, 2027, 2010.5] }],
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
   ];
 
@@ -2416,14 +2430,14 @@ void bldCalc(){
     try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
   }
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
-  life = initLife({ momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s) => { try { return ST.sfx ? music.beat(bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '8', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  life = initLife({ setExag, exFor, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s) => { try { return ST.sfx ? music.beat(bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '9', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
       if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
     bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
-  if (ST.boro) { setBoro(ST.boro, false); const v = boroView(ST.boro), [bx, by] = v.xy || ll(...v.ll), tb = new THREE.Vector3(bx, 0, -by); camera.position.copy(sph(tb, v.dist, v.elev, v.azim)); controls.target.copy(tb); controls.update(); }
+  if (ST.boro) { setBoro(ST.boro, false); if (ST.year < BOROUGHS[ST.boro].from) setYear(BOROUGHS[ST.boro].from); const v = boroView(ST.boro), [bx, by] = v.xy || ll(...v.ll), tb = new THREE.Vector3(bx, 0, -by); camera.position.copy(sph(tb, v.dist, v.elev, v.azim)); controls.target.copy(tb); controls.update(); }
   updateSpot(); if (tab === 'story') renderPanel();
   applyLook(true);
   $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
@@ -2471,7 +2485,7 @@ void bldCalc(){
     controls.update(); if (ST.boro) keepInBoro();
     const dist = camera.position.distanceTo(controls.target);
     const w = Math.max(0.03, Math.min(0.34, dist * 0.0046)) * ST.widthMul;
-    if (ST.autoExag && now - lastExT > 300) { const tx = TM ? Math.round(Math.max(3, Math.min(8, 2 + dist * 0.07))) : Math.round(Math.max(4, Math.min(14, 3 + dist * 0.16))); if (tx !== ST.exag) { ST.exag = tx; lastExT = now; rebuildHeights(); updateWall(); const ev = document.getElementById('exv'); if (ev) { ev.textContent = tx + '×'; document.getElementById('exag').value = tx; } } } ribbonU.uWidth.value = w;
+    if (ST.autoExag && !ST.holdExag && now - lastExT > 300) setExag(exFor(dist)); ribbonU.uWidth.value = w;
     if (Math.abs(w - lastStW) / w > 0.04) stationDirty = true;
     if (stationDirty) updateStations();
     updateScans(); updateBuildings(now); updateLandmarks(); updateMapSrc();

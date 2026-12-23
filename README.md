@@ -80,5 +80,6 @@ then open http://localhost:8000.
 - Bronx places: Wikipedia articles on each place; Forgotten New York on the Grand Concourse; JJ Operating and Houlihan-Parnes on 2501 Grand Concourse (the former Alexander's); News 12 on Madonia's; Untapped New York on the Arthur Avenue market.
 - Trains: Wikipedia articles on each car class; New York Transit Museum. Capacities are the operators' planning numbers and are not strictly comparable. The R211 capacity has no published source.
 - Ridership: MTA, and Wikipedia's table of yearly subway rides.
-- Made up: the row houses along Brooklyn's first el, the people, and the drum beat at the 1973 party.
+- Made up: the row houses along Brooklyn's first el, the people, and the drum beat at the 1973 party. In the miniatures: the color of the Flying Lady, the spots where the animals stand, and most small houses and shops.
+- Miniatures of Fordham, City Island, the zoo, the botanical garden and Canal Street: Wikipedia articles on Alexander's, the Paradise Theater, the IND Concourse Line, the Pelham Park and City Island Railway, City Island Bridge, the Bronx Zoo, the New York Botanical Garden, Collect Pond and Canal Street; the Landmarks Preservation Commission's report on Astor Court (LP-1888) for the years of the animal houses; the Gotham Center on Collect Pond. Distances are shortened so that everything fits: the Paradise, the snuff mill, the animal houses, the bridge and the canal are all closer together than in real life. The monorail's first trip was in mid-July 1910; sources disagree on the day.
 

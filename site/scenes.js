@@ -2,7 +2,7 @@
 // Brooklyn's first el, and the Bronx. Each one gets the moment `m` and the model scale `vs`, sets itself up, and
 // returns a function of the seconds since it began. life.js clears everything away afterwards.
 export function moreScenes(H) {
-  const { THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base, mobile } = H;
+  const { THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base, mobile, DIORAMAS, camPath } = H;
   const ST = C.ST, UP = new THREE.Vector3(0, 1, 0), M4 = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), COL = new THREE.Color();
   const boxG = new THREE.BoxGeometry(1, 1, 1), boxB = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; scene.add(m); VIG.objs.push(m); return m; };
@@ -97,22 +97,42 @@ export function moreScenes(H) {
     },
     // opening day at the House That Ruth Built
     async ballgame(m, vs) {
-      const l = C.lmById.yankee1, b = bs(), a = l.rot * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), g0 = ground(l.x, l.y), W = (x, z) => [l.x + (x * cs - z * sn) / 1000, l.y + (x * sn + z * cs) / 1000];
-      const s = 215, poly = [[0, 0], [s, 0], [s, s * 0.55], [s * 0.55, s], [0, s]].map(([x, z]) => [x - s / 2, z - s / 2]), cx = poly.reduce((q, p) => q + p[0], 0) / 5, cz = poly.reduce((q, p) => q + p[1], 0) / 5, r = rng(1923);
-      const N = mobile ? 420 : 1100, fans = inst(boxB, new THREE.MeshLambertMaterial({ color: 0xffffff }), N), F = []; const FC = ['#2f3a4c', '#d9cdb6', '#6b4a35', '#8a8578', '#3d3d42', '#b8a27c', '#c9c2b2', '#7a2f2a'];
-      for (let i = 0; i < N; i++) { const e = Math.floor(r() * 5), u = r(), p = poly[e], q = poly[(e + 1) % 5], k = 0.70 + r() * 0.27, x = cx + (p[0] + (q[0] - p[0]) * u - cx) * k, z = cz + (p[1] + (q[1] - p[1]) * u - cz) * k; F.push([...W(x, z), 36 * b, r() * 6.28, FC[Math.floor(r() * 8)], e]); }
+      let g0 = ground(C.lmById.yankee1.x, C.lmById.yankee1.y);
+      const l = C.lmById.yankee1, b = bs(), a = l.rot * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), W = (x, z) => [l.x + (x * cs - z * sn) / 1000, l.y + (x * sn + z * cs) / 1000];
+      // seats that match blender/build_models.py (lm_yankee): along a rounded L behind home plate on three decks, and the outfield bleachers
+      const HP = -66, LEG = 96, AR = Math.PI * 10, LT = 2 * LEG + AR, at = (q, u) => { const c = HP + 6; if (q < LEG) return [c + LEG - q, HP - 14 - u]; if (q < LEG + AR) { const e = (q - LEG) / 20; return [c - (20 + u) * Math.sin(e), c - (20 + u) * Math.cos(e)]; } return [HP - 14 - u, c + q - LEG - AR]; }, fence = q => 88 + 61 * Math.sin(2 * q) ** 1.15, r = rng(1923);
+      const N = mobile ? 700 : 2200, fans = inst(boxB, new THREE.MeshLambertMaterial({ color: 0xffffff }), N), F = [], FC = ['#2f3a4c', '#e6dcc6', '#6b4a35', '#8a8578', '#3d3d42', '#c8b28c', '#d6cfbf', '#7a2f2a'];
+      for (let i = 0; i < N; i++) { const p = r(), u = r(); let x, z, h; if (p < 0.3) { [x, z] = at(1 + r() * (LT - 2), 1 + 21 * u); h = 1.4 + 8.4 * u; } else if (p < 0.52) { [x, z] = at(5 + r() * (LT - 10), 16 + 14 * u); h = 13 + 4.8 * u; } else if (p < 0.78) { [x, z] = at(23 + r() * (LT - 46), 18 + 18 * u); h = 21 + 9.6 * u; } else { const q = 0.12 + 1.33 * r(), k = Math.floor(u * 9), R = fence(q) + 4 + k * 2.4; x = HP + R * Math.cos(q); z = HP + R * Math.sin(q); h = 2.4 + k * 0.95; } F.push([...W(x, z), h * b, r() * 6.28, FC[Math.floor(r() * 8)]]); }
       const line = SEGS.filter(q => /Jerome|Woodlawn/.test(q.line) && q.o < 1924).sort((p, q) => Math.min(...p.pts.map(v => Math.hypot(v[0] - l.x, v[1] - l.y))) - Math.min(...q.pts.map(v => Math.hypot(v[0] - l.x, v[1] - l.y))))[0], tr = await crowd('car_el', 5), ppl = await crowd('person', 60), play = await crowd('person', 12);
-      const hb = vmesh(new THREE.SphereGeometry(0.0035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })), trail = clouds(60, 0.02, true), home = [-72, -72], out = [104, 30];
-      const D = [[-72, -72], [-55, -60], [-45, -72], [-72, -45], [-45, -45], [-54, -40], [-20, -55], [-58, -14], [10, 0], [40, -40], [-40, 40], [-60, -66]];
-      const lab = vlabel('161st Street and the 4 train', 'end'); let near = null; if (line) { let bd = 9; for (let d = 0; d < line.path.len; d += 0.02) { const q = line.path.at(d), v = Math.hypot(q.x - l.x, q.y - l.y); if (v < bd) { bd = v; near = [d, q]; } } lab.x = near[1].x; lab.y = near[1].y; lab.h = trackY(line, near[1].x, near[1].y, near[1].i) + 0.03; }
+      const hb = vmesh(new THREE.SphereGeometry(0.0022, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })), trail = clouds(60, 0.012, true), home = [-66, -66], out = [44, -34];
+      const D = [[-65, -65], [-53, -53], [-37, -63], [-40, -44], [-46, -38], [-63, -37], [18, -48], [16, 12], [-46, 16], [-68, -68], [-70, -70], [-36, -68]];
+      const lab = vlabel('161st Street and the 4 train', 'end'); let near = null; if (line) { let bd = 9; for (let d = 0; d < line.path.len; d += 0.02) { const q = line.path.at(d), v = Math.hypot(q.x - l.x, q.y - l.y); if (v < bd) { bd = v; near = [d, q]; } } lab.x = near[1].x; lab.y = near[1].y; lab.h = ground(near[1].x, near[1].y) + 0.045; }
+      const EH = (x, y) => (ground(x, y) + ground(x + 0.03, y) + ground(x - 0.03, y) + ground(x, y + 0.03) + ground(x, y - 0.03)) / 5 + 0.021;   // top of the rails above River Avenue
+      if (near) {   // the elevated line itself: this view hides the transit lines
+        const via = inst(boxG, new THREE.MeshStandardMaterial({ color: 0x4d5a50, roughness: 0.85 }), 640); via.castShadow = true; let n = 0; const L0 = 0.022;
+        for (let d = Math.max(0, near[0] - 1.1); d < Math.min(line.path.len, near[0] + 1.1); d += L0) { const p = line.path.at(d), h = EH(p.x, p.y), g = ground(p.x, p.y), nx = -Math.sin(p.h), ny = Math.cos(p.h); put(via, n++, p.x, h - 0.0016, p.y, p.h, L0 * 1.08, 0.0024, 0.0135); for (const s of [-1, 1]) put(via, n++, p.x + nx * 0.0052 * s, (g + h) / 2 - 0.001, p.y + ny * 0.0052 * s, p.h, 0.0012, Math.max(1e-4, h - g), 0.0012); } done(via, n);
+      }
       return t => {
+        g0 = l.g.position.y || g0;
         const cheer = smooth(7.4, 8.2, t) * (1 - smooth(12.5, 14, t));
-        F.forEach((f, i) => { const j = Math.max(0, Math.sin(t * (5 + (i % 5)) + f[3])) * (0.15 + cheer); put(fans, i, f[0], g0 + f[2] + 1.2 * j * b, f[1], f[3], 0.0016, 1.6 * b, 0.0016, t < 0.1 ? f[4] : null); }); done(fans, N);
-        D.forEach(([x, z], i) => { const run = i === 0 && t > 7.6 ? (t - 7.6) * 0.16 : 0; let px = x, pz = z; if (run) { const B = [[-72, -72], [-45, -72], [-45, -45], [-72, -45], [-72, -72]], u = Math.min(3.999, run * 2.2), e = Math.floor(u), f = u - e; px = B[e][0] + (B[e + 1][0] - B[e][0]) * f; pz = B[e][1] + (B[e + 1][1] - B[e][1]) * f; } const [wx, wy] = W(px, pz); setInst(play, i, wx, g0 + 0.002, wy, t * 0.2 + i, 0.0034, null, i === 0 ? '#f7f5ee' : '#b9b4a8'); }); play.count = 12; flush(play);
-        const q = (t - 6.6) / 2.2, live = q > 0 && q < 1; hb.visible = live; if (live) { const [bx, by] = W(home[0] + (out[0] - home[0]) * q, home[1] + (out[1] - home[1]) * q), h = g0 + 0.01 + 0.13 * 4 * q * (1 - q) + 0.02 * q; hb.position.set(bx, h, -by); trail.emit(bx, h, by, 0, 0, 0, 1.4, [1, 0.9, 0.6, 0.8], t); } trail.step(t);
+        F.forEach((f, i) => { const j = Math.max(0, Math.sin(t * (5 + (i % 5)) + f[3])) * (0.15 + cheer); put(fans, i, f[0], g0 + f[2] + 0.9 * j * b, f[1], f[3], 0.00115, 1.25 * b, 0.00115, t < 0.1 ? f[4] : null); }); done(fans, N);
+        D.forEach(([x, z], i) => { const run = i === 0 && t > 7.6 ? (t - 7.6) * 0.16 : 0; let px = x, pz = z; if (run) { const B = [[-66, -66], [-38.6, -66], [-38.6, -38.6], [-66, -38.6], [-66, -66]], u = Math.min(3.999, run * 2.2), e = Math.floor(u), f = u - e; px = B[e][0] + (B[e + 1][0] - B[e][0]) * f; pz = B[e][1] + (B[e + 1][1] - B[e][1]) * f; } const [wx, wy] = W(px, pz); setInst(play, i, wx, g0 + 0.9 * b, wy, t * 0.2 + i, 0.0021, null, i === 0 ? '#f7f5ee' : '#b9b4a8'); }); play.count = 12; flush(play);
+        const q = (t - 6.6) / 2.2, live = q > 0 && q < 1; hb.visible = live; if (live) { const [bx, by] = W(home[0] + (out[0] - home[0]) * q, home[1] + (out[1] - home[1]) * q), h = g0 + 1.5 * b + 0.085 * 4 * q * (1 - q) + 8 * b * q; hb.position.set(bx, h, -by); trail.emit(bx, h, by, 0, 0, 0, 1.4, [1, 0.9, 0.6, 0.8], t); } trail.step(t);
         const sp = []; for (let i = 0; i < 60; i++) { const an = i / 60 * 6.283, rr = 0.15 + (i % 4) * 0.012; sp.push([l.x + Math.cos(an) * rr, l.y + Math.sin(an) * rr]); } walkers(ppl, sp, t, 4, { colors: CLOTHES, r: 0.012 });
-        if (near) { lab.show = t > 1.5 && t < 6.5; const L = line.path.len, d0 = near[0] - 0.5 + ((t * 0.075) % 1.2); let n = 0; for (let i = 0; i < 5; i++) { const d = d0 - i * 0.0162 * 2; if (d < 0 || d > L) continue; const p = line.path.at(d); setInst(tr, n++, p.x, trackY(line, p.x, p.y, p.i), p.y, p.h, 0.002, null, '#5a2d27'); } tr.count = n; flush(tr); }
+        if (near) { lab.show = t > 1.5 && t < 6.5; const L = line.path.len, d0 = near[0] - 0.5 + ((t * 0.075) % 1.2); let n = 0; for (let i = 0; i < 5; i++) { const d = d0 - i * 0.0245; if (d < 0 || d > L) continue; const p = line.path.at(d); setInst(tr, n++, p.x + Math.sin(p.h) * 0.0032, EH(p.x, p.y), p.y - Math.cos(p.h) * 0.0032, p.h, 0.0017, null, '#7a2f27'); } tr.count = n; flush(tr); }
       };
+    },
+    // a look at one of the miniatures while it goes about its day, with captions that come and go: [text, x, y, z, from, to]
+    async mini(m) {
+      const d = DIORAMAS.find(q => q.id === m.dio), L = (m.caps || []).map(c => [vlabel(c[0], 'dio'), c]), p = new THREE.Vector3();
+      if (m.path) VIG.ride = { t0: m.path[0][0], t1: m.path[m.path.length - 1][0] - 1.4, near: 0.0016, get: (go => t => d && d.rise > 0.9 ? go(t) : null)(camPath(d, m.path)) };
+      return t => { const ok = !!(d && d.rise > 0.95 && d.root); for (const [l, c] of L) { l.show = ok && t > c[4] && t < c[5]; if (l.show) { p.set(c[1], c[3], -c[2]); d.root.localToWorld(p); l.x = p.x; l.h = p.y; l.y = -p.z; } } };
+    },
+    async monorail(m, vs) { const f = await base.mini(m, vs); CLOCK.mono = 0; VIG.onClear = () => { CLOCK.mono = null; }; return t => { CLOCK.mono = t; f(t); }; },
+    async canalst(m, vs) {   // forty years in half a minute
+      const f = await base.mini(m, vs), yr = vlabel('1796', 'year'), d = DIORAMAS.find(q => q.id === 'canal'), p = new THREE.Vector3(), K = [[0, 1796.4], [8, 1799], [8.6, 1806], [14.4, 1809], [15, 1812.2], [21, 1817], [21.6, 1819.8], [60, 1820.9]];
+      VIG.onClear = () => { CLOCK.canal = null; };
+      return t => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const u = clamp01((t - K[i][0]) / (K[i + 1][0] - K[i][0])); const y = K[i][1] + (K[i + 1][1] - K[i][1]) * u; CLOCK.canal = y; yr.el.textContent = Math.floor(y); yr.show = !!(d && d.root && d.rise > 0.95) && t > 2; if (yr.show) { p.set(30, 52, -40); d.root.localToWorld(p); yr.x = p.x; yr.h = p.y; yr.y = -p.z; } f(t); };
     },
     // Robert Moses's Bronx: every highway drawn in the year it opened
     async roads(m) {
@@ -169,6 +189,87 @@ export function moreScenes(H) {
         for (const e of labs) { e.show = t > 1.6; e.el.innerHTML = `${e.name}<b>${popAt(e.P, Math.max(1980, Math.min(2010, y))).toLocaleString()}</b>people`; }
         for (const q of marks) { const k = clamp01((y - q.y0 + 0.5) / 1.5); q.e.show = k > 0; beamSet(q.g, k, 0.6 * k * (1 - smooth(q.y0 + 14, q.y0 + 20, y))); }
       };
+    },
+  };
+}
+
+// ---------------- what moves in the Bronx miniatures and on Canal Street ----------------
+export const CLOCK = { canal: null, mono: null };   // set by the moments while they play
+export function moreMiniatures(H) {
+  const { THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile, look } = H;
+  const next = (used, nm) => { const i = used[nm] = used[nm] || 0; used[nm] = i + 1; return i; };
+  const trim = (I, used, list) => { for (const nm of list) for (let i = used[nm] || 0; i < I[nm].count; i++) hideInst(I[nm], i); };
+  const fade = (x, a, b, w = 6) => clamp01(Math.min(x - a, b - x) / w);
+  return {
+    fordham: {   // the D train under the Concourse, cars diving under Fordham Road, trolleys on top
+      need: [['car_sub', 12], ['car_modern', 12], ['flivver', 12], ['auto', 12], ['streetcar', 2]],
+      dip: x => Math.abs(x + 14) < 62 ? -5.2 * clamp01((62 - Math.abs(x + 14)) / 40) : 0,
+      update(d, T, y, I, used) {
+        const LO = -128, HI = 124, COL = y < 1949 ? '#4a4f49' : y < 1977 ? '#6f7672' : null, nm = COL ? 'car_sub' : 'car_modern', col = COL || '#ff8a2a';
+        if (y >= 1933.5) for (const [dir, yy, off] of [[1, -11.2, 0], [-1, 1.2, 17]]) {
+          const t = (T + off) % 34, stop = 34, far = HI - LO + 100, head = t < 9 ? LO + (stop + 0 - LO) * (1 - (1 - t / 9) ** 2) : t < 17 ? stop : t < 27 ? stop + far * ((t - 17) / 10) ** 2 : null;
+          if (head != null) runTrain(I, used, dir > 0 ? head : -head, dir, yy, -15.2, Array(6).fill([nm, 16.6, col]), LO, HI);
+        }
+        const car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? ['#2a2a2e', '#3a3330', '#4b2a26', '#25324a'] : ['#b03a2e', '#2e5a8a', '#e3c04a', '#3d7a5a', '#dcd6c8', '#2a2a2e'];
+        [[-6.9, 1, 11, 0], [-11.9, -1, 12, 3], [2.6, 1, 6, 1], [6.4, 1, 0, 9]].forEach(([yy, dir, sp, off], L) => { for (let i = 0; i < 3; i++) { const u = sp ? (T * sp + i * 84 + off * 9) % 252 : 20 + i * 41, x = dir > 0 ? LO + u : HI - u, under = yy < -4, z = under ? this.dip(x) : 0, a = under ? Math.atan2(this.dip(x + 2 * dir) - z, 2) : 0, k = fade(x, LO, HI); const q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInstRoll(I[car], q, x, z + 0.08, yy, dir > 0 ? 0 : Math.PI, 0, k, CC[(i + L * 2) % CC.length]); } });
+        if (y < 1948.5) for (const dir of [1, -1]) { const u = (T * 5 + (dir > 0 ? 0 : 41)) % 92, yy = dir > 0 ? -15 + u : 66 - u, k = fade(yy, -13, 66, 5), q = next(used, 'streetcar'); if (k <= 0) hideInst(I.streetcar, q); else setInst(I.streetcar, q, -14 + dir * 3.2, 0.08, yy, dir * Math.PI / 2, k, k, dir > 0 ? '#a6322a' : '#c9882e'); }
+        trim(I, used, ['car_sub', 'car_modern', 'flivver', 'auto', 'streetcar']);
+      },
+    },
+    cityisland: {   // the Flying Lady, the horsecar over the bridge, and boats
+      need: [['flyinglady', 1], ['horsecar', 1], ['sloop', 3], ['flivver', 3], ['auto', 3]],
+      init(d, root) { d.dust = puffs(root, 40, 0.012); },
+      update(d, T, y, I, used, dt = 0.016) {
+        const m = CLOCK.mono, run = m != null || y >= 1910.5 && y < 1914.26;
+        if (run) {
+          let x, roll = 0, z = 0.36, k = 1, yy = 22;
+          if (m != null) { x = -146 + 74 * (m < 2 ? 0 : 1 - (1 - clamp01((m - 2) / 7.5)) ** 1.6) * 0.86; roll = 1.22 * smooth(8.6, 10.0, m) + Math.sin(Math.max(0, m - 5) * 7) * 0.05 * (m < 8.6 ? 1 : 0); yy = 22 - 3.2 * smooth(8.8, 10.0, m); z = 0.36 - 0.2 * smooth(9, 10, m); if (m > 9.6 && m < 10.2) for (let i = 0; i < 2; i++) d.dust.emit(x + (Math.random() - 0.5) * 12, yy - 3, 0.6, (Math.random() - 0.5) * 3, -2, 1.4, 2.6, [0.75, 0.66, 0.5, 0.7]); }
+          else { const t = T % 40; x = t < 14 ? -146 + 72 * smooth(0, 14, t) : t < 20 ? -74 : t < 34 ? -74 - 72 * smooth(20, 34, t) : -146; }
+          k = clamp01((x + 137) / 7); if (k <= 0) hideInst(I.flyinglady, 0); else setInstRoll(I.flyinglady, 0, x, z, yy, 0, roll, k, '#b8452f'); used.flyinglady = 1;
+        }
+        d.dust.step(dt);
+        if (y >= 1887.4 && y < 1914.63) { const t = (T + 6) % 90, a = t < 40 ? -66 + 190 * t / 40 : t < 45 ? 124 : t < 85 ? 124 - 190 * (t - 45) / 40 : -66, dir = t < 45 ? 0 : Math.PI; setInst(I.horsecar, next(used, 'horsecar'), a, 0.14, 9, dir, 1, 1, '#a8722e'); }
+        const car = y < 1946 ? 'flivver' : 'auto'; if (y >= 1912) for (let i = 0; i < 3; i++) { const dir = i % 2 ? -1 : 1, u = (T * 7 + i * 95) % 280, x = dir > 0 ? -136 + u : 132 - u, k = fade(x, -135, 131), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, 0.12, 9 - dir * 2.6, dir > 0 ? 0 : Math.PI, k, k, ['#2a2a2e', '#7a2f2a', '#dcd6c8'][i]); }
+        [[-24, -22, 26, 9, 0.021, 0.42, 0], [-38, 40, 26, 11, 0.017, 0.5, 2.4], [-6, -37, 34, 6, 0.026, 0.34, 4.2]].forEach(([cx, cy, rx, ry, w, s, p]) => { const a = T * w * 2 + p, x = cx + rx * Math.cos(a), yy = cy + ry * Math.sin(a), h = Math.atan2(ry * Math.cos(a), -rx * Math.sin(a)); setInstRoll(I.sloop, next(used, 'sloop'), x, -2.5 + Math.sin(T * 1.1 + p) * 0.12, yy, h, 0.09 * Math.sin(T * 0.7 + p), s, null); });
+        trim(I, used, ['flyinglady', 'horsecar', 'sloop', 'flivver', 'auto']);
+      },
+    },
+    zoo: {   // bison, elephants, sea lions; the African Plains from 1941; the monorail from 1977
+      need: [['elephant', 3], ['bison', 9], ['giraffe', 3], ['zebra', 6], ['sealion', 6], ['streetcar', 6]],
+      roam(I, used, nm, n, [x0, x1, y0, y1], T, sp, s, seed) {   // slow walks between spots, with long stops to graze
+        for (let i = 0; i < n; i++) { const P = k => { const a = Math.sin((k + 1) * 91.7 + i * 47.3 + seed) * 9973, b = Math.sin((k + 1) * 37.1 + i * 71.9 + seed) * 7919; return [x0 + (a - Math.floor(a)) * (x1 - x0), y0 + (b - Math.floor(b)) * (y1 - y0)]; };
+          const per = 26, tt = T / per * sp + i * 0.37, k = Math.floor(tt), f = tt - k, a = P(k), b = P(k + 1), q = smooth(0.45, 1, f), h = Math.atan2(b[1] - a[1], b[0] - a[0]), pa = P(k - 1), h0 = Math.atan2(a[1] - pa[1], a[0] - pa[0]); let dh = h - h0; while (dh > Math.PI) dh -= 6.2832; while (dh < -Math.PI) dh += 6.2832;
+          setInst(I[nm], next(used, nm), a[0] + (b[0] - a[0]) * q, 0.05 + Math.abs(Math.sin(T * 3 + i)) * 0.06 * (f > 0.45 ? 1 : 0), a[1] + (b[1] - a[1]) * q, h0 + dh * smooth(0.34, 0.46, f), s, s, null); }
+      },
+      update(d, T, y, I, used) {
+        this.roam(I, used, 'bison', mobile ? 6 : 9, [-103, -18, -53, -27], T, 1, 1.25, 3);
+        this.roam(I, used, 'elephant', y < 1908.5 ? 0 : 3, [29, 41, 21, 30], T, 0.8, 1.15, 11);
+        if (y >= 1941.33) { this.roam(I, used, 'giraffe', 3, [20, 100, -52, -31], T, 0.9, 1.25, 21); this.roam(I, used, 'zebra', 6, [20, 100, -53, -30], T, 1.3, 1.2, 33); }
+        for (let i = 0; i < 6; i++) { const w = 0.34 + (i % 3) * 0.06, a = T * w + i * 1.05, rx = 11.5 + (i % 3) * 1.6, ry = 6.4 + (i % 2) * 1.2, up = i === 0 ? (T % 9) / 1.1 : 9, jump = up < 1 ? 4 * up * (1 - up) * 2.2 : 0; setInstRoll(I.sealion, next(used, 'sealion'), rx * Math.cos(a), 0.28 + jump + Math.sin(T * 2 + i) * 0.06, 5 + ry * Math.sin(a), Math.atan2(ry * Math.cos(a), -rx * Math.sin(a)), 0, 1.35, null); }
+        if (y >= 1977.6) runTrain(I, used, -118 + (T * 7) % 300, 1, 68.3, 9.0, Array(6).fill(['streetcar', 9.4, '#c8743a']), -110, 110);
+        trim(I, used, ['elephant', 'bison', 'giraffe', 'zebra', 'sealion', 'streetcar']);
+      },
+    },
+    nybg: {   // garden railways, every winter since 1992
+      need: [['loco_dummy', 2], ['car_el', 8]],
+      loop(q) { const L = 62, W = 5, P = 4 * L + 2 * Math.PI * W; let s = ((q % P) + P) % P; if (s < 2 * L) return [-11 - L + s, -42 - W]; s -= 2 * L; if (s < Math.PI * W) return [-11 + L + W * Math.sin(s / W), -42 - W * Math.cos(s / W)]; s -= Math.PI * W; if (s < 2 * L) return [-11 + L - s, -42 + W]; s -= 2 * L; return [-11 - L - W * Math.sin(s / W), -42 + W * Math.cos(s / W)]; },
+      update(d, T, y, I, used) {
+        if (y >= 1992.88) [0, 140].forEach((off, g) => { const K = 0.3, car = (nm, dist, col) => { const a = this.loop(dist - 0.6), b = this.loop(dist + 0.6); setInst(I[nm], next(used, nm), (a[0] + b[0]) / 2, 1.36, (a[1] + b[1]) / 2, Math.atan2(b[1] - a[1], b[0] - a[0]), K, K, col); }; const h = T * 7 + off; car('loco_dummy', h, g ? '#1f3a5a' : '#2f3b2c'); for (let i = 0; i < 4; i++) car('car_el', h - 3.5 - i * 4.4, g ? '#3f6f9a' : '#a8322a'); });
+        const winter = look.L.snow > 0.15; for (const o of d.parts || []) if (o.name.startsWith('fl_')) o.visible = !winter;
+        trim(I, used, ['loco_dummy', 'car_el']);
+      },
+    },
+    canal: {   // a rowing boat on the pond, a steamboat trial in 1796, dirt carts, and at last a street
+      need: [['canoe', 4], ['carriage', 7]],
+      year: y => CLOCK.canal ?? y,
+      init(d, root) { d.sm = puffs(root, 40, 0.012); d.e = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        if (y < 1804) for (let i = 0; i < 2; i++) { const a = T * 0.06 + i * 2.6, x = 66 + 30 * Math.cos(a) * (i ? 0.8 : 1), yy = 10 + 13 * Math.sin(a); setInst(I.canoe, next(used, 'canoe'), x, -1.6, yy, Math.atan2(13 * Math.cos(a), -30 * Math.sin(a)), 1, 1, i ? '#8a6a45' : '#6f5236'); if (i === 1 && y >= 1796 && y < 1797.9) { d.e += dt * 5; while (d.e > 1) { d.e--; d.sm.emit(x, yy, 1.2, 0.5, 0.3, 1.8, 2.4, [0.9, 0.9, 0.9, 0.6]); } } }
+        d.sm.step(dt);
+        if (y >= 1811.4 && y < 1819.4) for (let i = 0; i < 2; i++) { const u = (T * 1.6 + i * 110) % 230, x = 120 - u, k = fade(x, -110, 120); setInst(I.canoe, next(used, 'canoe'), x, -1.9, -5.4, Math.PI, 0.9 * k, 0.9 * k, '#7a5c3c'); }
+        const n = y >= 1819.5 ? 7 : y >= 1804.5 ? 3 : 0; for (let i = 0; i < n; i++) { const dir = i % 2 ? -1 : 1, u = (T * (2.4 + (i % 3) * 0.5) + i * 63) % 232, x = dir > 0 ? -108 + u : 124 - u, k = fade(x, -108, 124), yy = y >= 1819.5 ? (dir > 0 ? 0.4 : 5.2) : 2.6 + (i % 2) * 3; const q = next(used, 'carriage'); if (k <= 0) hideInst(I.carriage, q); else setInst(I.carriage, q, x, 0.06, yy, dir > 0 ? 0 : Math.PI, k, k, ['#4b3a2c', '#7a5a3a', '#2f3a4a'][i % 3]); }
+        trim(I, used, ['canoe', 'carriage']);
+      },
     },
   };
 }

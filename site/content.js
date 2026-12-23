@@ -22,7 +22,7 @@ const EVENTS = [
   [1783,'1783-11-25','city','Evacuation Day','The last British troops leave New York.',-74.0137,40.7041],
   [1789,'1789-04-30','city','Washington inaugurated on Wall Street','George Washington takes the oath as first president at Federal Hall on Wall Street. New York is the nation\'s capital until 1790.',-74.0101,40.7074],
   [1792,'1792-05-17','city','Buttonwood Agreement','Brokers sign an agreement under a buttonwood tree on Wall Street — the start of the New York Stock Exchange.',-74.0090,40.7065],
-  [1805,'','canal','A canal drains Collect Pond','Around 1805 a canal is dug west from the polluted Collect Pond to the Hudson. The pond is filled by about 1813, and by the early 1820s the covered canal has become Canal Street.',-74.0060,40.7213],
+  [1805,'','canal','A canal drains Collect Pond','Around 1805 a canal is dug west from the polluted Collect Pond to the Hudson. The pond is filled in by about 1811. The canal is covered over in 1819, and in 1820 Canal Street is finished on top of it.',-74.0060,40.7213],
   [1811,'1811-03-22','grid','The Commissioners\' Plan','The grid is adopted: 12 north–south avenues and 155 cross streets, laid over hills, streams and farms that mostly did not exist as streets yet. Watch the grid fill in as the city grows north.',-73.975,40.775],
   [1814,'1814-05','transit','Steam ferry to Brooklyn','Robert Fulton\'s steam ferry starts running between Manhattan and Brooklyn at what becomes Fulton Ferry — Brooklyn Heights becomes a commuter suburb.',-73.9935,40.7028],
   [1817,'','transit','Staten Island steam ferry','A steam ferry links Staten Island and Manhattan. The city took the ferry over in 1905.',-74.045,40.672],

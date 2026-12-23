@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from './vendor/utils/BufferGeometryUtils.js';
-import { moreScenes } from './scenes.js';
+import { moreScenes, moreMiniatures } from './scenes.js';
 
 const COLORS = {
   roof: 0xa8a49e, win: 0x24272c, under: 0x1e1e1e, steel: 0xc6cacd, iron: 0x2b2b2b, brass: 0xb8954a, door: 0x33363a,
@@ -568,7 +568,7 @@ export function initLife(C) {
   // ---------------- landmark models ----------------
   // Statue of Liberty (built in stages) and close-up skyscrapers that rise floor by floor
   const LM_MODELS = { liberty: { model: 'liberty', rot: -45 }, flatiron: { model: 'lm_flatiron' }, esb: { model: 'lm_esb' }, chrysler: { model: 'lm_chrysler' },
-    singer: { model: 'lm_singer' }, metlife: { model: 'lm_metlife' }, woolworth: { model: 'lm_woolworth' }, wtc: { model: 'lm_wtc' }, owtc: { model: 'lm_owtc' } };
+    singer: { model: 'lm_singer' }, metlife: { model: 'lm_metlife' }, woolworth: { model: 'lm_woolworth' }, wtc: { model: 'lm_wtc' }, owtc: { model: 'lm_owtc' }, yankee1: { model: 'lm_yankee' } };
   const libStage = { p: null, green: null, root: null };   // p: build progress during the moment; green: patina override
   for (const [id, cfg] of Object.entries(LM_MODELS)) {
     const l = C.lmById[id]; if (!l) continue;
@@ -1944,7 +1944,8 @@ export function initLife(C) {
   card.addEventListener('pointerenter', () => { VIG.paused = true; }); card.addEventListener('pointerleave', () => { VIG.paused = false; });
   controls.addEventListener('start', () => { if (VIG.cam) VIG.cam.user = true; });
 
-  Object.assign(VIGNETTES, moreScenes({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE }));
+  Object.assign(VIGNETTES, moreScenes({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE, DIORAMAS, camPath }));
+  Object.assign(DIO_FX, moreMiniatures({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
   const tallMoments = [];
   { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: `${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record}. ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? ` — it beats ${/^(\d|One )/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
   const ALL = [...(C.MOMENTS || []), ...tallMoments].sort((a, b) => a.t - b.t);
@@ -1954,7 +1955,8 @@ export function initLife(C) {
   async function startMoment(m, opts = {}) {
     if (VIG.m) clearVig();
     look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, dur: 2.6 } : null);
-    VIG.m = m; VIG.t = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
+    VIG.m = m; VIG.t = 0; VIG.wait = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
+    if (ST.autoExag) C.setExag(C.exFor(m.dist || 2)); ST.holdExag = true;   // the ground takes its final height first, so nothing in the scene is left floating
     const [tx, ty] = m.xy || ll(...m.ll);
     const off = camera.position.clone().sub(controls.target), d0 = off.length();
     VIG.cam = { t: 0, dur: 2.6, x0: controls.target.x, y0: -controls.target.z, l0: Math.log(d0), az0: Math.atan2(off.x, -off.z), el0: Math.asin(Math.min(1, off.y / d0)),
@@ -1983,7 +1985,7 @@ export function initLife(C) {
   }
   function endMoment() {
     if (!VIG.m) return;
-    clearVig(); look.borrow(null); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true;
+    clearVig(); look.borrow(null); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true; ST.holdExag = false;
     card.classList.remove('on'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
     C.momentEnded(m, VIG.manual);
   }
@@ -1992,7 +1994,7 @@ export function initLife(C) {
   function freeLook(on) { if (on === LIM.on) return; LIM.on = on; document.body.classList.toggle('riding', on); if (on) { LIM.p = controls.maxPolarAngle; LIM.d = controls.minDistance; controls.maxPolarAngle = Math.PI * 0.97; controls.minDistance = 0.01; } else { controls.maxPolarAngle = LIM.p; controls.minDistance = LIM.d; } }
   function updateMoment(now, dt) {
     if (!VIG.m) return;
-    VIG.t += dt;
+    VIG.t += dt; if (VIG.m.dio && ST.layers.landmarks && VIG.t > 2 && (VIG.wait || 0) < 9) { const q = DIORAMAS.find(o => o.id === VIG.m.dio); if (q && !(q.root && q.rise > 0.96)) { VIG.t = 2; VIG.wait = (VIG.wait || 0) + dt; } }   // hold until the miniature has loaded and risen
     const c = VIG.cam;
     if (c && !c.user) {
       c.t = Math.min(1, c.t + dt / c.dur); const e = easeIO(c.t);
