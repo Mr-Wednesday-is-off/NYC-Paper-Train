@@ -136,7 +136,7 @@ outgoingLight+=cityGlow;`,
       if (o.pane) e += `{ float pw=${wp ? 'powerAt(vec2(vLkP.x,-vLkP.z))' : '1.'}; totalEmissiveRadiance+=uLampC*uLampC*uNight*uLampI*pw*${(+o.pane).toFixed(2)}; diffuseColor.a*=1.+.9*uNight; }\n`;
       if (o.thin) e += `totalEmissiveRadiance+=diffuseColor.rgb*uSunC*${o.thin.toFixed(2)}*(1.-uNight)*.5;\n`;   // canvas lets some daylight through
       if (o.lamp) e += `{ float pw=powerAt(vec2(vLkP.x,-vLkP.z))${o.blink != null ? `*(.12+.88*step(.5,fract(uTime*1.15+${(+o.blink).toFixed(2)})))` : ''}; totalEmissiveRadiance+=vec3(${(o.glow || [1, 0.66, 0.28]).map(v => v.toFixed(3)).join(',')})*(.2+${o.glow ? '5.' : '7.5'}*uNight*uNight)*pw; diffuseColor.rgb=mix(diffuseColor.rgb*.35,diffuseColor.rgb,pw); }\n`;
-      if (o.win) e += `{ vec3 c=floor(vLkP*vec3(230.,200.,230.)+.5); float hh=h12(c.xz+c.y*17.3); float on=step(1.-min(.92,uLit*${(o.win === true ? 1.7 : o.win).toFixed(2)}),hh); totalEmissiveRadiance+=uLampC*uLampC*on*(.55+.9*fract(hh*37.))*uNight*uLampI*powerAt(vec2(vLkP.x,-vLkP.z)); }\n`;
+      if (o.win) e += `{ vec3 c=floor(vLkP*vec3(230.,200.,230.)+.5); float hh=h12(c.xz+c.y*17.3); float on=step(1.-min(.92,max(uLit,.17)*${(o.win === true ? 1.7 : o.win).toFixed(2)}),hh); totalEmissiveRadiance+=uLampC*uLampC*on*(.55+.9*fract(hh*37.))*uNight*max(uLampI,.62)*powerAt(vec2(vLkP.x,-vLkP.z)); }\n`;
       if (o.grid) e += `{ float wl=1.-step(.35,abs(vGN.y)); vec2 q=vec2((vLkP.z*vGN.x-vLkP.x*vGN.z)*1000./2.9,vLkP.y*1000./4.6), g=fract(q), ci=floor(q); float aa=clamp(1.6-max(fwidth(q.x),fwidth(q.y))*2.2,0.,1.); float w=step(.24,g.x)*step(g.x,.76)*step(.26,g.y)*step(g.y,.82)*wl;
   diffuseColor.rgb*=1.-.62*w*aa-.17*(1.-aa)*wl; float hh=h12(ci), pw=powerAt(vec2(vLkP.x,-vLkP.z)); totalEmissiveRadiance+=uLampC*uLampC*uNight*uLampI*pw*mix(farWin(q,uLit*1.1,3.)*.62*wl,w*step(1.-uLit*1.35,hh)*(.9+1.2*fract(hh*31.)),aa); }\n`;
       if (o.neck) e += `{ float q=fract((vLkP.x+vLkP.z*.73)*19.); totalEmissiveRadiance+=vec3(1.,.9,.68)*smoothstep(.36,.16,abs(q-.5))*uNight*max(0.,uLampI-.45)*2.4*powerAt(vec2(vLkP.x,-vLkP.z)); }\n`;
@@ -343,6 +343,7 @@ void main(){ vec4 c=texture2D(t,vUv);
   }
   const pass = (mat, to) => { qMesh.material = mat; renderer.setRenderTarget(to); renderer.render(qScene, qCam); };
   function render(blurPx) {
+    if (L.sharp) blurPx = 0;
     const ao = !MOBILE && L.quality === 'high' && !ST.flat ? 0.85 : 0, bloom = smooth(0.08, 0.7, L.night || 0) * 0.95;
     if (!ok || (ao < 0.01 && bloom < 0.01 && blurPx < 0.5)) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
     try {
@@ -370,6 +371,7 @@ void main(){ vec4 c=texture2D(t,vUv);
   // ---------- each frame ----------
   function update(now, dt) {
     const t = now / 1000, dist = camera.position.distanceTo(controls.target);
+    { const n = Math.max(0.004, Math.min(0.05, dist * 0.045)); if (Math.abs(n - camera.near) > camera.near * 0.04) { camera.near = n; camera.updateProjectionMatrix(); } }   // lets you get right up to the miniatures
     U.uTime.value = t % 3600; U.uDist.value = dist; U.uCloudO.value.set(t * 0.0011, t * 0.0004);
     if (L.mode === 'drift' && !L.override && L.t >= 1) {   // a whole day in two minutes: day, sunset, night, dawn
       L.drift += dt; const c = L.drift % 120, h = c < 40 ? 0 : c < 62 ? 2 * smooth(40, 62, c) : c < 98 ? 2 : 2 * (1 - smooth(98, 118, c)); L.h = L.h + (h - L.h) * Math.min(1, dt * 1.5); L.dirty = true;

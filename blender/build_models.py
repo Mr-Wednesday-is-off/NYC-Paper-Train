@@ -87,7 +87,21 @@ class B:
         v = bmesh.ops.create_cone(self.bm, cap_ends=True, cap_tris=False, segments=seg, radius1=r0, radius2=r0 if r1 is None else r1, depth=L, matrix=M)['verts']
         self._tag(v, m)
 
+    open_bars = False   # big trusses set this: their members lose the end caps nobody sees
+
     def bar(self, m, p0, p1, t):   # square-section member between two points
+        if self.open_bars:
+            p0, p1 = Vector(p0), Vector(p1)
+            d = p1 - p0
+            if d.length < 1e-6:
+                return
+            R = Vector((0, 0, 1)).rotation_difference(d.normalized())
+            c = [R @ Vector((x * t / 2, y * t / 2, 0)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            A, C = [self.bm.verts.new(p0 + q) for q in c], [self.bm.verts.new(p1 + q) for q in c]
+            i = self._mi(m)
+            for k in range(4):
+                self.bm.faces.new([A[k], A[(k + 1) % 4], C[(k + 1) % 4], C[k]]).material_index = i
+            return
         self.cyl(m, p0, p1, t * 0.7071, None, 4)
 
     def ico(self, m, c, r, sub=1, sx=1, sy=1, sz=1):
@@ -3676,6 +3690,953 @@ def m_dio_penn():
         for i in range(34):
             fc.boxz('d_wood', x - 0.14, x + 0.14, Y0 + 0.4 + i * 2.45, Y0 + 0.6 + i * 2.45, 0.17, 2.7)
     fc.done()
+
+
+# ------------------------------------------------------------------ the elevated curve at 110th Street (1879–1940)
+DIO7 = {'d_lot': '#cdb88e', 'd_lot2': '#bfa87c', 'd_dirt': '#b39d7c', 'd_grass': '#a9b87c', 'd_grass2': '#93a86c', 'd_el': '#5c6a5f', 'd_el2': '#6f7d70', 'd_tie': '#7a5e44', 'd_schist': '#8b857c', 'd_schist2': '#79746c',
+        'd_shack': '#a08a6a', 'd_shack2': '#8c7a63', 'd_tar': '#5a5450', 'd_red2': '#a8463a', 'd_tile2': '#9c5140', 'd_leaf2': '#87a35d', 'd_leaf3': '#5f8450', 'd_cath': '#d9d0bd', 'd_dome': '#b98a6a', 'd_tower': '#8a4b3a'}
+for k, v in DIO7.items():
+    PALETTE[k] = _lin(v)
+EL_R, EL_X, EL_Z = 34.0, 122.0, 19.2   # the curve's radius, half the distance between the avenues, and the height of the rails: 63 feet
+
+
+def el_path(step=1.0, y0=-62.0, y1=92.0):
+    """The S the tracks make: up Columbus Avenue, east along 110th Street, north up Eighth Avenue. Yields (x, y, heading)."""
+    R, X = EL_R, EL_X
+    L1, La, L2, L3 = -R - y0, math.pi / 2 * R, 2 * (X - R), y1 - R
+    total = L1 + La + L2 + La + L3
+
+    def at(s):
+        if s < L1:
+            return (-X, y0 + s, math.pi / 2)
+        s -= L1
+        if s < La:
+            a = s / R
+            return (-X + R - R * math.cos(a), -R + R * math.sin(a), math.pi / 2 - a)
+        s -= La
+        if s < L2:
+            return (-X + R + s, 0.0, 0.0)
+        s -= L2
+        if s < La:
+            a = s / R
+            return (X - R + R * math.sin(a), R - R * math.cos(a), a)
+        s -= La
+        return (X, R + s, math.pi / 2)
+    n = int(round(total / step))
+    return [at(total * i / n) for i in range(n + 1)], total
+
+
+def tree(b, x, y, z, h, leaf='d_leaf', r=2.6):
+    b.cyl('trunk', (x, y, z), (x, y, z + h * 0.5), 0.26, 0.18, 5)
+    b.ico(leaf, (x, y, z + h * 0.68), r, 1, 1, 1, 0.92)
+
+
+@model('dio_curve')
+def m_dio_curve():
+    """The Ninth Avenue El's S-curve, 63 feet above 110th Street, seen from Central Park's corner. X runs east along 110th Street,
+    Y north; Columbus Avenue at x = -122, Eighth Avenue at x = +122. The ground falls away into the valley, the tracks do not."""
+    import random
+    r = random.Random(110)
+    X0, X1, Y0, Y1, BOT = -158.0, 172.0, -62.0, 92.0, -15.0
+    sm = lambda a, b, t: (lambda q: q * q * (3 - 2 * q))(max(0.0, min(1.0, (t - a) / (b - a))))
+    AX, C, S8 = EL_X, -EL_X, 13.0
+
+    def ground(x, y):
+        hill = 9.0 * sm(-4, -70, y) * sm(-20, -120, x) if y < -4 else 0.0
+        cliff = 0.0
+        if y > 15 and x < -46:                              # Morningside Park: a wall of schist climbing to the heights
+            q = sm(-52, -146, x)
+            cliff = 21.0 * (q * 0.45 + 0.55 * sm(-92 - 8 * math.sin(y * 0.09), -112 - 8 * math.sin(y * 0.09), x)) * sm(15, 30, y)
+        west = 7.0 * sm(-134, -158, x) * (1 if y <= 15 else 0)
+        return hill + max(cliff, west if y > -15 else 0)
+
+    def mat(x, y):
+        if abs(x - AX) < 17:
+            return 'd_asph' if abs(x - AX) < 12.5 else 'd_walk'
+        if abs(x - C) < 15 and y < 13:
+            return 'd_asph' if abs(x - C) < 11 else 'd_walk'
+        if abs(y) < 14:
+            return 'd_asph' if abs(y) < 10 else 'd_walk'
+        if abs(x) < 10:
+            return 'd_asph' if abs(x) < 6 else 'd_walk'
+        if x > AX + 17 and y < -14:
+            return 'd_lawn' if (int(x * 0.3) + int(y * 0.3)) % 3 else 'd_grass2'
+        if y > 14 and x < -46:
+            g = (ground(x + 1.5, y) - ground(x - 1.5, y)) / 3
+            return ('d_schist' if int(x + y) % 2 else 'd_schist2') if abs(g) > 0.42 else 'd_grass2' if (int(x / 9) + int(y / 11)) % 2 else 'd_lawn'
+        return 'd_lot' if (int(x / 7) + int(y / 9)) % 3 else 'd_lot2'
+
+    base = B('base')
+    step = 3.0
+    nx, ny = int(round((X1 - X0) / step)), int(round((Y1 - Y0) / step))
+    G = [[base.bm.verts.new((X0 + (X1 - X0) * i / nx, Y0 + (Y1 - Y0) * j / ny, ground(X0 + (X1 - X0) * i / nx, Y0 + (Y1 - Y0) * j / ny))) for j in range(ny + 1)] for i in range(nx + 1)]
+    for i in range(nx):
+        for j in range(ny):
+            x, y = X0 + (X1 - X0) * (i + 0.5) / nx, Y0 + (Y1 - Y0) * (j + 0.5) / ny
+            f = base.bm.faces.new([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]])
+            f.material_index = base._mi(mat(x, y))
+    rock = lambda x: -5.5 + 2.0 * math.sin(x * 0.035) + 1.3 * math.sin(x * 0.11 + 1)   # the top of the bedrock
+    for y, sgn in ((Y0, -1), (Y1, 1)):
+        for i in range(nx):
+            xa, xb = X0 + (X1 - X0) * i / nx, X0 + (X1 - X0) * (i + 1) / nx
+            quad(base, 'd_soil', [(xa, y, rock(xa)), (xb, y, rock(xb)), (xb, y, ground(xb, y)), (xa, y, ground(xa, y))])
+            quad(base, 'd_schist2' if (i // 3) % 2 else 'd_schist', [(xa, y, BOT), (xb, y, BOT), (xb, y, rock(xb)), (xa, y, rock(xa))])
+    for x in (X0, X1):
+        for j in range(ny):
+            ya, yb = Y0 + (Y1 - Y0) * j / ny, Y0 + (Y1 - Y0) * (j + 1) / ny
+            quad(base, 'd_soil', [(x, ya, rock(x)), (x, yb, rock(x)), (x, yb, ground(x, yb)), (x, ya, ground(x, ya))])
+            quad(base, 'd_schist', [(x, ya, BOT), (x, yb, BOT), (x, yb, rock(x)), (x, ya, rock(x))])
+    quad(base, 'd_schist2', [(X0, Y0, BOT), (X1, Y0, BOT), (X1, Y1, BOT), (X0, Y1, BOT)])
+    for k in range(34):
+        x = r.uniform(X0 + 6, X1 - 6)
+        base.box('d_rock2', x, Y0 - 0.03, r.uniform(BOT + 1.2, rock(x) - 1.0), r.uniform(4, 10), 0.1, 0.22, 0, r.uniform(-0.25, 0.25))
+    for x in (-138.5, -114, -96, 20, 63, 150):
+        base.cyl('d_iron', (x, Y0 - 0.12, ground(x, Y0) - 1.7), (x, Y0 + 0.3, ground(x, Y0) - 1.7), 0.42, None, 10)
+    # horsecar and, later, streetcar rails on 110th Street and Eighth Avenue
+    for y in (-3.2, 3.2):
+        for d in (-0.72, 0.72):
+            base.boxz('d_rail', C + 12, X1, y + d - 0.07, y + d + 0.07, 0.0, 0.07)
+    for i in range(12):                                     # the park wall of Central Park, and its trees
+        x = AX + 18.5 + i * 2.7
+        base.boxz('d_schist', x, x + 2.8, -15.4, -14.4, 0, 1.3)
+    base.boxz('d_schist', AX + 17.8, AX + 18.8, Y0, -14.4, 0, 1.3)
+    for k in range(46):
+        x, y = r.uniform(AX + 21, X1 - 3), r.uniform(Y0 + 3, -19)
+        tree(base, x, y, 0, r.uniform(7, 11), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2.2, 3.4))
+    for k in range(92):                                     # Morningside Park
+        x, y = r.uniform(X0 + 4, -50), r.uniform(20, Y1 - 3)
+        g = abs(ground(x + 1.5, y) - ground(x - 1.5, y)) / 3
+        if g < 0.5 and abs(x - C) > 0:
+            tree(base, x, y, ground(x, y) - 0.2, r.uniform(6, 10), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(1.9, 3.1))
+    for k in range(60):                                     # boulders in the cliff
+        x, y = r.uniform(-140, -86), r.uniform(22, Y1 - 2)
+        base.ico(r.choice(('d_schist', 'd_schist2')), (x, y, ground(x, y) - 0.4), r.uniform(1.0, 2.8), 1, 1.3, 1, 0.8)
+    for i in range(30):                                     # the stairs that climb the cliff at 112th Street
+        x = -84 - i * 1.6
+        base.boxz('d_walk', x - 1.7, x, 57, 61, ground(x, 59) - 1.6, ground(x, 59) + 0.35)
+    base.boxz('d_schist', -47.0, -46.0, 16, Y1, 0, 1.6)
+    for x in range(-100, 170, 22):                          # gas lamps
+        for y in (-11.4, 11.4):
+            if abs(x) > 12 and abs(x - AX) > 16:
+                base.cyl('d_iron', (x, y, 0), (x, y, 3.8), 0.09, 0.06, 5)
+                base.box('d_lamp', x, y, 4.15, 0.55, 0.55, 0.7)
+    base.done()
+
+    # ---- the elevated structure
+    pts, total = el_path(1.0)
+    HW = 4.5
+    el = B('el_iron')
+    el.open_bars = True
+    off = lambda p, o, z: (p[0] - math.sin(p[2]) * o, p[1] + math.cos(p[2]) * o, z)
+    span = 13
+    bents = list(range(4, len(pts), span))
+    for q, i in enumerate(bents):
+        p = pts[i]
+        for s in (-1, 1):                                   # latticed columns, flaring a little toward the ground, on brick piers
+            tx, ty, _ = off(p, s * HW, 0)
+            bx, by, _ = off(p, s * (HW + 1.5), 0)
+            zg = ground(bx, by)
+            el.box('d_brick1', bx, by, zg + 0.35, 2.3, 2.3, 1.1, p[2])
+            t = 0.52
+            for a in (-t, t):
+                for c in (-t, t):
+                    el.bar('d_el', (bx + a, by + c, zg + 0.8), (tx + a * 0.8, ty + c * 0.8, EL_Z - 2.6), 0.2)
+            m = max(3, int((EL_Z - 3 - zg) / 2.2))
+            for k in range(m):
+                u0, u1 = k / m, (k + 1) / m
+                L = lambda u, a, c: (bx + (tx - bx) * u + a * (1 - 0.2 * u), by + (ty - by) * u + c * (1 - 0.2 * u), zg + 0.8 + (EL_Z - 3.4 - zg) * u)
+                sg = 1 if k % 2 else -1
+                el.bar('d_el2', L(u0, -t * sg, -t), L(u1, t * sg, -t), 0.1)
+                el.bar('d_el2', L(u0, -t, t * sg), L(u1, -t, -t * sg), 0.1)
+        a, c = off(p, -HW - 0.7, 0), off(p, HW + 0.7, 0)     # the cross girder, with knee braces
+        el.bar('d_el', (a[0], a[1], EL_Z - 1.2), (c[0], c[1], EL_Z - 1.2), 0.42)
+        el.bar('d_el', (a[0], a[1], EL_Z - 2.7), (c[0], c[1], EL_Z - 2.7), 0.34)
+        for k in range(5):
+            u0, u1 = -HW + k * HW * 0.4, -HW + (k + 1) * HW * 0.4
+            A, D = off(p, u0, 0), off(p, u1, 0)
+            z0, z1 = (EL_Z - 2.7, EL_Z - 1.2) if k % 2 else (EL_Z - 1.2, EL_Z - 2.7)
+            el.bar('d_el2', (A[0], A[1], z0), (D[0], D[1], z1), 0.15)
+        for s in (-1, 1):
+            A, D = off(p, s * (HW + 0.6), 0), off(p, s * (HW - 2.4), 0)
+            el.bar('d_el', (A[0], A[1], EL_Z - 6.4), (D[0], D[1], EL_Z - 2.7), 0.22)
+    for q in range(-1, len(bents)):                          # lengthwise trusses under each side
+        i0 = 0 if q < 0 else bents[q]
+        i1 = bents[q + 1] if q + 1 < len(bents) else len(pts) - 1
+        n = max(2, int(round((i1 - i0) / 2.2)))
+        idx = [int(round(i0 + (i1 - i0) * k / n)) for k in range(n + 1)]
+        for s in (-1, 1):
+            for k in range(n):
+                P, Q = pts[idx[k]], pts[idx[k + 1]]
+                A0, A1 = off(P, s * HW, EL_Z - 0.75), off(Q, s * HW, EL_Z - 0.75)
+                B0, B1 = off(P, s * HW, EL_Z - 2.55), off(Q, s * HW, EL_Z - 2.55)
+                el.bar('d_el', A0, A1, 0.32)
+                el.bar('d_el', B0, B1, 0.28)
+                el.bar('d_el2', *((A0, B1) if k % 2 else (B0, A1)), 0.16)
+    el.done()
+    tr = B('el_track')
+    tr.open_bars = True
+    for i in range(0, len(pts)):
+        p = pts[i]
+        for o in (-2.15, 2.15):
+            c = off(p, o, EL_Z - 0.42)
+            tr.box('d_tie', c[0], c[1], c[2], 0.34, 2.7, 0.22, p[2])
+        if i % 2 == 0:
+            for o in (-HW - 0.35, HW + 0.35):               # walkway planks and railing posts
+                c = off(p, o, EL_Z - 0.42)
+                tr.box('d_plank', c[0], c[1], c[2], 2.05, 0.9, 0.12, p[2])
+            for o in (-HW - 0.75, HW + 0.75):
+                A = off(p, o, EL_Z - 0.4)
+                tr.bar('d_el2', A, (A[0], A[1], EL_Z + 0.75), 0.1)
+    for i in range(0, len(pts) - 2, 2):
+        P, Q = pts[i], pts[i + 2]
+        for o in (-2.87, -1.43, 1.43, 2.87):
+            tr.bar('d_rail', off(P, o, EL_Z - 0.2), off(Q, o, EL_Z - 0.2), 0.16)
+        for o in (-HW - 0.75, HW + 0.75):
+            tr.bar('d_el2', off(P, o, EL_Z + 0.75), off(Q, o, EL_Z + 0.75), 0.1)
+    tr.done()
+
+    x3 = B('x3_express')
+    x3.open_bars = True                                     # the third track, for expresses, carried over the other two (1917)
+    ZX = EL_Z + 6.2
+    for i in bents:
+        p = pts[i]
+        for s in (-1, 1):
+            A, D = off(p, s * (HW + 0.2), EL_Z - 0.6), off(p, s * 2.3, ZX - 0.9)
+            x3.bar('d_el', A, (A[0], A[1], ZX - 2.6), 0.34)
+            x3.bar('d_el', (A[0], A[1], ZX - 2.6), D, 0.3)
+        A, D = off(p, -HW - 0.2, ZX - 1.0), off(p, HW + 0.2, ZX - 1.0)
+        x3.bar('d_el', off(p, -HW - 0.2, ZX - 2.6), A, 0.3)
+        x3.bar('d_el', off(p, HW + 0.2, ZX - 2.6), D, 0.3)
+        x3.bar('d_el', A, D, 0.44)
+    for i in range(0, len(pts) - 2, 2):
+        P, Q = pts[i], pts[i + 2]
+        for o in (-1.5, 1.5):
+            x3.bar('d_el', off(P, o, ZX - 0.75), off(Q, o, ZX - 0.75), 0.42)
+        for o in (-0.72, 0.72):
+            x3.bar('d_rail', off(P, o, ZX - 0.2), off(Q, o, ZX - 0.2), 0.16)
+    for p in pts:
+        c = off(p, 0, ZX - 0.42)
+        x3.box('d_tie', c[0], c[1], c[2], 0.32, 3.4, 0.2, p[2])
+    x3.done()
+
+    # ---- the station of 1903 at Manhattan Avenue, so high that it was given elevators
+    st = B('s_station')
+    XA, XB = -46.0, 46.0
+    for s in (-1, 1):
+        y0, y1 = sorted((s * 4.0, s * 8.4))
+        st.boxz('d_plank', XA, XB, y0, y1, EL_Z + 0.75, EL_Z + 1.0)
+        st.boxz('d_el', XA, XB, y0 + 0.2, y1 - 0.2, EL_Z + 0.35, EL_Z + 0.75)
+        for i in range(12):
+            x = XA + 2 + i * 8
+            yy = s * 7.6
+            st.bar('d_el', (x, s * 5.6, EL_Z - 2.2), (x, yy, EL_Z + 0.4), 0.26)
+            if abs(x) < 36:
+                st.bar('d_el2', (x, yy, EL_Z + 1.0), (x, yy, EL_Z + 4.5), 0.2)
+                st.bar('d_el2', (x, yy, EL_Z + 3.6), (x, s * 5.4, EL_Z + 4.6), 0.14)
+        st.prism('d_tile2', [(s * 3.9, EL_Z + 4.6), (s * 6.2, EL_Z + 5.6), (s * 8.7, EL_Z + 4.6), (s * 8.7, EL_Z + 4.4), (s * 3.9, EL_Z + 4.4)][:: (1 if s > 0 else -1)], -37, 37, axes='yzx')
+        st.boxz('d_red2', -13, 13, *sorted((s * 8.4, s * 8.7)), EL_Z + 1.0, EL_Z + 4.4)     # a windowed wall behind the platform
+        for i in range(8):
+            st.boxz('d_shop', -11.8 + i * 3.1, -9.7 + i * 3.1, *sorted((s * 8.34, s * 8.76)), EL_Z + 2.0, EL_Z + 3.8)
+        for i in range(24):
+            x = XA + i * 4
+            if abs(x) > 13.5:
+                st.bar('d_el2', (x, s * 8.3, EL_Z + 1.0), (x, s * 8.3, EL_Z + 2.0), 0.1)
+        for xa, xb in ((XA, -13), (13, XB)):
+            st.bar('d_el2', (xa, s * 8.3, EL_Z + 2.0), (xb, s * 8.3, EL_Z + 2.0), 0.12)
+        st.boxz('d_red2', -15, 9, *sorted((s * 5.4, s * 11.6)), EL_Z - 5.6, EL_Z - 2.9)       # the ticket house hangs below
+        st.boxz('d_tile2', -15.6, 9.6, *sorted((s * 5.0, s * 12.2)), EL_Z - 2.9, EL_Z - 2.6)
+        for i in range(7):
+            st.boxz('d_shop', -13.4 + i * 3.2, -11.6 + i * 3.2, *sorted((s * 11.6, s * 11.72)), EL_Z - 4.9, EL_Z - 3.4)
+        # the elevator tower: brick below, a glazed head and a peaked roof
+        tx, ty = 14.0, s * 12.6
+        st.boxz('d_tower', tx - 3.6, tx + 3.6, ty - 2.6, ty + 2.6, 0, EL_Z + 5.4)
+        for z in (3.0, 7.5, 12.0, 16.5):
+            for dx in (-1.6, 1.6):
+                st.boxz('d_win', tx + dx - 0.6, tx + dx + 0.6, *sorted((ty + s * 2.6, ty + s * 2.72)), z, z + 2.2)
+                st.boxz('d_win', *((tx + 3.6, tx + 3.72) if dx > 0 else (tx - 3.72, tx - 3.6)), ty - 0.7, ty + 0.7, z, z + 2.2)
+        st.boxz('d_terra2', tx - 3.9, tx + 3.9, ty - 2.9, ty + 2.9, EL_Z + 1.0, EL_Z + 1.5)
+        for dx in (-2.4, 0, 2.4):
+            st.boxz('d_shop', tx + dx - 0.9, tx + dx + 0.9, *sorted((ty + s * 2.6, ty + s * 2.74)), EL_Z + 2.0, EL_Z + 4.6)
+        st.lathe('d_tile2', [(5.9, EL_Z + 5.4), (5.7, EL_Z + 5.8), (0.3, EL_Z + 11.0)], 4, tx, ty, 1.0, 0.8, math.pi / 4)
+        st.cyl('d_iron', (tx, ty, EL_Z + 10.8), (tx, ty, EL_Z + 13), 0.1, 0.05, 5)
+        # zigzag stairs down to the pavement
+        zz, xs, d = EL_Z - 5.6, -15.0, -1
+        for f in range(4):
+            z1 = zz - (EL_Z - 5.6) / 4
+            for k in range(9):
+                xa = xs + d * 9 * k / 9
+                st.boxz('d_el2', min(xa, xa + d), max(xa, xa + d), *sorted((s * (9.0 + (f % 2) * 1.5), s * (10.4 + (f % 2) * 1.5))), zz + (z1 - zz) * (k + 1) / 9 - 0.12, zz + (z1 - zz) * (k + 1) / 9)
+            for yy in (s * (9.0 + (f % 2) * 1.5), s * (10.4 + (f % 2) * 1.5)):
+                st.bar('d_el', (xs, yy, zz - 0.2), (xs + d * 9, yy, z1 - 0.2), 0.24)
+                st.bar('d_el2', (xs, yy, zz + 0.9), (xs + d * 9, yy, z1 + 0.9), 0.1)
+            xs += d * 9
+            st.boxz('d_el2', xs - 1.0, xs + 1.0, *sorted((s * 8.9, s * 12.0)), z1 - 0.2, z1)
+            for a in (-0.8, 0.8):
+                st.bar('d_el', (xs + a, s * 12.0, 0), (xs + a, s * 12.0, z1), 0.18)
+            d, zz = -d, z1
+        for i in range(10):
+            st.sphere('d_lamp', (-36 + i * 8, s * 6.2, EL_Z + 4.1), 0.26, 6, 5)
+    st.done()
+
+    # ---- before the builders came: squatters' shacks, gardens and rocks (1879 to the mid-1890s)
+    e1 = B('e1_lots')
+    for k in range(26):
+        x = r.choice((r.uniform(-104, -14), r.uniform(14, 100), r.uniform(20, 100)))
+        y = r.choice((r.uniform(-58, -18), r.uniform(20, 86))) if x > -44 else r.uniform(-58, -18)
+        z = ground(x, y)
+        e1.ico(r.choice(('d_schist', 'd_schist2')), (x, y, z), r.uniform(1.2, 4.0), 1, 1.4, 1, 0.6)
+    for k in range(15):
+        x = r.choice((r.uniform(-100, -16), r.uniform(16, 98)))
+        y = r.uniform(-54, -22) if (k % 2 or x < -44) else r.uniform(24, 80)
+        z = ground(x, y) - 0.3
+        w, d, h = r.uniform(4, 6.5), r.uniform(3.6, 5), r.uniform(2.2, 2.9)
+        a = r.uniform(-0.5, 0.5)
+        m1 = r.choice(('d_shack', 'd_shack2', 'd_frame2'))
+        e1.box(m1, x, y, z + h / 2, w, d, h, a)
+        e1.box('d_tar', x, y, z + h + 0.25, w + 0.7, d + 0.7, 0.22, a, r.uniform(-0.14, 0.14))
+        e1.box('d_win', x + math.sin(a) * d * 0.51, y - math.cos(a) * d * 0.51, z + h * 0.55, 0.9, 0.1, 0.9, a)
+        e1.cyl('d_iron', (x + 1, y, z + h), (x + 1, y, z + h + 1.6), 0.13, None, 5)
+        for q in range(4):                                   # a cabbage patch and a fence
+            for c in range(5):
+                e1.ico('d_leaf2', (x + 4.4 + c * 1.1, y - 2 + q * 1.2, ground(x + 4.4 + c * 1.1, y) + 0.12), 0.34, 1)
+        for q in range(8):
+            e1.box('d_wood', x + 3.4 + q * 0.95, y - 3.4, ground(x + 4, y) + 0.5, 0.6, 0.1, 1.1)
+    for k in range(20):
+        x = r.choice((r.uniform(-100, -14), r.uniform(14, 100)))
+        y = r.uniform(-58, -18) if (k % 2 or x < -44) else r.uniform(22, 86)
+        tree(e1, x, y, ground(x, y) - 0.1, r.uniform(5, 8), r.choice(('d_leaf', 'd_leaf2')), r.uniform(1.7, 2.6))
+    for x, y in ((-60, -30), (-57, -28), (40, -36), (43, -33), (46, -38), (60, 40)):   # goats
+        z = ground(x, y)
+        e1.box('d_white', x, y, z + 0.75, 1.1, 0.42, 0.5, 0.4)
+        e1.box('d_white', x + 0.62, y + 0.26, z + 1.1, 0.4, 0.26, 0.36, 0.4)
+        for a in (-0.35, 0.35):
+            e1.box('d_white', x + a, y + a * 0.4, z + 0.28, 0.12, 0.3, 0.56, 0.4)
+    e1.done()
+
+    # ---- after: apartment houses fill the blocks
+    e2 = B('e2_blocks')
+    bricks = ('d_brown1', 'd_cream1', 'd_brick2', 'd_brown2', 'd_cream2', 'd_brick5', 'd_brick1')
+
+    def block(xa, xb, ya, yb, lo, hi, seed):
+        rr = random.Random(seed)
+        x = xa
+        while x < xb - 6:
+            w = min(rr.choice((14.0, 17.0, 20.0)), xb - x)
+            if xb - x - w < 8:
+                w = xb - x
+            h = rr.choice(range(lo, hi + 1)) * 3.5 + 1.0
+            zg = min(ground(x, ya), ground(x + w, ya), ground(x, yb), ground(x + w, yb))
+            poly = [(x + 0.1, ya), (x + w - 0.1, ya), (x + w - 0.1, yb), (x + 0.1, yb)]
+            wall = rr.choice(bricks)
+            e2.prism(wall, poly, zg - 0.5, zg + h)
+            e2.prism('d_terra2', offset_poly(poly, 0.4), zg + h - 0.9, zg + h)
+            e2.prism('d_roofl', offset_poly(poly, -0.5), zg + h, zg + h + 0.12)
+            facade_windows(e2, poly, zg + 4.6, zg + h - 1.2, 3.5, 2.9, 'd_win', 0.1, 0.42, 0.56, 4.0)
+            facade_windows(e2, poly, zg + 0.6, zg + 4.2, 3.6, 4.4, 'd_shop', 0.12, 0.72, 0.7, 4.0)
+            if h > 17 and rr.random() < 0.75:
+                tx, ty = x + w * 0.5, (ya + yb) / 2
+                for a in (-1, 1):
+                    for c in (-1, 1):
+                        e2.bar('d_iron', (tx + a, ty + c, zg + h), (tx + a, ty + c, zg + h + 2.4), 0.18)
+                e2.cyl('d_wood', (tx, ty, zg + h + 2.4), (tx, ty, zg + h + 5.4), 1.6, 1.5, 9)
+                e2.cyl('d_shingle', (tx, ty, zg + h + 5.4), (tx, ty, zg + h + 6.6), 1.75, 0.1, 9)
+            x += w
+    block(-42, -11, 17, 40, 5, 6, 3)
+    block(11, 104, 17, 40, 5, 7, 4)
+    block(-42, -11, 58, 84, 4, 5, 5)
+    block(11, 104, 58, 84, 5, 6, 6)
+    block(141, 170, 17, 42, 5, 6, 7)
+    block(141, 170, 56, 86, 4, 5, 8)
+    block(-104, -58, -44, -17, 3, 3, 9)
+    block(62, 104, -44, -17, 3, 3, 10)
+    e2.boxz('d_board', 16, 58, -17.3, -17.1, 0, 2.6)          # a vacant lot behind a board fence: a ball field
+    e2.boxz('d_board', -52, -14, -17.3, -17.1, 0, 2.6)
+    for i in range(4):
+        a = i * math.pi / 2 + math.pi / 4
+        e2.box('d_white', 37 + 9 * math.cos(a), -40 + 9 * math.sin(a), 0.1, 0.8, 0.8, 0.12, a)
+    for k in range(9):
+        a = k * 0.7
+        figure(e2, 37 + r.uniform(5, 15) * math.cos(a), -40 + r.uniform(5, 13) * math.sin(a), 0, CLOTHS[k % len(CLOTHS)], 1.0, False)
+    for q in range(5):                                         # washing on the line
+        e2.bar('d_iron', (-46, -30 - q * 5, 0), (-46, -30 - q * 5, 3.6), 0.12)
+        e2.bar('d_iron', (-20, -30 - q * 5, 0), (-20, -30 - q * 5, 3.6), 0.12)
+        e2.bar('d_white', (-46, -30 - q * 5, 3.5), (-20, -30 - q * 5, 3.5), 0.05)
+        for c in range(9):
+            e2.box(('d_white', 'd_blue', 'd_white', 'd_red', 'd_umb2')[(c + q) % 5], -43.5 + c * 2.6, -30 - q * 5, 2.7, 1.3, 0.06, 1.4)
+    e2.done()
+
+    # ---- up on the heights: the cathedral of St. John the Divine, its choir and dome (opened April 1911)
+    ch = B('ca_cathedral')
+    cx, cy, cz = -148.0, 74.0, 20.5
+    ch.boxz('d_cath', X0 + 0.4, cx, cy - 9, cy + 9, cz - 6, cz + 17)
+    ch.prism('d_slate', [(cy - 9.6, cz + 17), (cy, cz + 23), (cy + 9.6, cz + 17)], X0 + 0.4, cx, axes='yzx')
+    ch.cyl('d_cath', (cx, cy, cz - 6), (cx, cy, cz + 17), 9.0, None, 14)
+    ch.lathe('d_slate', [(9.4, cz + 17), (5, cz + 21), (0.3, cz + 23.4)], 14, cx, cy)
+    for i in range(7):                                         # the seven chapels round the apse
+        a = -math.pi / 2 + math.pi * i / 6
+        x, y = cx + 10.8 * math.cos(a), cy + 10.8 * math.sin(a)
+        ch.cyl('d_cath', (x, y, cz - 8), (x, y, cz + 6.5), 2.7, None, 8)
+        ch.lathe('d_slate', [(3.0, cz + 6.5), (0.2, cz + 9.6)], 8, x, y)
+    for i in range(6):
+        a = -math.pi / 2 + math.pi * (i + 0.5) / 6
+        x, y = cx + 9.1 * math.cos(a), cy + 9.1 * math.sin(a)
+        ch.box('d_shop', x, y, cz + 12, 0.3, 1.5, 6.4, a)
+    ch.done()
+
+
+# ------------------------------------------------------------------ New Amsterdam, about 1660
+from contextlib import contextmanager
+DIO8 = {'d_rooft': '#b8593d', 'd_rooft2': '#a24b38', 'd_thatch': '#a48c5c', 'd_rslate': '#66696c', 'd_ybrick': '#d9b77a', 'd_rbrick': '#a9573f', 'd_wht': '#efe7d6', 'd_timb': '#94714d', 'd_fieldst': '#a79c8b', 'd_fieldst2': '#938877',
+        'd_ramp': '#8ea367', 'd_ramp2': '#b59a6c', 'd_path': '#d3bd93', 'd_gard': '#7f9a55', 'd_gard2': '#96ab62', 'd_gsoil': '#a48860', 'd_past': '#b3bf84', 'd_past2': '#a6b478', 'd_pal': '#8c7354', 'd_pal2': '#7c654a',
+        'd_bay': '#6d9fb4', 'd_bay2': '#7fafc1', 'd_shore': '#dcc79c', 'd_oak': '#6b4a30', 'd_ochre': '#c79a45', 'd_orange': '#d9782f', 'd_grn': '#4d6b4a', 'd_cow': '#8a5a3c', 'd_bark': '#b08a58'}
+for k, v in DIO8.items():
+    PALETTE[k] = _lin(v)
+
+
+@contextmanager
+def placed(b, x, y, z=0.0, turn=0.0):
+    """Whatever is added inside is built round the origin (front toward -Y), then turned (degrees) and moved into place."""
+    old = set(b.bm.verts)
+    yield b
+    bmesh.ops.transform(b.bm, matrix=Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(turn), 4, 'Z'), verts=[v for v in b.bm.verts if v not in old])
+
+
+def gable(w, h, hr, steps, over=0.35):   # outline (x, z) of a stepped gable
+    pts = [(-w / 2 - over, 0), (-w / 2 - over, h)]
+    dz, dx = (hr - h + 0.9) / steps, (w / 2 + over) / (steps + 0.35)
+    x, z = -w / 2 - over, h
+    for i in range(steps):
+        z += dz
+        pts.append((x, z))
+        x += dx
+        pts.append((x, z))
+    pts = pts[:-1] + [(x, z), (x, z + 0.55)]
+    return pts + [(-px, pz) for px, pz in reversed(pts)]
+
+
+def dutch_house(b, r, w, d, h, wall, roof, front, steps=4, floors=1):
+    hr = h + w * 0.72
+    b.boxz(wall, -w / 2, w / 2, 0.25, d, 0, h)
+    b.prism(wall, [(-w / 2, h), (0, hr), (w / 2, h)], 0.3, d, axes='xzy')
+    for s in (-1, 1):   # the two slopes of the roof, a little proud of the walls
+        b.prism(roof, [(s * (w / 2 + 0.35), h - 0.25), (0, hr + 0.18), (0, hr - 0.1), (s * (w / 2 + 0.35), h - 0.55)][:: s], 0.3, d + 0.3, axes='xzy')
+    if steps:
+        b.prism(front, gable(w, h, hr, steps), 0.0, 0.42, axes='xzy')
+    else:
+        b.prism(front, [(-w / 2, 0), (-w / 2, h), (0, hr - 0.1), (w / 2, h), (w / 2, 0)], 0.05, 0.3, axes='xzy')
+    b.boxz('d_oak', -w * 0.3 - 0.5, -w * 0.3 + 0.5, -0.06, 0.02, 0, 2.1)   # door, windows with shutters
+    n = 1 if w < 5.6 else 2
+    for f in range(floors):
+        z = 0.9 + f * 2.7
+        for i in range(n):
+            x = w * (0.06 + 0.27 * i)
+            b.boxz('d_win', x - 0.45, x + 0.45, -0.07, 0.02, z, z + 1.25)
+            b.boxz('d_grn' if wall != 'd_wht' else 'd_red2', x + 0.48, x + 0.86, -0.09, 0.02, z, z + 1.25)
+    b.boxz('d_win', -0.4, 0.4, -0.07, 0.02, h + 0.5, h + 1.5)
+    b.boxz('d_rbrick', -0.45, 0.45, d - 1.6, d - 0.8, hr - 0.6, hr + 1.3)
+    b.boxz('d_fieldst2', -1.0, 1.0, -0.9, 0.0, 0, 0.28)                    # the stoop
+
+
+@model('galleon')
+def m_galleon():   # a 17th-century ship under short sail, about 34 m on deck; its flag takes a colour of its own
+    b = B('ship')
+    S = [(-16, 2.6, 6.8), (-13, 3.7, 6.0), (-7, 4.3, 4.3), (2, 4.4, 3.5), (9, 3.9, 3.9), (13.5, 2.4, 4.6), (16.5, 0.25, 5.3)]   # x, half width, rail height
+    rings = []
+    for x, w, z in S:
+        kx = 1 if x < 12 else 0.55
+        rings.append([b.bm.verts.new((x, y * w, zz)) for y, zz in ((-0.72 * kx, -1.2), (-1.0, 1.1), (-0.86, z), (0.86, z), (1.0, 1.1), (0.72 * kx, -1.2))])
+    for A, C in zip(rings, rings[1:]):
+        for k, m in ((0, 'd_oak'), (1, 'd_ochre'), (2, 'd_plank'), (3, 'd_ochre'), (4, 'd_oak')):
+            b.bm.faces.new([A[k], A[k + 1], C[k + 1], C[k]]).material_index = b._mi(m)
+    b.bm.faces.new(rings[0]).material_index = b._mi('d_oak')
+    for s in (-1, 1):   # wales and gunports
+        for (x0, w0, z0), (x1, w1, z1) in zip(S, S[1:]):
+            b.bar('d_oak', (x0, s * w0 * 1.0, 1.5), (x1, s * w1 * 1.0, 1.5), 0.3)
+            b.bar('d_oak', (x0, s * w0 * 0.88, z0), (x1, s * w1 * 0.88, z1), 0.3)
+        for i in range(7):
+            x = -10 + i * 3.1
+            w = 4.25 if x < 4 else 3.9
+            b.boxz('under', x - 0.4, x + 0.4, *sorted((s * (w - 0.3), s * (w + 0.12))), 1.9, 2.7)
+            b.bar('d_iron', (x, s * w, 2.2), (x, s * (w + 0.9), 2.2), 0.24)
+    b.boxz('d_ochre', -16.2, -15.9, -2.1, 2.1, 3.2, 7.4)                    # the painted stern
+    for y in (-1.3, 0, 1.3):
+        b.boxz('d_win', -16.3, -16.15, y - 0.45, y + 0.45, 4.2, 5.4)
+    b.boxz('d_plank', -15.6, -9.5, -2.8, 2.8, 5.6, 6.9)
+    b.bar('d_oak', (15, 0, 4.8), (23, 0, 8.2), 0.4)
+
+    def sail(x, z0, z1, w, belly):
+        n = 5
+        F = [(x + 0.35 + belly * math.sin(math.pi * (0.15 + 0.75 * i / n)), z0 + (z1 - z0) * i / n) for i in range(n + 1)]
+        b.prism('d_sail', F + [(px - 0.14, pz) for px, pz in reversed(F)], -w, w, axes='xzy')
+        b.bar('d_oak', (x + 0.3, -w - 0.5, z1), (x + 0.3, w + 0.5, z1), 0.22)
+    for x, mh, rows in ((-10.5, 19, ((9.5, 13.2, 3.4),)), (0, 28, ((8.2, 15.6, 6.2), (16.2, 22.4, 4.6))), (9.5, 24, ((8.0, 14.0, 5.4), (14.6, 19.8, 3.9)))):
+        b.cyl('d_oak', (x, 0, 3), (x, 0, mh), 0.34, 0.16, 6)
+        for z0, z1, w in rows:
+            sail(x, z0, z1, w, 1.5)
+        b.cyl('d_oak', (x, 0, rows[-1][1] + 0.6), (x, 0, rows[-1][1] + 1.3), 0.9, 0.8, 8)
+        for s in (-1, 1):
+            for dx in (-1.6, 0, 1.6):
+                b.bar('d_cable', (x, 0, mh * 0.72), (x + dx - 0.6, s * 3.8, 4.0), 0.06)
+        b.boxz('tint', x - 2.6, x, -0.05, 0.05, mh - 1.5, mh)               # pennants
+    b.bar('d_cable', (9.5, 0, 22), (22.5, 0, 8.1), 0.06)
+    b.bar('d_cable', (0, 0, 26), (9.5, 0, 12), 0.06)
+    b.cyl('d_oak', (-16, 0, 7), (-17.4, 0, 12.5), 0.14, 0.1, 5)
+    b.boxz('tint', -21.6, -17.2, -0.06, 0.06, 9.6, 12.4)                    # the ensign at the stern
+    b.done()
+
+
+@model('millsail')
+def m_millsail():   # a windmill's four sails, turning about the X axis at the origin; 9 m arms
+    b = B('sails')
+    b.cyl('d_oak', (-0.6, 0, 0), (0.6, 0, 0), 0.45, 0.35, 8)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.3
+        u = Vector((0, math.cos(a), math.sin(a)))
+        v = Vector((0, -math.sin(a), math.cos(a)))
+        o = Vector((0.4, 0, 0))
+        b.bar('d_oak', o, o + u * 9.4, 0.3)
+        for j in range(9):
+            p = o + u * (1.8 + j * 0.92)
+            b.bar('d_timb', p, p + v * 1.9, 0.12)
+        b.bar('d_timb', o + u * 1.8 + v * 1.9, o + u * 9.2 + v * 1.9, 0.12)
+        c = o + u * 5.5 + v * 0.95 + Vector((0.08, 0, 0))
+        M = Matrix.Translation(c) @ Matrix.Rotation(a, 4, 'X') @ Matrix.Diagonal((0.05, 7.4, 1.75, 1))
+        b._tag(bmesh.ops.create_cube(b.bm, size=1.0, matrix=M)['verts'], 'd_sail')
+    b.done()
+
+
+@model('canoe')
+def m_canoe():   # a Lenape dugout canoe with two paddlers, about 8 m
+    b = B('canoe')
+    b.prism('d_bark', [(-4, 0.55), (-3.2, 0.05), (3.2, 0.05), (4, 0.55), (3.3, 0.6), (-3.3, 0.6)], -0.42, 0.42, axes='xzy')
+    b.boxz('under', -3.1, 3.1, -0.3, 0.3, 0.55, 0.62)
+    for x, c in ((-1.8, 'd_bark'), (1.6, 'd_cow')):
+        b.cyl(c, (x, 0, 0.6), (x, 0, 1.25), 0.27, 0.2, 6)
+        b.sphere('d_cow', (x, 0, 1.45), 0.15, 6, 4)
+        b.bar('d_oak', (x + 0.5, 0.75, 0.2), (x + 0.2, -0.1, 1.5), 0.07)
+    b.done()
+
+
+@model('cow')
+def m_cow():
+    b = B('cow')
+    b.boxz('tint', -0.95, 0.7, -0.35, 0.35, 0.75, 1.4)
+    b.boxz('tint', 0.6, 1.25, -0.18, 0.18, 1.1, 1.62)
+    for x in (-0.75, 0.5):
+        for y in (-0.24, 0.24):
+            b.boxz('legs', x - 0.08, x + 0.08, y - 0.08, y + 0.08, 0, 0.8)
+    b.bar('d_wht', (0.95, -0.3, 1.75), (0.95, 0.3, 1.75), 0.07)
+    b.done()
+
+
+@model('dio_dutch')
+def m_dio_dutch():
+    """New Amsterdam as it looked about 1660, squeezed onto one stand and seen from the East River. X runs along the waterfront
+    (Pearl Street) from the harbour, at the left, to the wall at the right; Y runs inland to the Hudson. Ground is Z = 0."""
+    import random
+    r = random.Random(1660)
+    X0, X1, Y0, Y1, BOT, SEA = -140.0, 168.0, -62.0, 118.0, -8.0, -2.0
+    sm = lambda a, b, t: (lambda q: q * q * (3 - 2 * q))(max(0.0, min(1.0, (t - a) / (b - a))))
+    CAN = (36.0, 44.0, 84.0)                                                # the canal: x from, x to, its inland end
+    FX, FY = -76.0, 50.0                                                    # the fort's centre
+    WALL = 140.0
+
+    def ground(x, y):
+        front = y - (-9.0 + 2.2 * math.sin(x * 0.07)) if x < -16 else (y + 7.0) * 2.4
+        left = x - (-125.0 + 5 * math.sin(y * 0.06))
+        back = (106.0 + 4 * math.sin(x * 0.05) - y)
+        d = min(front, left, back)
+        z = -3.4 * (1 - sm(-7, 9, d))
+        if CAN[0] < x < CAN[1] and y < CAN[2]:
+            z = min(z, -3.2)
+        return z
+
+    def mat(x, y):
+        z = ground(x, y)
+        if z < -0.7:
+            return 'd_shore'
+        if CAN[0] - 7 < x < CAN[1] + 7 and y < CAN[2] + 6:
+            return 'd_path'
+        if x > WALL + 2:
+            return 'd_past' if (int(x / 12) + int(y / 15)) % 2 else 'd_past2'
+        if -44 < x and (-5 < y < 4 or 31 < y < 38 and x > -30 or 60 < y < 66 and x > -30 or 85 < y < 94) or WALL - 9 < x <= WALL + 2:
+            return 'd_path'
+        if -46 < x < -26 and 4 <= y < 92:
+            return 'd_path'
+        if x < -40:
+            return 'd_past' if (int(x / 9) + int(y / 11)) % 2 else 'd_past2'
+        return 'd_gsoil' if (int(x / 8) + int(y / 8)) % 4 == 0 else 'd_past'
+
+    base = B('base')
+    st = 4.0
+    nx, ny = int(round((X1 - X0) / st)), int(round((Y1 - Y0) / st))
+    G = [[base.bm.verts.new((X0 + i * st, Y0 + j * st, ground(X0 + i * st, Y0 + j * st))) for j in range(ny + 1)] for i in range(nx + 1)]
+    for i in range(nx):
+        for j in range(ny):
+            x, y = X0 + (i + 0.5) * st, Y0 + (j + 0.5) * st
+            base.bm.faces.new([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]]).material_index = base._mi(mat(x, y))
+    for (xa, ya, xb, yb, n) in ((X0, Y0, X1, Y0, nx), (X1, Y0, X1, Y1, ny), (X1, Y1, X0, Y1, nx), (X0, Y1, X0, Y0, ny)):
+        for k in range(n):
+            p, q = (xa + (xb - xa) * k / n, ya + (yb - ya) * k / n), (xa + (xb - xa) * (k + 1) / n, ya + (yb - ya) * (k + 1) / n)
+            quad(base, 'd_soil', [(p[0], p[1], BOT + 2.4), (q[0], q[1], BOT + 2.4), (q[0], q[1], ground(*q)), (p[0], p[1], ground(*p))])
+            quad(base, 'd_schist', [(p[0], p[1], BOT), (q[0], q[1], BOT), (q[0], q[1], BOT + 2.4), (p[0], p[1], BOT + 2.4)])
+    quad(base, 'd_schist2', [(X0, Y0, BOT), (X1, Y0, BOT), (X1, Y1, BOT), (X0, Y1, BOT)])
+    base.done()
+    wa = B('water')
+    wa.boxz('d_bay', X0 + 0.05, X1 - 0.05, Y0 + 0.05, -3.0, SEA - 1.2, SEA)
+    wa.boxz('d_bay', X0 + 0.05, -112, -3.0, Y1 - 0.05, SEA - 1.2, SEA)
+    wa.boxz('d_bay', -112, X1 - 0.05, 98, Y1 - 0.05, SEA - 1.2, SEA)
+    for k in range(120):
+        x, y = r.uniform(X0 + 4, X1 - 16), r.uniform(Y0 + 2, -14)
+        L = r.uniform(4, 13)
+        wa.boxz('d_bay2', x, x + L, y, y + 0.35, SEA, SEA + 0.03)
+    for k in range(26):
+        y = r.uniform(-8, Y1 - 4)
+        x = r.uniform(X0 + 2, -129)
+        wa.boxz('d_bay2', x, x + r.uniform(3, 7), y, y + 0.35, SEA, SEA + 0.03)
+    wa.done()
+
+    # ---- the canal down the middle of town (now Broad Street), with its plank sides and bridges; filled in 1676
+    cn = B('cn_canal')
+    cn.boxz('d_bay', CAN[0], CAN[1], -8, CAN[2] - 1, SEA - 0.8, SEA)
+    for x in (CAN[0] + 0.2, CAN[1] - 0.2):
+        cn.boxz('d_pal2', x - 0.2, x + 0.2, -7, CAN[2], -3.2, 0.25)
+        for i in range(22):
+            cn.boxz('d_pal', x - 0.32, x + 0.32, -6 + i * 4.1, -5.55 + i * 4.1, -3.2, 0.7)
+    cn.boxz('d_pal2', CAN[0], CAN[1], CAN[2] - 1.2, CAN[2] - 0.8, -3.2, 0.3)
+    for y, w in ((0.0, 3.4), (34.5, 2.6), (63.0, 2.6)):                     # three bridges, humped so boats can pass
+        n = 10
+        for i in range(n):
+            xa, xb = CAN[0] - 2 + 12 * i / n, CAN[0] - 2 + 12 * (i + 1) / n
+            z = 1.7 * math.sin(math.pi * (i + 0.5) / n) + 0.12
+            cn.boxz('d_plank', xa, xb + 0.05, y - w / 2, y + w / 2, z - 0.22, z)
+        for s in (-1, 1):
+            for i in range(6):
+                x = CAN[0] - 1.4 + 10.8 * i / 5
+                z = 1.7 * math.sin(math.pi * (i + 0.12) / 5.24)
+                cn.bar('d_wht', (x, y + s * w / 2, z), (x, y + s * w / 2, z + 1.0), 0.14)
+            P = [(CAN[0] - 1.4 + 10.8 * i / 10, y + s * w / 2, 1.7 * math.sin(math.pi * (i + 0.24) / 10.48) + 1.0) for i in range(11)]
+            for p, q in zip(P, P[1:]):
+                cn.bar('d_wht', p, q, 0.14)
+    for x, y, a in ((40.3, 14, 88), (39.4, 48, 92), (41.0, 74, 86), (38.6, 24, 90)):   # rowing boats
+        with placed(cn, x, y, SEA, a):
+            cn.prism('d_oak', [(-2.4, 0), (-2.0, -0.8), (1.4, -0.8), (2.6, 0), (1.4, 0.8), (-2.0, 0.8)], -0.1, 0.55, axes='xyz')
+            cn.boxz('d_plank', -1.8, 1.5, -0.55, 0.55, 0.5, 0.57)
+    cn.done()
+    cf = B('cf_street')
+    cf.boxz('d_path', CAN[0], CAN[1], -7.5, CAN[2], -0.6, 0.03)
+    cf.boxz('d_fieldst', CAN[0] + 2.2, CAN[1] - 2.2, -7.5, CAN[2], 0.02, 0.07)
+    cf.boxz('d_pal2', CAN[0] - 0.2, CAN[1] + 0.2, -7.9, -7.4, -3.2, 0.3)
+    cf.done()
+
+    # ---- Fort Amsterdam: earth walls with a bastion at each corner
+    ft = B('fort')
+    a, f, t = 29.0, 11.0, 15.0
+    tr = []
+    for sx, sy in ((1, -1), (1, 1), (-1, 1), (-1, -1)):
+        q = [(a - f, -a), (a - f + 2.0, -a - 7.5), (a + t, -a - t), (a + 7.5, -a + f - 2.0), (a, -a + f)]
+        k = [(1, -1), (1, 1), (-1, 1), (-1, -1)].index((sx, sy))
+        for x, y in q:
+            for _ in range(k):
+                x, y = -y, x
+            tr.append((x, y))
+    lo, hi = offset_poly(tr, 1.9), tr
+    inn = [(-a + 6, -a + 6), (a - 6, -a + 6), (a - 6, a - 6), (-a + 6, a - 6)]
+    H = 5.6
+    with placed(ft, FX, FY, 0, 0):
+        V0 = [ft.bm.verts.new((x, y, -0.4)) for x, y in lo]
+        V1 = [ft.bm.verts.new((x, y, H)) for x, y in hi]
+        I1 = [ft.bm.verts.new((x, y, H)) for x, y in inn]
+        I0 = [ft.bm.verts.new((x * 0.94, y * 0.94, 0.1)) for x, y in inn]
+        n = len(tr)
+        for i in range(n):
+            ft.bm.faces.new([V0[i], V0[(i + 1) % n], V1[(i + 1) % n], V1[i]]).material_index = ft._mi('d_ramp2' if i % 2 else 'd_ramp')
+        for i in range(4):
+            ft.bm.faces.new([I1[i], I1[(i + 1) % 4], I0[(i + 1) % 4], I0[i]]).material_index = ft._mi('d_ramp2')
+        ft.bm.faces.new(I0).material_index = ft._mi('d_path')
+        ed = [ft.bm.edges.get((V1[i], V1[(i + 1) % n])) for i in range(n)] + [ft.bm.edges.get((I1[i], I1[(i + 1) % 4])) for i in range(4)]
+        g = bmesh.ops.triangle_fill(ft.bm, use_beauty=True, edges=ed)
+        for fc in g['geom']:
+            if isinstance(fc, bmesh.types.BMFace):
+                fc.material_index = ft._mi('d_ramp')
+        for (xa, ya), (xb, yb) in zip(tr, tr[1:] + tr[:1]):                  # a timber breastwork along the top
+            L = math.hypot(xb - xa, yb - ya)
+            m = max(1, int(L / 1.1))
+            for i in range(m):
+                x, y = xa + (xb - xa) * (i + 0.5) / m, ya + (yb - ya) * (i + 0.5) / m
+                ft.box('d_pal', x * 0.985, y * 0.985, H + 0.45, L / m * 0.86, 0.22, 0.95, math.atan2(yb - ya, xb - xa))
+        for sx in (-1, 1):                                                   # guns on the bastions
+            for sy in (-1, 1):
+                for k in range(3):
+                    x, y = sx * (a + 6.5 - k * 3.4), sy * (a + 1.5 + k * 2.4)
+                    ang = math.atan2(sy * 1.0, sx * (1.0 - 0.8 * k))
+                    ft.box('d_oak', x, y, H + 0.45, 1.8, 0.8, 0.5, ang)
+                    c, s = math.cos(ang), math.sin(ang)
+                    ft.cyl('d_iron', (x - c * 1.0, y - s * 1.0, H + 0.95), (x + c * 1.7, y + s * 1.7, H + 1.05), 0.26, 0.19, 8)
+        ft.boxz('d_timb', a - 7, a + 0.6, -3.2, 3.2, 0, H + 1.4)             # the gate toward Broadway
+        ft.boxz('under', a + 0.5, a + 2.1, -1.8, 1.8, 0, 3.8)
+        ft.boxz('d_rooft2', a - 7.4, a + 1.0, -3.6, 3.6, H + 1.4, H + 1.8)
+        with placed(ft, 9.0, -9.5, 0.1, 0):                                  # the stone church of 1642 with its double roof
+            ft.boxz('d_fieldst', -11, 11, -8.2, 8.2, 0, 5.6)
+            for yy in (-4.1, 4.1):
+                ft.prism('d_fieldst2', [(yy - 4.1, 5.6), (yy, 12.2), (yy + 4.1, 5.6)], -11, 11, axes='yzx')
+                for s in (-1, 1):
+                    ft.prism('d_rslate', [(yy + s * 4.4, 5.3), (yy, 12.5), (yy, 12.1), (yy + s * 4.4, 4.9)][:: -s], -11.3, 11.3, axes='yzx')
+            for i in range(4):
+                for s in (-1, 1):
+                    ft.boxz('d_win', -8.6 + i * 5.2, -6.9 + i * 5.2, *sorted((s * 8.2, s * 8.32)), 1.4, 4.6)
+            for yy in (-4.1, 4.1):
+                ft.boxz('d_win', 11.0, 11.12, yy - 1.1, yy + 1.1, 1.8, 5.4)
+            ft.boxz('d_wht', -10.4, -7.0, -1.7, 1.7, 9.0, 14.0)
+            ft.lathe('d_rslate', [(2.7, 14.0), (0.2, 20.5)], 4, -8.7, 0, 1, 1, math.pi / 4)
+            ft.sphere('d_gold', (-8.7, 0, 20.9), 0.35, 6, 4)
+            ft.boxz('d_gold', -9.5, -7.9, -0.06, 0.06, 21.2, 21.8)
+        with placed(ft, -13.5, 6.0, 0.1, 90):                                # the director's house
+            ft.boxz('d_rbrick', -12, 12, -4, 4, 0, 6.6)
+            for s in (-1, 1):
+                ft.prism('d_rooft', [(s * 4.4, 6.3), (0, 11.6), (0, 11.2), (s * 4.4, 5.9)][:: -s], -12, 12, axes='yzx')
+            for x0, x1 in ((-12.5, -12.0), (12.0, 12.5)):
+                ft.prism('d_ybrick', gable(8.0, 6.6, 11.4, 4), x0, x1, axes='yzx')
+            for i in range(6):
+                for z in (1.0, 4.0):
+                    for s in (-1, 1):
+                        ft.boxz('d_win', -10.4 + i * 3.8, -9.2 + i * 3.8, *sorted((s * 4.0, s * 4.1)), z, z + 1.7)
+            for x in (-7, 7):
+                ft.boxz('d_rbrick', x - 0.6, x + 0.6, -0.5, 0.5, 10.8, 13.0)
+        with placed(ft, 6.0, 15.5, 0.1, 0):                                  # barracks
+            ft.boxz('d_timb', -13, 13, -3, 3, 0, 3.4)
+            for s in (-1, 1):
+                ft.prism('d_thatch', [(s * 3.5, 3.1), (0, 7.0), (0, 6.6), (s * 3.5, 2.7)][:: -s], -13.3, 13.3, axes='yzx')
+            for i in range(7):
+                ft.boxz('d_win', -11.5 + i * 3.8, -10.5 + i * 3.8, -3.08, -3.0, 1.2, 2.3)
+    ft.cyl('d_wht', (FX - 31, FY - 31, H), (FX - 31, FY - 31, H + 21), 0.26, 0.16, 8)   # the great flagstaff on the corner bastion
+    ft.sphere('d_gold', (FX - 31, FY - 31, H + 21.3), 0.4, 6, 4)
+    ft.done()
+
+    def flag(name, stripes):
+        b = B(name)
+        x0, y0, z0 = FX - 31, FY - 31, H + 14.4
+        n = 8
+        for i in range(n):
+            xa, xb = x0 - 0.2 - 10.0 * i / n, x0 - 0.2 - 10.0 * (i + 1) / n
+            wy = lambda q: 0.7 * math.sin(q * 0.75)
+            for m, u0, u1 in stripes:
+                za, zb = z0 + 6.4 * u0, z0 + 6.4 * u1
+                quad(b, m, [(xa, y0 + wy(i), za), (xb, y0 + wy(i + 1), za), (xb, y0 + wy(i + 1), zb), (xa, y0 + wy(i), zb)])
+        b.done()
+    flag('f1_dutch', [('d_blue', 0, 1 / 3), ('d_white', 1 / 3, 2 / 3), ('d_orange', 2 / 3, 1)])
+    flag('f2_english', [('d_white', 0, 0.38), ('d_red', 0.38, 0.62), ('d_white', 0.62, 1)])
+
+    # ---- the windmill by the fort
+    wm = B('windmill')
+    mx, my = -106.0, 92.0
+    for a1 in range(4):
+        c, s = math.cos(a1 * math.pi / 2), math.sin(a1 * math.pi / 2)
+        wm.bar('d_oak', (mx + c * 3.6, my + s * 3.6, 0), (mx, my, 5.2), 0.5)
+    wm.cyl('d_oak', (mx, my, 0), (mx, my, 6), 0.55, 0.5, 8)
+    with placed(wm, mx, my, 5.0, -52):
+        wm.boxz('d_timb', -3.2, 3.2, -2.5, 2.5, 0, 7.4)
+        wm.prism('d_thatch', [(-2.9, 7.2), (-2.3, 9.2), (0, 10.6), (2.3, 9.2), (2.9, 7.2)], -3.5, 3.5, axes='yzx')
+        for z in (1.6, 4.4):
+            wm.boxz('d_win', 0.6, 1.5, -2.58, -2.5, z, z + 1.2)
+        wm.bar('d_oak', (-3, 0, 0.6), (-9.5, 0, -4.6), 0.34)                 # the tail pole that turns it to the wind
+        for i in range(10):
+            wm.boxz('d_timb', -3.6 - i * 0.55, -3.1 - i * 0.55, -0.9, 0.9, -0.4 - i * 0.46, -0.25 - i * 0.46)
+        wm.bar('d_oak', (2.8, 0, 7.6), (4.4, 0, 7.9), 0.5)
+    wm.done()
+
+    # ---- houses with stepped gables along the streets
+    hs = B('houses')
+    hb = B('houses2')
+    WALLS = [('d_ybrick', 'd_ybrick'), ('d_rbrick', 'd_ybrick'), ('d_timb', 'd_rbrick'), ('d_wht', 'd_wht'), ('d_timb', 'd_timb'), ('d_rbrick', 'd_rbrick'), ('d_ybrick', 'd_rbrick')]
+    ROOFS = ['d_rooft', 'd_rooft', 'd_rooft2', 'd_rooft2', 'd_thatch', 'd_rslate']
+    count = 0
+
+    def row(b, x, y, dx, dy, length, turn, gap=(0.6, 2.6), big=0.3):
+        nonlocal count
+        s = 0.0
+        while s < length - 4.4:
+            w = r.uniform(4.8, 6.6) if r.random() > big else r.uniform(6.6, 7.8)
+            if s + w > length:
+                break
+            two = r.random() < big + 0.15
+            wall, front = r.choice(WALLS)
+            roof = r.choice(ROOFS)
+            with placed(b, x + dx * (s + w / 2), y + dy * (s + w / 2), 0, turn):
+                dutch_house(b, r, w, r.uniform(7.5, 10.5), 5.4 if two else 3.0, wall, roof, front, 0 if wall == 'd_timb' and front == 'd_timb' else r.choice((4, 4, 5)), 2 if two else 1)
+            count += 1
+            s += w + r.uniform(*gap)
+    row(hs, -20, 5, 1, 0, 48, 0, big=0.45)                                   # Pearl Street, facing the river
+    row(hs, 52, 5, 1, 0, 36, 0, big=0.5)
+    row(hs, 113, 5, 1, 0, 18, 0)
+    row(hs, 28, 18, 0, 1, 12, 90)                                            # along the canal
+    row(hs, 28, 41, 0, 1, 18, 90, big=0.5)
+    row(hs, 28, 69, 0, 1, 14, 90)
+    row(hs, 52, 30, 0, -1, 12, -90)
+    row(hs, 52, 59, 0, -1, 18, -90, big=0.5)
+    row(hs, 52, 83, 0, -1, 14, -90)
+    row(hb, -18, 39, 1, 0, 34, 0)                                            # Stone Street and the streets behind
+    row(hb, 64, 39, 1, 0, 62, 0)
+    row(hb, 16, 30, -1, 0, 34, 180, (1.0, 5.0))
+    row(hb, 126, 30, -1, 0, 60, 180, (1.0, 6.0))
+    row(hb, -18, 67, 1, 0, 34, 0, (1.5, 8.0))
+    row(hb, 64, 67, 1, 0, 62, 0, (1.5, 9.0))
+    row(hb, 16, 59, -1, 0, 32, 180, (3.0, 9.0))
+    row(hb, 126, 59, -1, 0, 60, 180, (3.0, 11.0))
+    row(hb, -14, 95, 1, 0, 140, 0, (4.0, 16.0))                              # Broadway
+    row(hb, 126, 84, -1, 0, 70, 180, (5.0, 14.0))
+    row(hb, 20, 84, -1, 0, 34, 180, (3.0, 9.0))
+    print('houses', count)
+    with placed(hs, 100, 6, 0, 0):                                           # the Stadt Huys: City Hall, once the City Tavern
+        hs.boxz('d_fieldst', -8.6, 8.6, 0, 11, 0, 9.6)
+        for s in (-1, 1):
+            hs.prism('d_rooft', [(5.5 + s * 6.0, 9.2), (5.5, 18.0), (5.5, 17.5), (5.5 + s * 6.0, 8.7)][:: -s], -8.4, 8.4, axes='yzx')
+        for x0, x1 in ((-9.1, -8.5), (8.5, 9.1)):
+            hs.prism('d_ybrick', [(y + 5.5, z) for y, z in gable(11.0, 9.6, 17.6, 6)], x0, x1, axes='yzx')
+            for zz, yy in ((1.4, 2.2), (1.4, 8.0), (4.4, 2.2), (4.4, 8.0), (7.2, 2.2), (7.2, 8.0), (10.6, 4.2), (10.6, 6.8), (13.4, 5.5)):
+                hs.boxz('d_win', *((x0 - 0.08, x0) if x0 < 0 else (x1, x1 + 0.08)), yy - 0.5, yy + 0.5, zz, zz + 1.4)
+        for f in range(3):
+            for i in range(6):
+                if not (f == 0 and i in (2, 3)):
+                    hs.boxz('d_win', -7.4 + i * 2.7, -6.3 + i * 2.7, -0.1, 0.0, 1.3 + f * 2.9, 3.0 + f * 2.9)
+                    hs.boxz('d_red2', -6.25 + i * 2.7, -5.85 + i * 2.7, -0.12, 0.0, 1.3 + f * 2.9, 3.0 + f * 2.9)
+        hs.boxz('d_oak', -1.2, 1.2, -0.12, 0.0, 0.5, 3.2)
+        for k in range(4):
+            hs.boxz('d_fieldst2', -2.6 + k * 0.3, 2.6 - k * 0.3, -2.4 + k * 0.6, 0, 0.0, 0.14 * (k + 1))
+        for x in (-4.6, 4.6):                                                # dormers
+            hs.boxz('d_ybrick', x - 1.1, x + 1.1, 0.4, 3.6, 9.6, 12.4)
+            hs.prism('d_rooft2', [(x - 1.4, 12.3), (x, 13.8), (x + 1.4, 12.3)], 0.2, 4.6, axes='xzy')
+            hs.boxz('d_win', x - 0.5, x + 0.5, 0.3, 0.4, 10.3, 11.9)
+        hs.boxz('d_wht', -1.3, 1.3, 4.2, 6.8, 17.2, 19.6)                    # the bell cupola
+        for a1 in (-1.1, 1.1):
+            for c1 in (4.4, 6.6):
+                hs.bar('d_wht', (a1, c1, 19.6), (a1, c1, 21.6), 0.24)
+        hs.lathe('d_rslate', [(2.2, 21.6), (1.4, 22.6), (0.15, 24.8)], 8, 0, 5.5)
+        hs.sphere('d_gold', (0, 5.5, 20.7), 0.6, 8, 6)
+        for x in (-7.6, 7.6):
+            hs.boxz('d_rbrick', x - 0.7, x + 0.7, 5.0, 6.2, 17.4, 20.0)
+    hs.done()
+    hb.done()
+
+    # ---- the waterfront: plank bulkhead, half-moon battery, pier, crane
+    wf = B('waterfront')
+    for i in range(int((132 + 16) / 1.0)):
+        x = -16 + i
+        if CAN[0] < x < CAN[1]:
+            continue
+        wf.boxz('d_pal' if i % 3 else 'd_pal2', x, x + 0.94, -7.6, -7.25, -3.4, 0.3 + 0.12 * (i % 2))
+        if i % 5 == 0:
+            wf.boxz('d_pal2', x, x + 0.4, -8.0, -7.6, -3.4, 0.7)
+    for k in range(15):                                                      # a little gun platform in front of City Hall
+        a1 = math.pi + math.pi * k / 14
+        wf.box('d_pal', 100 + 11 * math.cos(a1), -7.4 + 8.0 * math.sin(a1), -1.2, 2.0, 0.4, 3.6, a1 + math.pi / 2)
+    wf.prism('d_path', [(100 + 10.7 * math.cos(math.pi + math.pi * k / 14), -7.4 + 7.7 * math.sin(math.pi + math.pi * k / 14)) for k in range(15)], -2.4, 0.05, axes='xyz')
+    for a1 in (-2.2, -math.pi / 2, -0.95):
+        x, y = 100 + 6.6 * math.cos(a1), -7.4 + 5.0 * math.sin(a1)
+        wf.box('d_oak', x, y, 0.45, 1.8, 0.8, 0.5, a1)
+        wf.cyl('d_iron', (x - math.cos(a1), y - math.sin(a1), 0.95), (x + 1.7 * math.cos(a1), y + 1.7 * math.sin(a1), 1.05), 0.26, 0.19, 8)
+    wf.boxz('d_plank', 2, 8, -34, -7, -0.35, -0.05)                           # the pier
+    for i in range(7):
+        for x in (2.4, 7.6):
+            wf.cyl('d_pal2', (x, -33.4 + i * 4.3, -3.6), (x, -33.4 + i * 4.3, 0.5), 0.3, None, 6)
+    wf.cyl('d_oak', (5, -30, 0), (5, -30, 6.2), 0.36, 0.26, 6)                 # a crane, barrels and bales
+    wf.bar('d_oak', (5, -30, 5.8), (10.4, -30, 8.4), 0.34)
+    wf.bar('d_cable', (10.3, -30, 8.3), (10.3, -30, 3.0), 0.09)
+    wf.boxz('d_wood', 9.6, 11.0, -30.7, -29.3, 1.8, 3.0)
+    for k in range(22):
+        x, y = r.uniform(2.8, 7.2), r.uniform(-28, -9)
+        wf.cyl('d_wood', (x, y, -0.05), (x, y, 0.95), 0.38, 0.34, 8) if k % 3 else wf.box('d_aw4', x, y, 0.35, 1.1, 0.8, 0.8, r.uniform(0, 3))
+    for k in range(26):
+        x, y = r.choice((r.uniform(-14, 34), r.uniform(46, 86))), r.uniform(-6.6, -4.6)
+        wf.cyl('d_wood', (x, y, 0), (x, y, 1.0), 0.38, 0.34, 8)
+    for x, y, a1 in ((-6, -13, 12), (18, -12, -8), (58, -14, 20), (76, -12, 4), (-60, -14, 30), (118, -13, -12)):   # boats pulled up or tied alongside
+        with placed(wf, x, y, SEA, a1):
+            wf.prism('d_oak', [(-2.8, 0), (-2.3, -0.95), (1.6, -0.95), (3.0, 0), (1.6, 0.95), (-2.3, 0.95)], -0.1, 0.6, axes='xyz')
+            wf.boxz('d_plank', -2.0, 1.7, -0.6, 0.6, 0.55, 0.62)
+    wf.done()
+
+    # ---- the wall (Wall Street), with its two gates and five bastions
+    wl = B('wall')
+    y0, y1 = -6.0, 104.0
+    n = int((y1 - y0) / 0.62)
+    for i in range(n):
+        y = y0 + (i + 0.5) * (y1 - y0) / n
+        if 0.0 < y < 4.6 or 86 < y < 92:
+            continue
+        wl.boxz('d_pal' if i % 4 else 'd_pal2', WALL - 0.16, WALL + 0.16, y - 0.29, y + 0.29, -0.4, 2.75 + 0.1 * (i % 2))
+    for ya, yb in ((y0, -0.2), (4.8, 85.8), (92.2, y1)):
+        wl.prism('d_ramp', [(WALL - 4.2, -0.1), (WALL - 1.6, 1.5), (WALL - 0.2, 1.5), (WALL - 0.2, -0.1)], ya, yb, axes='xzy')
+        wl.boxz('d_pal2', WALL + 0.16, WALL + 0.32, ya, yb, 1.9, 2.15)
+    wl.prism('d_gsoil', [(WALL + 1.6, 0.02), (WALL + 3.0, -0.6), (WALL + 5.0, -0.6), (WALL + 6.4, 0.02), (WALL + 6.4, 0.12), (WALL + 1.6, 0.12)], 6, 85, axes='xzy')
+    for y in (14, 32, 50, 68, 98):
+        wl.prism('d_ramp', [(WALL - 0.5, y - 4.4), (WALL + 7.5, y - 4.4), (WALL + 9.6, y), (WALL + 7.5, y + 4.4), (WALL - 0.5, y + 4.4)], -0.2, 1.9, axes='xyz')
+        for (xa, ya), (xb, yb) in zip([(0, -4.6), (7.7, -4.6), (9.9, 0), (7.7, 4.6)], [(7.7, -4.6), (9.9, 0), (7.7, 4.6), (0, 4.6)]):
+            L = math.hypot(xb - xa, yb - ya)
+            m = int(L / 0.62)
+            for i in range(m):
+                q = (i + 0.5) / m
+                wl.box('d_pal', WALL + xa + (xb - xa) * q, y + ya + (yb - ya) * q, 1.5, 0.56, 0.24, 3.4, math.atan2(yb - ya, xb - xa))
+        wl.box('d_oak', WALL + 5.6, y, 2.3, 1.8, 0.8, 0.5)
+        wl.cyl('d_iron', (WALL + 4.6, y, 2.8), (WALL + 8.4, y, 2.95), 0.26, 0.19, 8)
+    for y, big in ((2.3, True), (89.0, False)):                                # Water Gate and Land Gate
+        for d in (-2.7, 2.7):
+            wl.boxz('d_oak', WALL - 0.5, WALL + 0.5, y + d - 0.4, y + d + 0.4, 0, 5.2 if big else 4.4)
+        wl.boxz('d_oak', WALL - 0.6, WALL + 0.6, y - 3.4, y + 3.4, 4.5 if big else 3.8, 5.2 if big else 4.4)
+        if big:
+            wl.prism('d_rooft2', [(y - 3.8, 5.2), (y, 7.6), (y + 3.8, 5.2)], WALL - 1.6, WALL + 1.6, axes='yzx')
+        for d in (-1, 1):
+            wl.box('d_pal2', WALL + 1.2, y + d * 2.3, 1.9, 2.3, 0.2, 3.6, d * 0.9)
+    wl.done()
+
+    # ---- gardens, orchards, fences, and the farmland beyond the wall
+    gd = B('gardens')
+
+    def garden(x0, x1, y0, y1):
+        gd.boxz('d_gsoil', x0, x1, y0, y1, 0.0, 0.05)
+        kind = r.random()
+        if kind < 0.45:                                                       # rows of cabbages
+            nx1, ny1 = int((x1 - x0) / 1.7), int((y1 - y0) / 1.6)
+            for i in range(nx1):
+                for j in range(ny1):
+                    gd.ico('d_gard' if (i + j) % 2 else 'd_gard2', (x0 + 0.9 + i * 1.7, y0 + 0.8 + j * 1.6, 0.2), 0.45, 1, 1, 1, 0.7)
+        elif kind < 0.75:                                                     # a formal Dutch garden: four beds round a path
+            mx1, my1 = (x0 + x1) / 2, (y0 + y1) / 2
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    xa, xb = sorted((mx1 + sx * 0.8, mx1 + sx * ((x1 - x0) / 2 - 0.7)))
+                    ya, yb = sorted((my1 + sy * 0.8, my1 + sy * ((y1 - y0) / 2 - 0.7)))
+                    gd.boxz('d_gard', xa, xb, ya, yb, 0, 0.55)
+                    gd.boxz(r.choice(('d_ochre', 'd_red2', 'd_gard2', 'd_wht')), xa + 0.5, xb - 0.5, ya + 0.5, yb - 0.5, 0.4, 0.68)
+            gd.ico('d_leaf3', (mx1, my1, 1.2), 1.0, 1)
+        else:                                                                 # fruit trees
+            for i in range(int((x1 - x0) / 4.6)):
+                for j in range(int((y1 - y0) / 4.6)):
+                    tree(gd, x0 + 2.4 + i * 4.6, y0 + 2.4 + j * 4.6, 0, r.uniform(3.6, 4.6), 'd_leaf2', 1.5)
+        for xa, ya, xb, yb in ((x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)):
+            L = math.hypot(xb - xa, yb - ya)
+            m = max(2, int(L / 2.2))
+            for i in range(m):
+                gd.boxz('d_pal', xa + (xb - xa) * i / m - 0.08, xa + (xb - xa) * i / m + 0.08, ya + (yb - ya) * i / m - 0.08, ya + (yb - ya) * i / m + 0.08, 0, 1.0)
+            gd.bar('d_pal', (xa, ya, 0.8), (xb, yb, 0.8), 0.1)
+    for x0, x1, y0, y1 in ((-18, -6, 17, 20.5), (-4, 8, 17, 20.5), (66, 78, 17, 20), (80, 90, 17, 20), (112, 124, 16, 20), (-17, -5, 50.5, 56), (-3, 10, 50.5, 55), (68, 82, 50.5, 57), (86, 100, 50.5, 57), (104, 120, 50.5, 57),
+                           (-16, -4, 78, 83), (62, 74, 78, 83), (92, 106, 78, 82), (110, 124, 78, 83), (-32, -20, 97, 104), (6, 18, 105.5, 105.6)):
+        if y1 - y0 > 2:
+            garden(x0, x1, y0, y1)
+    for x0, x1, y0, y1 in ((146.5, 158, 8, 28), (150, 166, 34, 52), (149, 165, 58, 80)):
+        garden(x0 + 5, min(x1 + 2, 166.5), y0, y1)
+    for k in range(40):
+        x, y = r.choice(((r.uniform(151, 166), r.uniform(-4, 102)), (r.uniform(-122, -112), r.uniform(6, 80)), (r.uniform(-60, -20), r.uniform(94, 103)), (r.uniform(-124, -50), r.uniform(-3, 4))))
+        if ground(x, y) > -0.3:
+            tree(gd, x, y, 0, r.uniform(6, 10), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(1.9, 3.0))
+    for x, y in ((-36, 26), (-32, 22), (-38, 62), (-28, 70), (-34, 78)):       # market stalls outside the fort gate
+        gd.boxz('d_wood', x - 1.6, x + 1.6, y - 0.8, y + 0.8, 0.8, 0.95)
+        for a1 in (-1.5, 1.5):
+            for c1 in (-0.75, 0.75):
+                gd.bar('d_pal', (x + a1, y + c1, 0), (x + a1, y + c1, 2.4), 0.12)
+        gd.prism(r.choice(('d_wht', 'd_red2', 'd_ochre')), [(x - 1.9, 2.3), (x, 3.0), (x + 1.9, 2.3), (x + 1.9, 2.2), (x - 1.9, 2.2)], y - 1.0, y + 1.0, axes='xzy')
+        for q in range(5):
+            gd.ico(('d_gard2', 'd_orange', 'd_red2')[q % 3], (x - 1.2 + q * 0.6, y, 1.1), 0.24, 1)
+    gd.done()
 
 
 print('done')

@@ -132,7 +132,7 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
   }
   fitLens();
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.35; controls.maxDistance = 150;
+  controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 0.14; controls.maxDistance = 150;
   controls.maxPolarAngle = 1.42; controls.screenSpacePanning = false; controls.zoomSpeed = 1.2;
   const look = createLook({ renderer, scene, camera, controls, ST, MOBILE, W, H });
   const sun = new THREE.DirectionalLight(0xffffff, 2.3);
@@ -318,7 +318,7 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
       if (f.poly) { m.fillStyle = f.marsh ? 'rgba(130,160,120,.55)' : C.water; m.fill(f.p); if (!f.marsh) { m.strokeStyle = 'rgba(40,55,70,.5)'; m.lineWidth = lw(1.2); m.stroke(f.p); } }
       else { m.strokeStyle = C.water; m.lineCap = 'round'; m.lineWidth = f.w; m.stroke(f.p); m.lineCap = 'butt'; }
     }
-    if (y >= 1653 && y < 1699) { m.strokeStyle = '#4a2f1a'; m.lineWidth = 0.045; m.stroke(wallP.p); }
+    if (y >= 1653 && y < 1699) { m.strokeStyle = 'rgba(74,47,26,.8)'; m.lineWidth = Math.min(0.03, Math.max(0.012, lw(2.6))); m.stroke(wallP.p); }
     for (const f of P.ferries) { if (y < f.o || y >= f.c) continue; m.strokeStyle = 'rgba(30,50,70,.55)'; m.lineWidth = lw(2); m.setLineDash([lw(8), lw(7)]); m.stroke(f.p); m.setLineDash([]); }
     if (ST.layers.cross) for (const t of P.tunnels) { if (y < t.o || y >= t.c) continue; m.strokeStyle = 'rgba(110,60,30,.8)'; m.lineWidth = lw(3.5); m.setLineDash([lw(10), lw(6)]); m.stroke(t.p); m.setLineDash([]); }
     if (y >= 1811 && BW_KM.length && ST.layers.labels) {   // engrave Broadway's name along it
@@ -963,9 +963,12 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     '1811|100.3': 2019, '1811|87.5': 2019 /* 565 Broome St */, '1851|227.1': 2020 /* Brooklyn Point */, '1857|126.5': 2021 /* 196 Willoughby St */, '1867|151.5': 2016, '1869|131.6': 1968 /* 2 Penn Plaza */, '1869|78.6': 1969 /* 450 W 33rd St */,
     '1873|173.2': 1956 /* Socony-Mobil Building */, '1873|182.3': 2010 /* 11 Times Square */, '1881|134.6': 1975 /* Clinton Towers */, '1881|196.6': 2003 /* 1745 Broadway */, '1885|103.0': 2018, '1885|130.8': 2019 /* Waterline Square */, '1885|144.5': 1928 /* 26 Broadway */,
     '1887|129.2': 2006, '1887|149.0': 1985 /* Tower 67 */, '1889|146.0': 1988 /* One East River Place */, '1890|120.5': 1930 /* San Remo */, '1897|129.2': 1975 /* Ruppert Towers */, '1902|133.5': 1985 /* 452 Fifth Ave */, '1902|134.4': 1910 /* Greater Whitehall */,
-    '1910|141.4': 1986, '1912|171.7': 1914 /* Municipal Building */, '1913|146.0': 2018 /* 20 Times Square */, '1914|141.1': 1932 /* 32 Avenue of the Americas */, '1922|225.9': 2018 /* ARO */, '1924|435.3': 2021 /* 111 W 57th St */, '1924|169.8': 1990 /* tower behind Saks */, '1924|137.6': 1984,
+    '1723|18.4': 1773 /* Joseph Rose House, 273 Water St */, '1910|141.4': 1986, '1912|171.7': 1914 /* Municipal Building */, '1913|146.0': 2018 /* 20 Times Square */, '1914|141.1': 1932 /* 32 Avenue of the Americas */, '1922|225.9': 2018 /* ARO */, '1924|435.3': 2021 /* 111 W 57th St */, '1924|169.8': 1990 /* tower behind Saks */, '1924|137.6': 1984,
     '1929|220.5': 1931 /* 20 Exchange Place */, '1937|193.9': 1990 /* 712 Fifth Ave */, '1940|189.0': 2020 /* 11 Hoyt */, '1950|180.4': 1991 /* Trump Palace */, '1877|97.2': 2019, '1875|93.4': 2010, '1809|59.2': 2012, '1891|64.0': 2021, '1891|76.2': 2021, '1893|65.2': 2010, '1900|95.1': 2010, '1903|95.4': 2017,
   };
+  // before 1766 almost every date in the file is wrong too (it has a tower in 1639). The survivors are known: the Wyckoff House (1652), the Bowne
+  // House (1661), the Conference House, Fraunces Tavern, a few farmhouses. Anything big, tall, or in lower Manhattan is moved out of the colonial years.
+  const notColonial = (x, y, w, d, h, yr) => yr < 1766 && !(yr === 1719 && h > 14 && h < 15) && !(yr === 1765 && h < 12) && (yr < 1652 || w * d > 500 || h > 13.5 || (x < -1.603 && y > -1.887 && y < 1.165));
   const REAL_OLD = new Set(['1894|58.1', '1894|62.2', '1894|67.1', '1894|82.3', '1895|61.8', '1895|88.9', '1896|58.5', '1896|68.1', '1896|99.6', '1897|79.2']);   // genuine early skyscrapers (American Surety, American Tract Society, Postal Telegraph, Home Life …)
   // anything else too tall for its date is shown as a low building until 1905, 1925 or 1985, depending on its height
   const riseCode = (yr, h) => (yr <= 1884 && h > 31) || (yr <= 1897 && h > 58 && !REAL_OLD.has(yr + '|' + h.toFixed(1))) ? (h > 85 ? 3 : h > 58 ? 2 : 1) : 0;
@@ -1083,7 +1086,7 @@ void bldCalc(){
       const o = i * 8, x = ox + rec[o] * unit, y = oy + rec[o + 1] * unit;
       if (excluded(x, y)) continue;
       iA[m * 4] = x; iA[m * 4 + 1] = -y; iA[m * 4 + 2] = Math.max(0, HG(x, y)); iA[m * 4 + 3] = rec[o + 5] / 65535 * Math.PI;
-      iB[m * 4] = rec[o + 2] / 1e4; iB[m * 4 + 1] = rec[o + 3] / 1e4; iB[m * 4 + 2] = rec[o + 4] / 10; { const h = rec[o + 4] / 10, was = rec[o + 6], yr = (h > 58 && REAL_YEAR[was + '|' + h.toFixed(1)]) || was; if (yr !== was) rec[o + 6] = yr; iB[m * 4 + 3] = yr * 8 + rec[o + 7] + 32768 * riseCode(yr, h); }
+      iB[m * 4] = rec[o + 2] / 1e4; iB[m * 4 + 1] = rec[o + 3] / 1e4; iB[m * 4 + 2] = rec[o + 4] / 10; { const h = rec[o + 4] / 10, was = rec[o + 6], yr = REAL_YEAR[was + '|' + h.toFixed(1)] || (notColonial(x, y, rec[o + 2] / 10, rec[o + 3] / 10, h, was) ? 1930 : was); if (yr !== was) rec[o + 6] = yr; iB[m * 4 + 3] = yr * 8 + rec[o + 7] + 32768 * riseCode(yr, h); }
       { const w = rec[o + 2] / 1e4, d = rec[o + 3] / 1e4, h = rec[o + 4] / 10, yr = rec[o + 6], r = Math.abs(Math.sin(x * 91.7 + y * 47.3) * 9973) % 1;   // a tank on about a third of the pre-1955 buildings over six storeys
         if (h > 19 && h < 120 && yr >= 1884 && yr < 1955 && Math.min(w, d) > 0.0095 && r < 0.36 && Math.floor(rec[o + 7] / 2) === 0) { const r2 = r * 37 % 1, r3 = r * 91 % 1, tk = yr >= 1916 && tiers ? 0.6 : 1; tkA.push(x, -y, iA[m * 4 + 2], iA[m * 4 + 3]); tkT.push((r2 - 0.5) * (w * tk - 0.0065), (r3 - 0.5) * (d * tk - 0.0065), h, yr); } }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; m++;
@@ -1132,7 +1135,8 @@ void bldCalc(){
       for (const [d, k, t] of loaded) { if (BLD.count <= BUDGET * 0.85 || d < R) break; scene.remove(t.mesh); t.mesh.geometry.dispose(); if (t.tanks) { scene.remove(t.tanks); t.tanks.geometry.dispose(); } BLD.count -= t.n; BLD.tiles.delete(k); }
     }
   }
-  const standingAt = y => { if (!BM || !BM.by_year) return null; const i = Math.max(0, Math.min(BM.by_year.length - 1, Math.floor(y) - (BM.by_year_from || 1600))); return BM.by_year[i]; };
+  const NOT_COLONIAL = [...Array(10).fill(1639), 1659, 1659, 1661, 1663, 1667, 1667, 1675, 1675, 1685, 1685, 1685, 1685, 1693, 1693, 1693, 1707, 1709, 1715, 1717, 1729, 1730, 1733, 1739, 1739, 1741, 1743, 1747, 1747, 1749, 1755, 1755, 1763, 1763];   // left out of the early counts (see notColonial)
+  const standingAt = y => { if (!BM || !BM.by_year) return null; const i = Math.max(0, Math.min(BM.by_year.length - 1, Math.floor(y) - (BM.by_year_from || 1600))); return BM.by_year[i] - (y < 1930 ? NOT_COLONIAL.filter(q => q <= y).length : 0); };
 
   // ---------- timeline chart ----------
   const tlc = $('#tlc'), tl = $('#tl'); const tctx = tlc.getContext('2d');
@@ -1592,7 +1596,7 @@ void bldCalc(){
     else if (act === 'lmfly') { const l = lmById[b.dataset.id]; if (l) flyLm(l); }
     else if (act === 'spotgo') showSpot(b.dataset.id);
     else if (act === 'spotlight') openStory({ kind: 'spotlight', id: b.dataset.id });
-    else if (act === 'spotview') { const sp = SPOTS[b.dataset.id], v = (sp.views || [sp.view])[+b.dataset.i || 0]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); stopTour(); FOL.pausedUntil = performance.now() + 15000; flyTo(v); if (sheetMode()) closePanel(); }
+    else if (act === 'spotview') { const sp = SPOTS[b.dataset.id], v = (sp.views || [sp.view])[+b.dataset.i || 0]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); if (v.light && LK.light !== v.light) { LK.light = v.light; saveLook(); applyLook(); } stopTour(); FOL.pausedUntil = performance.now() + 15000; flyTo(v); if (sheetMode()) closePanel(); }
     else if (act === 'chapter') playChapter(b.dataset.id);
     else if (act === 'moment') watchMoment(b.dataset.id);
     else if (act === 'crossgo') { const c = CR.find(q => q.name === b.dataset.id); if (c) openStory({ kind: 'cross', c }); }
@@ -1617,7 +1621,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1630,7 +1634,9 @@ void bldCalc(){
     if (px < 0 || py < 0 || px >= BW || py >= BH) return null;
     const v = builtVals[py * BW + px]; return v === 255 ? null : 1600 + v * 2;
   }
-  function showSpot(id) { openStory({ kind: 'spot', id }); const s = SPOTS[id]; flyTo({ ll: [s.lon, s.lat], dist: 6.5, elev: 48 }); }
+  function showSpot(id) { openStory({ kind: 'spot', id }); const s = SPOTS[id], v = s.views && s.views[0], [x, y] = ll(s.lon, s.lat), t = controls.target;
+    if (Math.hypot(t.x - x, -t.z - y) < 1 && camera.position.distanceTo(t) < 3) return;   // already looking at it: just open the story
+    if (v && v.year && ST.year >= v.year[0] && ST.year < v.year[1]) flyTo(v); else flyTo({ ll: [s.lon, s.lat], dist: 6.5, elev: 48 }); }
   function showEvent(e) { openStory({ kind: 'event', e }); if (e[5] != null) flyTo({ ll: [e[5], e[6]], dist: 10, elev: 50 }); }
 
   // ---------- camera ----------
@@ -1660,6 +1666,8 @@ void bldCalc(){
     ['Close-up: Lower East Side, 1900 (miniature)', { ll: [-73.9887, 40.7182], dist: 1.25, elev: 26, azim: 205, year: [1880, 1931, 1900.5] }],
     ['Close-up: City Hall station, 1904 (miniature)', { ll: [-74.0066, 40.7128], dist: 0.75, elev: 30, azim: 200, year: [1904.82, 2027, 1904.85] }],
     ['Close-up: Brooklyn Bridge, opening day 1883 (miniature)', { ll: [-73.9949, 40.70437], dist: 1.3, elev: 24, azim: 215, year: [1883.39, 1898, 1883.4] }],
+    ['Close-up: New Amsterdam, 1660 (miniature)', { ll: [-74.0112, 40.7042], dist: 0.8, elev: 19, azim: 150, year: [1655.1, 1698.9, 1660.5] }],
+    ['Close-up: the elevated curve at 110th Street, 1880 (miniature)', { ll: [-73.9591, 40.8013], dist: 0.6, elev: 13, azim: 190, year: [1879.72, 1940.4, 1880.5] }],
     ['Close-up: Pennsylvania Station, 1910 (miniature, cut open)', { ll: [-73.9934, 40.7506], dist: 0.66, elev: 13, azim: 196, year: [1910.7, 1963.8, 1912.5] }],
     ["Close-up: Times Square, New Year's Eve 1907 (miniature)", { ll: [-73.98665, 40.7566], dist: 1.0, elev: 13, azim: 203, year: [1904.82, 1963.8, 1907.99] }],
     ['Close-up: Coney Island, 1910 (miniature)', { ll: [-73.97695, 40.57598], dist: 1.4, elev: 28, azim: 200, year: [1903.37, 1920.33, 1910.55] }],
@@ -1804,7 +1812,7 @@ void bldCalc(){
     $('#stats').hidden = paper; $('#stats2').hidden = !paper; $('#mapsrc').hidden = !paper;
     if (paper) {
       const n = standingAt(y), t = tallestAt(y);
-      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '') + (BM && ST.layers.buildings ? '<span class="newk"><i></i>finished in the last 2 years</span>' : '');
+      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing${n === 1 ? ': the Wyckoff House' : ''}</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '') + (BM && ST.layers.buildings ? '<span class="newk"><i></i>finished in the last 2 years</span>' : '');
     }
     lastMapSrc = '';
   }
@@ -2309,7 +2317,7 @@ void bldCalc(){
     try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
   }
   life = initLife({ look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '5', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '6', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
@@ -2385,6 +2393,6 @@ void bldCalc(){
   const toggleMusic = () => { let on = false; try { if (!music.on) music.hold(false); on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } const mc = document.getElementById('musicChk'); if (mc) mc.checked = on; };
   if (musicBtn) musicBtn.onclick = toggleMusic;
   $('#exhibit .exit').onclick = () => setExhibit(false);
-  window.__npt = { look, LK, applyLook,  HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  window.__npt = { cam: camera, ctl: controls, look, LK, applyLook,  HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }
