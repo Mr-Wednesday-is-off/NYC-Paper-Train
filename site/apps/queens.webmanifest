@@ -1,0 +1,16 @@
+{
+  "name": "NYC Paper Train: Queens",
+  "short_name": "Queens",
+  "description": "A paper relief model of Queens, year by year.",
+  "id": "../?borough=queens",
+  "start_url": "../?borough=queens",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#cdc9c1",
+  "theme_color": "#cdc9c1",
+  "icons": [
+    { "src": "../icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "../icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

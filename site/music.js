@@ -144,6 +144,17 @@ export function createMusic() {
     get on() { return on; },
     // pause and resume with the timeline: the music remembers where it was
     hold(h) { h = !!h; if (h === held) return; held = h; if (!on) return; if (h) halt(); else run(); },
+    // a drum break of our own for the first hip-hop party: kick, snare and hats, going round and round. Returns a stop function.
+    beat(bpm, secs) {
+      ensure(); const t0 = ctx.currentTime + 1.2, st = 60 / bpm / 4, out = ctx.createGain(); out.gain.value = 0.5; out.connect(ctx.destination);
+      if (on && !held) { music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(VOL * 0.12, ctx.currentTime, 0.2); }
+      const nb = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const kick = (t, v) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.09); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(g).connect(out); o.start(t); o.stop(t + 0.24); };
+      const noise = (t, v, len, type, f) => { const s = ctx.createBufferSource(), g = ctx.createGain(), q = ctx.createBiquadFilter(); s.buffer = nb; q.type = type; q.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(q).connect(g).connect(out); s.start(t); s.stop(t + len + 0.02); };
+      const K = [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0], S = [0, 0, 0, 0, 1, 0, 0, 0.18, 0, 0.22, 0, 0, 1, 0, 0, 0.2], A = [1, 0.5, 0.8, 0.4], n = Math.min(400, Math.floor((secs - 2.5) / st));
+      for (let i = 0; i < n; i++) { const t = t0 + i * st + (i % 2 ? st * 0.12 : 0), b = i % 16; if (K[b]) kick(t, 0.95); if (S[b]) { noise(t, 0.6 * S[b], 0.16, 'bandpass', 1900); noise(t, 0.25 * S[b], 0.08, 'highpass', 5200); } if (i > 31 || i % 2 === 0) noise(t, 0.12 * A[i % 4], 0.045, 'highpass', 8200); }
+      return () => { out.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => out.disconnect(), 900); if (on && !held) music.gain.setTargetAtTime(VOL, ctx.currentTime, 0.6); };
+    },
     // a short brass fanfare with a cymbal; returns the seconds until the big final note
     fanfare() {
       ensure(); const t = ctx.currentTime + 0.06, hit = 0.96;

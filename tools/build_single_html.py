@@ -32,7 +32,7 @@ def bundle():
 
 
 def assets():
-    files = ['data/lines.json', 'data/world.json', 'data/height.png', 'data/terrain.json', 'data/highways.json', 'data/boats.json']
+    files = ['data/lines.json', 'data/world.json', 'data/height.png', 'data/terrain.json', 'data/highways.json', 'data/boats.json', 'data/boroughs.json']
     files += ['data/models/' + f for f in sorted(os.listdir(os.path.join(SITE, 'data/models'))) if f.endswith('.glb')]
     vfs = {}
     if LITE:   # tell the app these were never downloaded, instead of letting it try the disk
@@ -104,7 +104,7 @@ def main():
     html = open(os.path.join(SITE, 'index.html')).read()
     js = bundle()
     vfs = assets()
-    classic = ''.join(f'<script>\n{open(os.path.join(SITE, f)).read()}\n</script>\n' for f in ['content.js', 'facts.js', 'landmarks.js', 'stories.js'])
+    classic = ''.join(f'<script>\n{open(os.path.join(SITE, f)).read()}\n</script>\n' for f in ['content.js', 'facts.js', 'landmarks.js', 'stories.js', 'transit.js', 'boroughs.js'])
     icon = base64.b64encode(open(os.path.join(SITE, 'icons/favicon-32.png'), 'rb').read()).decode()
     html = re.sub(r'<link rel="manifest"[^>]*>\n?', '', html)
     html = re.sub(r'<link rel="apple-touch-icon"[^>]*>\n?', '', html)

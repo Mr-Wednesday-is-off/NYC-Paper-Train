@@ -7,6 +7,7 @@
 <meta name="description" content="A paper relief model of New York City: four centuries of transit, buildings and historic maps, year by year.">
 <meta name="theme-color" content="#cdc9c1">
 <link rel="manifest" href="manifest.webmanifest">
+<script>/* a borough link installs as its own app */{const b=new URLSearchParams(location.search).get('borough');if(/^(manhattan|brooklyn|queens|bronx|staten)$/.test(b||''))document.querySelector('link[rel=manifest]').href='apps/'+b+'.webmanifest';}</script>
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -44,7 +45,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #title .era{font-weight:500;font-size:16px;margin-top:6px;max-width:300px}
 #title .stats{margin-top:10px;font-size:13px;color:var(--ink2);display:flex;gap:14px;flex-wrap:wrap}
 #title .stats b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
-#tools{top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+#tools{top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:min(60vw + 160px,calc(100vw - 360px))}
 .btn{background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:9px 14px;min-height:40px;font-weight:500;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .btn:hover{background:#fff}
 .btn[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -53,6 +54,25 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pop label{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px}
 .pop input[type=checkbox],.pop input[type=radio]{width:18px;height:18px;accent-color:var(--ink)}
 .pop .row{display:flex;gap:8px;flex-wrap:wrap}
+.blist{display:grid;gap:6px}.blist button{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:rgba(255,255,255,.55)}.blist button b{display:block;font-weight:600;font-size:14.5px}.blist button span{font-size:12.5px;color:var(--ink2)}.blist button.on{background:var(--ink);color:#fff}.blist button.on span{color:rgba(255,255,255,.75)}#boroBtn.on{background:var(--ink);color:#fff}
+.vlabel.end{background:rgba(28,24,18,.86);color:#ffe9b8;border:1px solid rgba(255,206,112,.75);padding:5px 11px;border-radius:999px;font:600 14px/1.2 "Inter Tight",sans-serif;box-shadow:0 0 16px rgba(255,180,60,.4);text-shadow:none}
+.vlabel.sq{background:#ffcf5e;color:#241a06;padding:6px 13px;border-radius:999px;font:700 17px/1.15 "Inter Tight",sans-serif;box-shadow:0 0 0 5px rgba(255,207,94,.35),0 0 30px 8px rgba(255,178,46,.7);text-shadow:none}
+.vlabel.bname,.vlabel.year{background:none;box-shadow:none;padding:0;border-radius:0}
+.vlabel.bname{font:italic 500 clamp(40px,7.4vw,96px)/1 "EB Garamond",Georgia,serif;color:#2b2008;text-shadow:0 0 6px #fff6dd,0 0 18px #ffe7ab,0 0 40px #ffd877}
+.vlabel.bname.fin{font:700 clamp(38px,7vw,92px)/1 "Inter Tight",sans-serif;letter-spacing:-.02em}
+body.dark .vlabel.bname{color:#fff3d2;text-shadow:0 0 8px #1a1405,0 0 26px #ff9f2a}
+.vlabel.year{font:700 clamp(44px,6vw,80px)/1 "Inter Tight",sans-serif;color:#fff4dc;letter-spacing:-.02em;text-shadow:0 2px 14px rgba(0,0,0,.75),0 0 30px rgba(0,0,0,.6)}
+.vlabel.in{animation:vin .45s ease-out both}@keyframes vin{from{opacity:0;scale:.55}to{opacity:1;scale:1}}
+.vlabel.hoodn{background:rgba(24,20,17,.84);color:#f3e6d2;border-radius:12px;padding:7px 12px;font:500 12.5px/1.25 "Inter Tight",sans-serif;text-align:center;text-shadow:none}.vlabel.hoodn b{display:block;font-size:20px;font-variant-numeric:tabular-nums;color:#fff}
+#moment p .w{font-weight:inherit;transition:background .3s,color .3s;border-radius:6px;padding:0 3px;margin:0 -3px}#moment p .w.lit{background:#ffcf5e;color:#241a06;font-weight:700}
+.lkend{position:absolute;left:0;top:0;pointer-events:none;z-index:3}.lkend b{position:absolute;left:0;top:0;transform:translate(-50%,10px);white-space:nowrap;background:rgba(28,24,18,.88);color:#ffe9b8;border:1px solid rgba(255,206,112,.7);border-radius:999px;padding:4px 10px;font-weight:600;font-size:12.5px}
+.pin .card em.ft{color:#ffd98a;opacity:1;font-weight:600}
+svg.riders{width:100%;height:auto;display:block}svg.riders text{font:500 10px "Inter Tight",sans-serif;fill:#6b665d}
+.cc{border-top:1px solid var(--line);padding:14px 0 10px}.cc header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.cc header b{font-size:16.5px}.cc header i{color:var(--ink2);font-size:13.5px}.cc header span{margin-left:auto;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+svg.car{display:block;margin:8px 0 6px}.cc .spec{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}.cc .spec b{color:var(--ink)}.cc .ran{font-size:13.5px;margin:8px 0 4px}
+.bars div{display:grid;grid-template-columns:112px 1fr 48px;gap:8px;align-items:center;font-size:13px;padding:3px 0}.bars i{height:11px;border-radius:3px;background:#2b62c8;display:block}.bars b{text-align:right;font-variant-numeric:tabular-nums}.hold summary{font-weight:600;cursor:pointer;padding:8px 0}
+.pop .row.phone{display:none}@media (max-width:600px){.pop .row.phone{display:flex}#boroBtn{padding:9px 12px}}
+.mlabel.hood{font-weight:500;letter-spacing:.02em;opacity:.92}
 .pop .row .btn{min-height:34px;padding:6px 11px;font-size:13px}
 .pop input[type=range]{width:100%;accent-color:var(--ink)}
 .sep{height:1px;background:var(--line);margin:10px 0}
@@ -221,7 +241,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 #title .newk{display:inline-flex;align-items:center;gap:5px}#title .newk i{width:10px;height:10px;border-radius:2px;background:#f2b27a;display:inline-block}
 .mlabel.lm{font-weight:600;font-size:11.5px;color:rgba(28,27,25,.85);background:rgba(250,248,243,.78);padding:1px 6px;border-radius:999px;text-shadow:none}
 .lines h5{margin:14px 0 4px}
-@media (max-width:600px){#tools #tourBtn,#tools #musicBtn{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
+@media (max-width:600px){#tools #tourBtn,#tools #musicBtn,#tools #exBtn{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
 @media (max-width:980px){#mapctl,body:not(.pclosed) #mapctl{right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 128px)}#panel.open~#mapctl{display:none}}
 @media (max-width:600px){#mapctl{bottom:calc(env(safe-area-inset-bottom,0px) + 112px);gap:6px}#mapctl button{width:36px;height:36px}}
 .mapsrc{cursor:pointer;pointer-events:auto}
@@ -281,7 +301,7 @@ ul.pushes .dot{margin-right:6px}
 #moment .mbar b{display:block;height:100%;width:0;background:#ffc77a}
 .vlabel{position:absolute;left:0;top:0;width:max-content;pointer-events:none;white-space:nowrap;font-weight:700;color:var(--ink);background:rgba(250,248,243,.92);padding:3px 9px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:13px}
 .vlabel.boro{font-size:15px;letter-spacing:.06em;scale:.4;opacity:0;transition:scale .5s cubic-bezier(.2,1.6,.4,1),opacity .3s}
-.vlabel.boro.pop{scale:1;opacity:1}
+.vlabel.boro.in{scale:1;opacity:1}
 .vlabel.big{font-size:22px;padding:4px 12px;background:#ffc77a}
 .vlabel.ruler{background:var(--ink);color:#fff;font-size:14px}
 .vlabel.dio{font-family:"EB Garamond",serif;font-style:italic;font-weight:500;font-size:14px;background:rgba(250,248,243,.88);padding:2px 9px}
@@ -334,6 +354,7 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
   <div id="spotChips"></div></div>
 <div id="tools" class="hud">
   <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-view="mta" aria-pressed="true">Transit</button><button data-view="paper" aria-pressed="false">Paper map</button></div>
+  <button class="btn" id="boroBtn" title="Choose a borough" aria-haspopup="true"><span>Boroughs</span> ▾</button>
   <button class="btn" id="tourBtn">Transit tour</button>
   <button class="btn" id="exBtn" title="Hide everything and let the model play itself (X)">Exhibit</button>
   <button class="btn" id="musicBtn" aria-pressed="false" title="Music: In the Hall of the Mountain King, by Edvard Grieg (1875), played by your browser (M)">♪ Music</button>
@@ -348,6 +369,7 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
   <div class="tabs" role="tablist">
     <button role="tab" id="tabYear" aria-selected="true">Year</button>
     <button role="tab" id="tabLines" aria-selected="false">Lines</button>
+    <button role="tab" id="tabCars" aria-selected="false">Trains</button>
     <button role="tab" id="tabCos" aria-selected="false">Companies</button>
     <button role="tab" id="tabPlaces" aria-selected="false">Places</button>
     <button role="tab" id="tabStory" aria-selected="false">Story</button>
@@ -376,6 +398,7 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
 <div id="tip" hidden></div>
 <div id="popLayers" class="pop" hidden></div>
 <div id="popViews" class="pop" hidden></div>
+<div id="popBoro" class="pop" hidden></div>
 <div id="popSpeed" class="pop" hidden></div>
 <div id="popLook" class="pop" hidden></div>
 
@@ -383,6 +406,8 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
 <script src="facts.js"></script>
 <script src="landmarks.js"></script>
 <script src="stories.js"></script>
+<script src="transit.js"></script>
+<script src="boroughs.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}</script>
 <script type="module" src="app.js"></script>
 <script>

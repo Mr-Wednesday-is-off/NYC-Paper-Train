@@ -159,7 +159,7 @@ outgoingLight+=cityGlow;`,
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9d988f, 1.35); scene.add(hemi);
   scene.fog = new THREE.Fog(0xd9d5cc, 60, 600);
   const L = { h: 0, from: 0, to: 0, t: 1, dur: 1, mode: 'day', override: null, drift: 0, snow: 0, snowTo: 0, storm: 0, stormTo: 0, rain: 0, rainTo: 0, fog: 0, fogTo: 0, fall: 0, fallTo: 0, near: 0, moveUntil: 0, dirty: true, lastH: -1, sun: null, sunDir: new THREE.Vector3(-38, 50, 21).normalize(), quality: 'high', clouds: true };
-  const HR = { day: 0, gold: 1, night: 2 };
+  const HR = { day: 0, gold: 1, dusk: 1.34, night: 2 };
   const css = document.documentElement.style, hex = c => '#' + c.getHexString();
   const cA = new THREE.Color(), cSun = new THREE.Color(), fogC = new THREE.Color(), WHITE = new THREE.Color(0xe4e8ee), GREY = new THREE.Color(0x8b93a3);
   let sunLight = null, onSun = null;
@@ -404,7 +404,7 @@ void main(){ vec4 c=texture2D(t,vUv);
     const ap = (k, to, r) => { const v = L[k]; if (v === to) return; const n = Math.abs(to - v) < 0.004 ? to : v + (to - v) * Math.min(1, dt * r); L[k] = n; L.dirty = true; };
     ap('snow', L.snowTo, L.stormTo ? 0.5 : 0.8); ap('storm', L.stormTo, 1.2); ap('rain', L.rainTo, 0.9); ap('fog', L.fogTo, 0.7); ap('fall', L.fallTo, 1.1); U.uFall.value = L.fall;
     U.uSnow.value = L.snow;
-    const lt = table(LIGHTS, ST.year); U.uLit.value = lt[0]; U.uLampC.value.setRGB(lt[1], lt[2], lt[3]); U.uLampI.value = lt[4];
+    const lt = table(LIGHTS, ST.year); U.uLit.value = lt[0]; U.uLampC.value.setRGB(lt[1], lt[2], lt[3]); U.uLampI.value = lt[4] * (L.lampK ?? 1);
     if (L.dirty) { applyHour(L.h); L.dirty = false; L.moved = true; } else L.moved = false;
     const st = L.storm, n0 = lerp(1.55, 0.35, st), f0 = lerp(10, 2.7, st); scene.fog.near = dist * n0; scene.fog.far = dist * lerp(f0, f0 * 0.8, L.snow) + 3; U.uFogR.value.set(scene.fog.near, scene.fog.far);
     if (ST.flat) { scene.fog.near = 900; scene.fog.far = 2000; U.uFogR.value.set(900, 2000); }

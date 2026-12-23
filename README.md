@@ -16,6 +16,10 @@ site/                 The app (static files — this is what Cloudflare Pages se
   facts.js            Companies, fares, rivalries, line and station facts
   landmarks.js        Landmark models and their fact cards
   stories.js          The miniatures, big moments and long stories
+  transit.js          What every line, bridge and tunnel connects, ridership, and the train guide
+  boroughs.js         The five borough maps, and the Bronx in detail
+  scenes.js           More animated scenes (names, bridges, the Bronx)
+  apps/               One small file per borough, so each map can be installed on its own
   life.js             Trains, boats, trees, miniatures and moments in motion
   look.js             Light, weather (rain, fog, autumn, snow) and the finishing pass
   sw.js, manifest.webmanifest, icons/   Installable, works offline (PWA)
@@ -65,3 +69,16 @@ then open http://localhost:8000.
 - Stations: the MTA's station list (via the `mta-subway-stations` package).
 - Line dates and company history: each line's Wikipedia article, nycsubway.org, and the articles on the IRT, BRT, BMT, IND, Dual Contracts, Hudson & Manhattan and LIRR.
 - three.js (MIT).
+
+### Borough maps, the Bronx and the train guide (December 2026)
+
+- Links: `?borough=bronx` (or `manhattan`, `brooklyn`, `queens`, `staten`) opens one borough on its own.
+- Borough names: Wikipedia articles on Manhattan, Brooklyn, the Bronx, Queens and Staten Island. The Queens namesake is disputed.
+- Census figures: U.S. Census via Wikipedia; Bronx community districts 1970 to 2010 from NYC Planning, "New York City Population by Community Districts" (NYC Open Data xi7c-iiu2).
+- Park outlines: 2010 census tracts from NYC Planning, via github.com/nycehs/NYC_geography. Lakes traced from USGS US Topo. Rebuild with `tools/build_boroughs.py`.
+- The fires: Wikipedia, "1970s South Bronx building fires"; Metropolitics review and The Baffler on Bench Ansfield's "Born in Flames" (2025); Banana Kelly CIA; Forgotten New York on Charlotte Street. The boxes in the scene are lots in community districts 1 to 6 whose buildings date from 1978 to 2015. They are an estimate, not a list of fires, and the year each one burns is made up.
+- Bronx places: Wikipedia articles on each place; Forgotten New York on the Grand Concourse; JJ Operating and Houlihan-Parnes on 2501 Grand Concourse (the former Alexander's); News 12 on Madonia's; Untapped New York on the Arthur Avenue market.
+- Trains: Wikipedia articles on each car class; New York Transit Museum. Capacities are the operators' planning numbers and are not strictly comparable. The R211 capacity has no published source.
+- Ridership: MTA, and Wikipedia's table of yearly subway rides.
+- Made up: the row houses along Brooklyn's first el, the people, and the drum beat at the 1973 party.
+

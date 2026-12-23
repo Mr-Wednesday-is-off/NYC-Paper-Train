@@ -69,7 +69,7 @@ try {
   const v = localStorage.getItem('npt-view'); if (v === 'paper' || v === 'mta') ST.view = v;
   const ly = parseFloat(localStorage.getItem('npt-year')); if (ly >= 1609 && ly <= 2027) ST.year = ly;   // first visit starts in 1609; after that, where you left off
 } catch (e) {}
-{ const q = new URLSearchParams(location.search); if (q.get('view') === 'paper' || q.get('view') === 'mta') ST.view = q.get('view'); if (q.get('year')) ST.year = +q.get('year') + 0.5; }
+{ const q = new URLSearchParams(location.search); if (q.get('view') === 'paper' || q.get('view') === 'mta') ST.view = q.get('view'); if (q.get('year')) ST.year = +q.get('year') + 0.5; const b = q.get('borough'); ST.boro = typeof BOROUGHS !== 'undefined' && BOROUGHS[b] ? b : null; if (ST.boro && !q.get('view')) ST.view = 'paper'; }
 ST.layers = ST.lay[ST.view];
 const saveLayers = () => { try { localStorage.setItem('npt-layers2', JSON.stringify(ST.lay)); localStorage.setItem('npt-view', ST.view); } catch (e) {} };
 
@@ -87,12 +87,12 @@ function getImg(src) { return new Promise((res, rej) => { const im = new Image()
 
 const optJSON = url => fetch(url, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
 Promise.all([getJSON('data/lines.json'), getJSON('data/world.json'), getImg('data/height.png'),
-  optJSON('data/maps/manifest.json'), optJSON('data/bldg/manifest.json'), optJSON('data/terrain.json'), optJSON('data/highways.json'),
+  optJSON('data/maps/manifest.json'), optJSON('data/bldg/manifest.json'), optJSON('data/terrain.json'), optJSON('data/highways.json'), optJSON('data/boroughs.json'),
   document.fonts.load('600 40px "Inter Tight"').catch(() => {}), document.fonts.load('italic 500 40px "EB Garamond"').catch(() => {})])
-  .then(([L, Wd, him, MM, BM, TM, HWJ]) => start(L, Wd, him, MM, BM, TM, HWJ))
+  .then(([L, Wd, him, MM, BM, TM, HWJ, BJ]) => start(L, Wd, him, MM, BM, TM, HWJ, BJ))
   .catch(err => { lmsg.textContent = 'Could not load the map data: ' + err.message; console.error(err); });
 
-function start(L, WD, him, MM, BM, TM, HWJ) {
+function start(L, WD, him, MM, BM, TM, HWJ, BJ) {
   let life = null;   // the living layer (trains, boats, trees, models, moments), set up once the scene exists
   // ---------- height field ----------
   const hc = document.createElement('canvas'); hc.width = him.width; hc.height = him.height;
@@ -231,6 +231,26 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
     return y >= 1898;
   }
   const REGS = [['Manhattan', P.bor.Manhattan], ['bxW', P.bxW], ['bxE', P.bxE], ['Brooklyn', P.bor.Brooklyn], ['Queens', P.bor.Queens], ['Staten Island', P.bor['Staten Island']]];
+  // ---------- borough maps: one borough in full colour, the rest of the city as plain paper ----------
+  const BKEYS = Object.keys(BOROUGHS), BM_W = 1240, BM_H = Math.round(BM_W * H / W);
+  const boroIdx = (() => {   // which borough a spot belongs to, as a small raster
+    const c = document.createElement('canvas'); c.width = BM_W; c.height = BM_H; const x = c.getContext('2d', { willReadFrequently: true }), k = BM_W / W;
+    x.setTransform(k, 0, 0, -k, BM_W / 2, BM_H / 2); BKEYS.forEach((b, i) => { x.fillStyle = `rgb(${(i + 1) * 40},0,0)`; x.fill(P.bor[BOROUGHS[b].land], 'evenodd'); });
+    const d = x.getImageData(0, 0, BM_W, BM_H).data, a = new Uint8Array(BM_W * BM_H); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] > 200 ? Math.round(d[i * 4] / 40) : 0; return a;
+  })();
+  const boroAt = (x, y) => { const i = Math.round((x + W / 2) / W * BM_W), j = Math.round((H / 2 - y) / H * BM_H); return i < 0 || j < 0 || i >= BM_W || j >= BM_H ? null : BKEYS[boroIdx[j * BM_W + i] - 1] || null; };
+  const boroNear = (x, y, pad) => { const s = new Set(), b = boroAt(x, y); if (b) s.add(b); for (const r of [pad * 0.5, pad]) for (let k = 0; k < 12; k++) { const q = boroAt(x + r * Math.cos(k * Math.PI / 6), y + r * Math.sin(k * Math.PI / 6)); if (q) s.add(q); } return s; };
+  const inB = (x, y, pad = 0.3) => !ST.boro || boroNear(x, y, pad).has(ST.boro);
+  const CITYWIDE = /Greater New York|Counties created|Blizzard|Sandy|Dual Contracts|Unification|Congestion|blackout|OMNY|MetroCard|Fifteen cents|fiscal crisis|Transit Authority|MTA/i;
+  const evB = new Map();
+  const evIn = e => { if (!ST.boro) return true; let b = evB.get(e); if (!b) { if (e[7]) b = new Set(e[7]); else if (e[5] == null || CITYWIDE.test(e[3])) b = new Set(BKEYS); else { const [x, y] = ll(e[5], e[6]); b = boroNear(x, y, /bridge|tunnel/.test(e[2]) ? 1.3 : 0.3); } evB.set(e, b); } return b.has(ST.boro); };
+  const boroC = document.createElement('canvas'); boroC.width = BM_W; boroC.height = BM_H; const boroTex = new THREE.CanvasTexture(boroC); boroTex.colorSpace = THREE.NoColorSpace; boroTex.magFilter = THREE.LinearFilter; boroTex.minFilter = THREE.LinearFilter; boroTex.generateMipmaps = false;
+  look.U.uBoroT = { value: boroTex }; look.U.uBoroOn = { value: 0 }; look.U.uBoroH = { value: new THREE.Vector2(W / 2, H / 2) };
+  function paintBoro() {
+    const x = boroC.getContext('2d'), k = BM_W / W; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#000'; x.fillRect(0, 0, BM_W, BM_H); look.U.uBoroOn.value = ST.boro ? 1 : 0; if (!ST.boro) { boroTex.needsUpdate = true; return; }
+    x.setTransform(k, 0, 0, -k, BM_W / 2, BM_H / 2); x.fillStyle = x.strokeStyle = '#fff'; x.lineWidth = 0.12; x.lineJoin = 'round'; const p = P.bor[BOROUGHS[ST.boro].land]; x.fill(p, 'evenodd'); x.stroke(p); boroTex.needsUpdate = true;
+  }
+  const boroBox = id => { let a = [1e9, 1e9, -1e9, -1e9]; for (const poly of WD.land[BOROUGHS[id].land]) for (const [x, y] of poly[0]) a = [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)]; return a; };
   const wallP = P.places.find(p => p.id === 'wall');
   const BW_KM = typeof BROADWAY_KM !== 'undefined' ? BROADWAY_KM : [];
   // today's expressways (OpenStreetMap), each drawn from its (approximate) opening year
@@ -416,7 +436,7 @@ function start(L, WD, him, MM, BM, TM, HWJ) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = aH; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform float uContour; uniform sampler2D uDetail; uniform vec4 uDet; varying float vH; varying vec2 vXZ;
-uniform sampler2D uScanA, uScanB, uScanDA, uScanDB; uniform float uScanM, uScanAmt, uScanDetOn; uniform vec2 uHalf; uniform vec4 uSDet;
+uniform sampler2D uBoroT; uniform float uBoroOn; uniform vec2 uBoroH; uniform sampler2D uScanA, uScanB, uScanDA, uScanDB; uniform float uScanM, uScanAmt, uScanDetOn; uniform vec2 uHalf; uniform vec4 uSDet;
 float hsh(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float vno(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hsh(i),hsh(i+vec2(1,0)),f.x),mix(hsh(i+vec2(0,1)),hsh(i+1.),f.x),f.y);}
 float paperH=0.;
@@ -451,6 +471,7 @@ if (uContour > 0.5 && vH > 1.0 && scanCov < 0.98) {
   float l2 = 1.0 - smoothstep(0.0, w2 * 1.8, abs(fract(f2 + 0.5) - 0.5));
   diffuseColor.rgb *= 1.0 - (l * 0.09 + l2 * 0.12) * (1.0 - scanCov);
 }
+{ float bo=(1.-texture2D(uBoroT,vec2((vXZ.x+uBoroH.x)/(2.*uBoroH.x),(-vXZ.y+uBoroH.y)/(2.*uBoroH.y))).r)*uBoroOn; float bl=dot(diffuseColor.rgb,vec3(.3333)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.775,.72)*(.86+.2*bl),bo*.9); }
 ` + look.terrain.map + `
 // paper: soft mottling and fine fibres at the scale of a tabletop model, faded out wherever
 // they would be smaller than a pixel so nothing shimmers
@@ -880,7 +901,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   // ---------- landmarks ----------
   const LMS = (typeof LANDMARKS !== 'undefined' ? LANDMARKS : []).map(l => {
     const [x, y] = ll(l.lon, l.lat);
-    const top = Math.max(...l.parts.map(p => { const t = p[0]; if (t === 'box') return (p[6] || 0) + p[3]; if (t === 'cyl') return (p[5] || 0) + p[2]; if (t === 'pyr') return (p[5] || 0) + p[2]; if (t === 'sph') return p[4] + p[1]; if (t === 'prism') return (p[3] || 0) + p[2]; if (t === 'stadium') return p[2]; if (t === 'ring') return p[5] + p[1]; return 2; }));
+    const top = Math.max(...l.parts.map(p => { const t = p[0]; if (typeof p[p.length - 1] === 'object' && !Array.isArray(p[p.length - 1])) p = p.slice(0, -1); if (t === 'box') return (p[6] || 0) + p[3]; if (t === 'cyl') return (p[5] || 0) + p[2]; if (t === 'pyr') return (p[5] || 0) + p[2]; if (t === 'barrel') return (p[6] || 0) + p[3]; if (t === 'sph') return p[4] + p[1]; if (t === 'prism') return (p[3] || 0) + p[2]; if (t === 'stadium') return p[2]; if (t === 'ring') return p[5] + p[1]; return 2; }));
     return { ...l, x, y, top, end: l.gone ?? (l.razed ? l.razed[1] : 9999) };
   });
   const lmById = Object.fromEntries(LMS.map(l => [l.id, l]));
@@ -890,7 +911,13 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   const lmGhost = new THREE.MeshBasicMaterial({ color: 0x5f5950, transparent: true, opacity: 0.2, depthWrite: false });
   const fieldMat = look.patch(new THREE.MeshStandardMaterial({ color: 0x8eac68, roughness: 1 }), { flood: 0.25 });
   const poolMat = new THREE.MeshStandardMaterial({ color: 0x29323a, roughness: 0.35 });
+  const TINT = {};
+  function tinted(color, grid) { const k = (color || '#f6f2e8') + (grid ? '+' : ''); return TINT[k] || (TINT[k] = look.patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#f6f2e8'), roughness: 0.84, metalness: 0 }), { flood: grid ? 0.1 : 0.2, grid: !!grid })); }
   function partMesh(p) {
+    if (p[0] === 'barrel') {   // a long arched roof: ['barrel', length, span, height, x, z, y0]
+      const last = p[p.length - 1], o = typeof last === 'object' ? last : {}, [, w, d, h, x = 0, z = 0, y0 = 0] = p, sh = new THREE.Shape(); sh.moveTo(-d / 2, 0); for (let i = 1; i <= 14; i++) { const a = Math.PI * (1 - i / 14); sh.lineTo(d / 2 * Math.cos(a), h * Math.sin(a)); }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); g.rotateY(Math.PI / 2); const m = new THREE.Mesh(g, tinted(o.color)); m.position.set(x - w / 2, y0, -z); m.castShadow = m.receiveShadow = m.userData.lmShadow = true; m.userData.since = o.since; return [m];
+    }
     let opts = {}; if (p.length && typeof p[p.length - 1] === 'object' && !Array.isArray(p[p.length - 1])) { opts = p[p.length - 1]; p = p.slice(0, -1); }
     const t = p[0]; let g, mat = lmMat, pos = [0, 0, 0], extra = null;
     if (t === 'box') { const [, w, d, h, x = 0, z = 0, y0 = 0] = p; g = new THREE.BoxGeometry(w, h, d); pos = [x, y0 + h / 2, -z]; }
@@ -911,7 +938,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
     }
     else if (t === 'ring') { const [, R, tube, x = 0, z = 0, y = 0, turn = 0] = p; g = new THREE.TorusGeometry(R, tube, 6, 40); g.rotateY(turn * Math.PI / 180); pos = [x, y, -z]; }
     else if (t === 'pool') { const [, w, d, x = 0, z = 0] = p; g = new THREE.BoxGeometry(w, 1.2, d); pos = [x, 0.3, -z]; mat = poolMat; }
-    const m = new THREE.Mesh(g, mat); m.position.set(...pos); m.castShadow = mat === lmMat; m.receiveShadow = true; m.userData.since = opts.since;
+    const m = new THREE.Mesh(g, opts.color ? tinted(opts.color, t === 'box' && p[3] > 40) : mat); m.position.set(...pos); m.castShadow = mat === lmMat; m.receiveShadow = true; m.userData.since = opts.since; if (opts.color) m.castShadow = m.userData.lmShadow = true;
     const out = [m]; if (extra) out.push(extra); return out;
   }
   for (const l of LMS) {
@@ -998,7 +1025,7 @@ void bldCalc(){
   vTop=position.y; vNew=clamp(1.-(uYear-bYr)/2.5,0.,1.); vKind=floor(bFl/2.); vWH=position.y*bH; vHt=bH; vYr=bYr; vWall=1.-abs(normal.y); vWU=(abs(normal.x)>.5?bL.z:bL.x)*1000.;
   vSeed=fract(sin(dot(iA.xy,vec2(12.9898,78.233)))*43758.5453); vPk=vec2(bW.x,-bW.z); vRf=vec2(position.x,position.z)*2.; vHalf=vec2(iB.x,iB.y)*500.*(1.-step(1916.,bYr)*step(bYr,1961.)*aTier*.2);`)
       .replace('#include <project_vertex>', '#include <project_vertex>\n  if(bHid) gl_Position=vec4(2.,2.,2.,1.);');
-    sh.fragmentShader = look.head + '\nuniform float uTex; varying float vTop,vNew,vKind,vWH,vWU,vWall,vYr,vHt,vSeed; varying vec2 vPk,vRf,vHalf; vec3 bGlow=vec3(0.);\n' + sh.fragmentShader
+    sh.fragmentShader = look.head + '\nuniform float uTex; uniform sampler2D uBoroT; uniform float uBoroOn; uniform vec2 uBoroH; varying float vTop,vNew,vKind,vWH,vWU,vWall,vYr,vHt,vSeed; varying vec2 vPk,vRf,vHalf; vec3 bGlow=vec3(0.);\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
 { vec3 b=vec3(.965,.952,.918); if(vKind>.5&&vKind<1.5) b=vec3(.8,.79,.76); if(vKind>2.5) b=vec3(.88,.86,.8);
   float pw=powerAt(vPk), rf=1.-step(.5,vWall);
@@ -1038,6 +1065,7 @@ void bldCalc(){
     }
   }
   b=mix(b,vec3(.98,.76,.52),vNew*.8*(1.-.5*uNight)); float ao=mix(.72,1.,smoothstep(0.,.35,vTop+vWH*.02));
+  { float bo=(1.-texture2D(uBoroT,(vPk+uBoroH)/(2.*uBoroH)).r)*uBoroOn; b=mix(b,vec3(.93,.915,.88),bo*.93); bGlow*=1.-.8*bo; }
   diffuseColor.rgb=pow(b,vec3(2.2))*mix(1.,ao,vWall)*cloudShade(vPk);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.94),uSnow*rf*.92); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.94),uSnow*vWall*.35*smoothstep(1.6,.2,vWH));
 }`)
@@ -1136,7 +1164,7 @@ void bldCalc(){
     }
   }
   const NOT_COLONIAL = [...Array(10).fill(1639), 1659, 1659, 1661, 1663, 1667, 1667, 1675, 1675, 1685, 1685, 1685, 1685, 1693, 1693, 1693, 1707, 1709, 1715, 1717, 1729, 1730, 1733, 1739, 1739, 1741, 1743, 1747, 1747, 1749, 1755, 1755, 1763, 1763];   // left out of the early counts (see notColonial)
-  const standingAt = y => { if (!BM || !BM.by_year) return null; const i = Math.max(0, Math.min(BM.by_year.length - 1, Math.floor(y) - (BM.by_year_from || 1600))); return BM.by_year[i] - (y < 1930 ? NOT_COLONIAL.filter(q => q <= y).length : 0); };
+  const standingAt = y => { if (ST.boro && BJ) { const a = BJ.by_year[BOROUGHS[ST.boro].land], q = a[Math.max(0, Math.min(a.length - 1, Math.floor(y) - BJ.from))]; return y < 1800 ? null : q; } if (!BM || !BM.by_year) return null; const i = Math.max(0, Math.min(BM.by_year.length - 1, Math.floor(y) - (BM.by_year_from || 1600))); return BM.by_year[i] - (y < 1930 ? NOT_COLONIAL.filter(q => q <= y).length : 0); };
 
   // ---------- timeline chart ----------
   const tlc = $('#tlc'), tl = $('#tl'); const tctx = tlc.getContext('2d');
@@ -1176,7 +1204,7 @@ void bldCalc(){
     if (Wt > 520) { tctx.fillText('elevated ↑', X(1806), top + 10); tctx.fillText('underground ↓', X(1806), bot - 8); }
     // event ticks
     tctx.fillStyle = 'rgba(28,27,25,.28)';
-    for (const e of EVENTS) { const x = X(e[0] + 0.5); tctx.fillRect(x, base - 3, 1, 6); }
+    for (const e of EVENTS) { if (!evIn(e)) continue; const x = X(e[0] + 0.5); tctx.fillRect(x, base - 3, 1, 6); }
     // big pushes: coloured bands along the top edge
     SPOT.forEach((sp, i) => { const x0 = X(sp.years[0]), x1 = X(sp.years[1] + 1); tctx.globalAlpha = spotKey.split(',').includes(sp.id) ? 1 : 0.6; tctx.fillStyle = sp.color; tctx.fillRect(x0, 1 + (i % 2) * 4, Math.max(2, x1 - x0), 3); });
     tctx.globalAlpha = 1;
@@ -1207,7 +1235,7 @@ void bldCalc(){
   });
   const labelEls = LABELS.filter(l => l[5] !== 'water').map(([t, lon, lat, a, b, kind, size]) => {
     const el = document.createElement('div'); el.className = 'mlabel ' + kind; el.textContent = t; el.style.fontSize = (kind === 'boro' ? 11 + size * 2.6 : kind === 'nj' ? 10 + size * 2.2 : 10.5 + size * 3) + 'px';
-    pinsEl.appendChild(el); const [x, y] = ll(lon, lat); return { el, x, y, a, b, pri: kind === 'boro' ? 3 + size : kind === 'nj' ? 1 + size : size, w: t.length };
+    pinsEl.appendChild(el); const [x, y] = ll(lon, lat); return { el, x, y, a, b, kind, far: kind === 'hood' ? (size > 0.5 ? 14 : 7) : 1e9, pri: kind === 'boro' ? 3 + size : kind === 'nj' ? 1 + size : kind === 'hood' ? size - 0.3 : size, w: t.length };
   }).sort((p, q) => q.pri - p.pri);
   const lmLabels = LMS.filter(l => l.id !== 'memorial').map(l => { const el = document.createElement('div'); el.className = 'mlabel lm'; el.textContent = l.name.replace(/ \(.*\)$/, ''); pinsEl.appendChild(el); return { el, l, w: el.textContent.length }; });
   // little markers where things happened; newer ones pop, older ones stay quietly in place
@@ -1224,9 +1252,25 @@ void bldCalc(){
     el.addEventListener('click', ev => { ev.stopPropagation(); showEvent(e); });
     pinsEl.appendChild(el); const [x, y] = ll(e[5], e[6]); return { e, el, x, y, t: e[1] ? dy(e[1]) : e[0] + 0.5, isNew: false };
   });
+  const lmIn = l => { if (!ST.boro) return true; if (!l.bset) l.bset = boroNear(l.x, l.y, 0.35); return l.bset.has(ST.boro); };
+  const segIn = s => { if (!ST.boro) return true; if (!s.bset) { s.bset = new Set(); for (const p of s.pts) { const b = boroAt(p[0], p[1]); if (b) s.bset.add(b); } } return s.bset.has(ST.boro); };
+  const pinIn = s => { if (!ST.boro) return true; if (!s.bset) { const q = SPOTS[s.id]; s.bset = q.boro ? new Set(q.boro) : boroNear(s.x, s.y, /crossings|bridge/.test(s.id) ? 1.2 : 0.3); } return s.bset.has(ST.boro); };
+  const labIn = L => { if (!ST.boro || L.kind === 'water') return true; if (!L.bset) L.bset = boroNear(L.x, L.y, 0.4); return L.kind === 'boro' ? L.bset.has(ST.boro) : L.bset.has(ST.boro); };
+  const momentIn = m => { if (!ST.boro) return true; if (m.boro) return m.boro.includes(ST.boro); if (CITYWIDE.test(m.title)) return true; const [x, y] = m.xy || ll(...m.ll); return boroNear(x, y, 0.5).has(ST.boro); };
+  // what a new bridge, tunnel or line connects: a line of light between its two ends, with their names
+  const evLink = e => { const q = typeof EVLINKS !== 'undefined' && EVLINKS[e[3]]; if (!q) return null; if (typeof q !== 'string') return q; const c = CROSSINGS.find(k => k[0] === q), n = CROSSENDS[q]; if (!c || !n) return null; const a = c[4][0], b = c[4][c[4].length - 1]; return [[a[0], a[1], n[0]], [b[0], b[1], n[1]], n[2]]; };
+  const short = t => { if (!t) return ''; let q = t.split(/(?<=[.!?])\s/)[0]; if (q.length > 118) q = q.slice(0, 114).replace(/\s\S*$/, '') + '…'; return `<em>${esc(q)}</em>`; };
+  const lkMat = new THREE.MeshBasicMaterial({ color: 0xffc14d, transparent: true, opacity: 0.95, depthTest: false }), lkDot = new THREE.MeshBasicMaterial({ color: 0xfff1c9, transparent: true, depthTest: false });
+  function linkFx(a, b, names) {
+    const D = Math.max(0.05, Math.hypot(b[0] - a[0], b[1] - a[1])), ha = gy(a[0], a[1]), hb = gy(b[0], b[1]), r = Math.min(0.035, Math.max(0.006, D * 0.008)), g = new THREE.Group();
+    if (names) { const cv = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a[0], ha + 0.02, -a[1]), new THREE.Vector3((a[0] + b[0]) / 2, Math.max(ha, hb) + D * 0.34, -(a[1] + b[1]) / 2), new THREE.Vector3(b[0], hb + 0.02, -b[1])); const tube = new THREE.Mesh(new THREE.TubeGeometry(cv, 40, r, 6), lkMat); tube.renderOrder = 7; g.add(tube); }
+    for (const [p, h] of [[a, ha], [b, hb]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r * 2.6, 14, 10), lkDot); s.position.set(p[0], h + 0.02, -p[1]); s.renderOrder = 8; g.add(s); }
+    scene.add(g); const labs = names ? names.map((n, i) => { const el = document.createElement('div'); el.className = 'lkend'; el.innerHTML = `<b>${esc(n)}</b>`; pinsEl.appendChild(el); return [el, i ? b : a]; }) : [];
+    return { place(put, hide) { g.visible = !hide; let far = true; if (labs.length && !hide) { PV.set(a[0], ha, -a[1]).project(camera); const x = PV.x, y = PV.y; PV.set(b[0], hb, -b[1]).project(camera); far = Math.hypot((PV.x - x) * innerWidth / 2, (PV.y - y) * innerHeight / 2) > 130; } for (const [el, p] of labs) { if (hide || !far) el.style.display = 'none'; else put(el, p[0], p[1], 0.03); } }, drop() { scene.remove(g); g.traverse(m => { if (m.geometry) m.geometry.dispose(); }); for (const [el] of labs) el.remove(); } };
+  }
   let callouts = [];
   let lastCallY = -1e9;
-  function clearCallouts() { for (const c of callouts) c.el.remove(); callouts = []; }
+  function clearCallouts() { for (const c of callouts) { c.el.remove(); if (c.link) c.link.drop(); } callouts = []; }
   function restackCallouts() { callouts.sort((a, b) => a.born - b.born).forEach((c, k) => c.el.style.setProperty('--h', (34 + (callouts.length - 1 - k) * 40) + 'px')); }
   function updateCallouts() {
     if (!ST.layers.callouts) { clearCallouts(); return; }
@@ -1234,10 +1278,10 @@ void bldCalc(){
     if (y < lastCallY || y > lastCallY + 40) clearCallouts();   // scrubbed backwards or jumped far: start fresh
     lastCallY = y;
     const seenF = new Set();
-    const lms = ST.layers.landmarks ? LMS.filter(l => Math.floor(l.done) === y && l.done <= ST.year + 0.02 && l.id !== 'memorial') : [];
-    const ops = !ST.layers.lines ? [] : SEGS.filter(s => Math.floor(s.o) === y && s.o <= ST.year + 0.02 && !(s.rail && !ST.layers.rail)).filter(s => { if (seenF.has(s.fam)) return false; seenF.add(s.fam); return true; }).slice(-2);
+    const lms = ST.layers.landmarks ? LMS.filter(l => lmIn(l) && Math.floor(l.done) === y && l.done <= ST.year + 0.02 && l.id !== 'memorial') : [];
+    const ops = !ST.layers.lines ? [] : SEGS.filter(s => segIn(s) && Math.floor(s.o) === y && s.o <= ST.year + 0.02 && !(s.rail && !ST.layers.rail)).filter(s => { if (seenF.has(s.fam)) return false; seenF.add(s.fam); return true; }).slice(-2);
     const lmNames = lms.map(l => l.name.toLowerCase().replace(/ \(.*\)$/, ''));
-    const evs = EVENTS.filter(e => e[0] <= y && e[0] >= y - (y < 1800 ? 12 : 1) && e[5] != null && !lmNames.some(n => e[3].toLowerCase().includes(n))).slice(-(max - Math.min(ops.length, max - 1)));
+    const evs = EVENTS.filter(e => evIn(e) && e[0] <= y && e[0] >= y - (y < 1800 ? 12 : 1) && e[5] != null && !lmNames.some(n => e[3].toLowerCase().includes(n))).slice(-(max - Math.min(ops.length, max - 1)));
     const items = [...lms.map(l => ({ l, key: 'l' + l.id })), ...ops.map(s => ({ s, key: 's' + s.fam.i + s.open })), ...evs.map(e => ({ e, key: 'e' + e[0] + e[3] }))].slice(0, max);
     const have = new Set(callouts.map(c => c.key));
     for (const it of items) {
@@ -1251,28 +1295,28 @@ void bldCalc(){
         entry = { el, x: l.x, y: l.y, lm: l };
       } else if (it.s) {
         const s = it.s, f = s.fam, col = segColor(s, s.o + .01) || '#888';
-        const fact = s.note || f.facts[0] || '';
-        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:${col}"><span>Opens ${esc(fmtD(s.open))}</span><b>${esc(f.name)}</b>${fact ? `<em>${esc(fact.length > 110 ? fact.slice(0, 107).replace(/\s\S*$/, '') + '…' : fact)}</em>` : ''}<i>Tap for the full card</i></div>`;
+        const ft = segFromTo(s), fact = segWhy(s) || f.facts[0] || '';
+        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:${col}"><span>Opens ${esc(fmtD(s.open))}</span><b>${esc(f.name)}</b>${ft ? `<em class="ft">${esc(ft)}</em>` : ''}${fact ? `<em>${esc(fact.length > 110 ? fact.slice(0, 107).replace(/\s\S*$/, '') + '…' : fact)}</em>` : ''}<i>Tap for the full card</i></div>`;
         el.addEventListener('click', () => openFam(f, false));
-        entry = { el, x: s.mid[0], y: s.mid[1] };
+        const pa = s.pts[0], pb = s.pts[s.pts.length - 1]; entry = { el, x: s.mid[0], y: s.mid[1], link: linkFx([pa[0], pa[1]], [pb[0], pb[1]], null) };
       } else {
         const e = it.e;
-        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card"><span>${e[1] ? fmtD(e[1]) : e[0]}</span><b>${esc(e[3])}</b></div>`;
+        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card"><span>${e[1] ? fmtD(e[1]) : e[0]}</span><b>${esc(e[3])}</b>${short(e[4])}</div>`; const lk = evLink(e);
         el.addEventListener('click', () => showEvent(e));
-        const [x, yy] = ll(e[5], e[6]); entry = { el, x, y: yy };
+        let [x, yy] = ll(e[5], e[6]); if (ST.boro && !inB(x, yy, 1.4)) { const v = BOROUGHS[ST.boro].view; [x, yy] = ll(...v.ll); } entry = { el, x, y: yy, link: lk ? linkFx(ll(lk[0][0], lk[0][1]), ll(lk[1][0], lk[1][1]), [lk[0][2], lk[1][2]]) : null };
       }
       el.addEventListener('pointerenter', () => { entry.hover = true; }); el.addEventListener('pointerleave', () => { entry.hover = false; entry.born = Math.max(entry.born, performance.now() - (ST.hold || 3) * 500); });
       Object.assign(entry, { key: it.key, yr: y, born: now }); pinsEl.appendChild(el); callouts.push(entry);
     }
     while (callouts.length > max) {   // too many on screen: drop the oldest from an earlier year
       const old = callouts.filter(c => c.yr < y).sort((a, b) => a.born - b.born)[0] || callouts.slice().sort((a, b) => a.born - b.born)[0];
-      old.el.remove(); callouts.splice(callouts.indexOf(old), 1);
+      old.el.remove(); if (old.link) old.link.drop(); callouts.splice(callouts.indexOf(old), 1);
     }
     restackCallouts();
   }
   function expireCallouts(now) {   // captions from past years fade after the chosen hold time
     const y = Math.floor(ST.year), hold = (ST.hold || 3) * 1000; let changed = false;
-    for (const c of callouts.slice()) if (c.yr < y && !c.hover && now - c.born > hold) { c.el.classList.add('out'); if (now - c.born > hold + 400) { c.el.remove(); callouts.splice(callouts.indexOf(c), 1); changed = true; } }
+    for (const c of callouts.slice()) if (c.yr < y && !c.hover && now - c.born > hold) { c.el.classList.add('out'); if (now - c.born > hold + 400) { c.el.remove(); if (c.link) c.link.drop(); callouts.splice(callouts.indexOf(c), 1); changed = true; } }
     if (changed) restackCallouts();
   }
   const PV = new THREE.Vector3();
@@ -1291,7 +1335,7 @@ void bldCalc(){
     const boxes = [];   // everything placed so far, as [centre x, centre y, half width, half height]
     const hits = (x, y, hw, hh) => boxes.some(b => Math.abs(b[0] - x) < b[2] + hw && Math.abs(b[1] - y) < b[3] + hh);
     for (const s of spotEls) {
-      if (quiet || !ST.layers.spots || ST.year < s.first) { s.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.spots || ST.year < s.first || !pinIn(s)) { s.el.style.display = 'none'; continue; }
       PV.set(s.x, gy(s.x, s.y) + 0.05, -s.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
       if (PV.z > 1 || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < 58)) { s.el.style.display = 'none'; continue; }
@@ -1303,7 +1347,7 @@ void bldCalc(){
     let evLeft = MOBILE ? 9 : 16; const gap = MOBILE ? 46 : 40;
     for (let ei = evMarks.length - 1; ei >= 0; ei--) {   // newest first, so the latest events win the space
       const m = evMarks[ei], age = ST.year - m.t;
-      if (quiet || !ST.layers.markers || age < 0 || age > win || evLeft <= 0 || nearM(m.x, m.y) || inDio(m.x, m.y)) { m.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.markers || !evIn(m.e) || age < 0 || age > win || evLeft <= 0 || nearM(m.x, m.y) || inDio(m.x, m.y)) { m.el.style.display = 'none'; continue; }
       PV.set(m.x, gy(m.x, m.y) + 0.03, -m.y).project(camera);
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx;
       if (PV.z > 1 || sx < 0 || sx > wpx || sy < 0 || sy > hpx || inHud(sx, sy) || placed.some(([a, b]) => Math.hypot(a - sx, b - sy) < gap)) { m.el.style.display = 'none'; continue; }
@@ -1312,11 +1356,12 @@ void bldCalc(){
       m.el.style.opacity = nw ? 1 : Math.max(0.55, 1 - age / 200);
     }
     const cb = [];
+    for (const c of callouts) if (c.link) c.link.place(put, quiet || !!mxy);
     for (const c of callouts) { if (mxy || inDio(c.x, c.y)) { c.el.style.display = 'none'; continue; } put(c.el, c.x, c.y, c.lm ? c.lm.top * bScale() / 1000 + 0.02 : 0.05); if (c.el.style.display === 'none') continue; const r = c.el.querySelector('.card').getBoundingClientRect(); if (r.top < 4 || r.right > innerWidth - 4 || inHud(r.left + 10, r.top + 10) || inHud(r.right - 10, r.top + 10) || cb.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom))) c.el.style.display = 'none'; else { cb.push(r); boxes.push([(r.left + r.right) / 2, (r.top + r.bottom) / 2, r.width / 2 + 4, r.height / 2 + 4]); } }
     const yr = ST.year; const cdist = camera.position.distanceTo(controls.target);
     for (const L of lmLabels) {
       const l = L.l;
-      if (quiet || !ST.layers.landmarks || !ST.layers.labels || cdist > (ST.view === 'paper' ? 26 : 9) || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
+      if (quiet || !lmIn(l) || !ST.layers.landmarks || !ST.layers.labels || cdist > (ST.boro ? 8 : ST.view === 'paper' ? 26 : 9) || !l.g.visible || l.ghost || l.k < 0.999) { L.el.style.display = 'none'; continue; }
       PV.set(l.x, lmTopY(l) + 0.03, -l.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
       const hw = L.w * 3.5 + 9, hh = 10; let sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx - 8;
@@ -1326,7 +1371,7 @@ void bldCalc(){
       boxes.push([sx, sy - 10, hw, hh]); L.el.style.display = ''; L.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
     }
     for (const L of labelEls) {
-      if (quiet || !ST.layers.labels || yr < L.a || yr >= L.b + 1) { L.el.style.display = 'none'; continue; }
+      if (quiet || !ST.layers.labels || yr < L.a || yr >= L.b + 1 || cdist > L.far * (ST.boro ? 2.3 : 1) || !labIn(L)) { L.el.style.display = 'none'; continue; }
       PV.set(L.x, gy(L.x, L.y) + 0.02, -L.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
       const sx = (PV.x * 0.5 + 0.5) * wpx, sy = (-PV.y * 0.5 + 0.5) * hpx; const hw = L.w * parseFloat(L.el.style.fontSize) * 0.36 + 6, hh = 10;
@@ -1337,21 +1382,22 @@ void bldCalc(){
 
   // ---------- panel ----------
   const pbody = $('#pbody'); let tab = 'year';
-  const tabs = { year: $('#tabYear'), lines: $('#tabLines'), cos: $('#tabCos'), places: $('#tabPlaces'), story: $('#tabStory') };
+  const tabs = { year: $('#tabYear'), lines: $('#tabLines'), cars: $('#tabCars'), cos: $('#tabCos'), places: $('#tabPlaces'), story: $('#tabStory') };
   const panelEl = $('#panel'); const sheetMode = () => innerWidth <= 980;
   function openPanel() { if (sheetMode()) panelEl.classList.add('open'); else document.body.classList.remove('pclosed'); hudT = 0; }
   function closePanel() { if (sheetMode()) panelEl.classList.remove('open'); else document.body.classList.add('pclosed'); hudT = 0; }
   const panelOpen = () => sheetMode() ? panelEl.classList.contains('open') : !document.body.classList.contains('pclosed');
   function setTab(t) { tab = t; for (const [k, b] of Object.entries(tabs)) b.setAttribute('aria-selected', k === t); renderPanel(); openPanel(); }
   $('#pclose').onclick = closePanel;
-  tabs.year.onclick = () => setTab('year'); tabs.lines.onclick = () => setTab('lines'); tabs.cos.onclick = () => setTab('cos'); tabs.places.onclick = () => setTab('places'); tabs.story.onclick = () => { story = story || { kind: 'intro' }; setTab('story'); };
+  tabs.year.onclick = () => setTab('year'); tabs.lines.onclick = () => setTab('lines'); tabs.cars.onclick = () => setTab('cars'); tabs.cos.onclick = () => setTab('cos'); tabs.places.onclick = () => setTab('places'); tabs.story.onclick = () => { story = story || { kind: 'intro' }; setTab('story'); };
   $('#sheetbtn').onclick = () => panelOpen() ? closePanel() : openPanel();
   let story = { kind: 'intro' }; const back = [];
   const NOW = 2026.95;
   const yrs = n => `${n} year${n === 1 ? '' : 's'}`;
   const mi = km => (km * 0.621371);
   const dotOf = s => `<i class="dot" style="background:${segColor(s, Math.max(Math.min(ST.year, s.c - 0.01), s.o + 0.01)) || STRUCT_COL[s.pts[0][2]]}"></i>`;
-  const segFromTo = s => { const st = s.stations.map(i => stnById[i]?.name).filter(Boolean); return st.length >= 2 ? `${st[0]} → ${st[st.length - 1]}` : ''; };
+  const segWhy = s => (SEGINFO[s.id] && SEGINFO[s.id][2]) || s.note || '', closeWhy = s => CLOSEINFO[s.id] || '';
+  const segFromTo = s => { const q = SEGINFO[s.id]; if (q) return `${q[0]} → ${q[1]}`; const st = s.stations.map(i => stnById[i]?.name).filter(Boolean); return st.length >= 2 ? `${st[0]} → ${st[st.length - 1]}` : ''; };
   const coKey = op => COMPANY_ALIAS[op] || op;
   const coName = op => (COMPANIES[coKey(op)] || {}).name || (OPS[op] || [, op])[1];
   const opLink = (op, label) => `<button class="lnk" data-co="${esc(coKey(op))}">${esc(label || (OPS[op] || [, op])[1])}</button>`;
@@ -1381,16 +1427,16 @@ void bldCalc(){
   function ledgerHTML() {
     const y = Math.floor(ST.year);
     const items = [];
-    for (const e of EVENTS) if (e[0] === y) items.push({ k: e[1] ? dy(e[1]) : e[0] + 0.5, d: e[1] ? fmtD(e[1]) : String(y), t: e[3], x: e[4], col: e[2] === 'unify' ? '#1c1b19' : '#9a8f80', ev: e });
-    const opened = SEGS.filter(s => Math.floor(s.o) === y), closed = SEGS.filter(s => s.close && Math.floor(s.c) === y);
-    const byFam = (arr, verb) => { const m = new Map(); for (const s of arr) { if (!m.has(s.fam)) m.set(s.fam, []); m.get(s.fam).push(s); } return [...m].map(([f, ss]) => ({ k: verb === 'Opened' ? ss[0].o : ss[0].c, d: fmtD(verb === 'Opened' ? ss[0].open : ss[0].close), t: `${verb}: ${f.name}`, x: (verb === 'Opened' ? (ss.find(s => s.note)?.note || ss.map(segFromTo).filter(Boolean).join('; ')) : ss.map(segFromTo).filter(Boolean).join('; ')) || '', col: segColor(ss[0], verb === 'Opened' ? ss[0].o + .01 : ss[0].c - .01) || '#888', fam: f, more: true })); };
+    for (const e of EVENTS) if (e[0] === y && evIn(e)) items.push({ k: e[1] ? dy(e[1]) : e[0] + 0.5, d: e[1] ? fmtD(e[1]) : String(y), t: e[3], x: (evLink(e) ? `Connects ${evLink(e)[0][2]} and ${evLink(e)[1][2]}. ` : '') + (e[4] || ''), col: e[2] === 'unify' ? '#1c1b19' : '#9a8f80', ev: e });
+    const opened = SEGS.filter(s => Math.floor(s.o) === y && segIn(s)), closed = SEGS.filter(s => s.close && Math.floor(s.c) === y && segIn(s));
+    const byFam = (arr, verb) => { const m = new Map(); for (const s of arr) { if (!m.has(s.fam)) m.set(s.fam, []); m.get(s.fam).push(s); } return [...m].map(([f, ss]) => ({ k: verb === 'Opened' ? ss[0].o : ss[0].c, d: fmtD(verb === 'Opened' ? ss[0].open : ss[0].close), t: `${verb}: ${f.name}`, x: (verb === 'Opened' ? ([...new Set(ss.map(segFromTo).filter(Boolean))].slice(0, 3).join('; ') + '. ' + (ss.map(segWhy).find(Boolean) || '')).replace(/^\. /, '') : ([...new Set(ss.map(segFromTo).filter(Boolean))].slice(0, 3).join('; ') + '. ' + (ss.map(closeWhy).find(Boolean) || '')).replace(/^\. /, '')) || '', col: segColor(ss[0], verb === 'Opened' ? ss[0].o + .01 : ss[0].c - .01) || '#888', fam: f, more: true })); };
     items.push(...byFam(opened, 'Opened'), ...byFam(closed, 'Closed'));
     const ch = new Map(); const approx = new Set();
     for (const s of SEGS) s.ops.forEach(([d, o], i) => { if (i && Math.floor(dy(d)) === y && s.o < dy(d)) { const key = `${(OPS[s.ops[i - 1][1]] || [, s.ops[i - 1][1]])[1]} → ${(OPS[o] || [, o])[1]}`; if (!ch.has(key)) ch.set(key, { lines: new Set(), op: o }); ch.get(key).lines.add(s.fam.name); if (String(d)[0] === '~') approx.add(key); } });
     for (const [k, v] of ch) { const arr = [...v.lines]; items.push({ k: y + 0.5, d: approx.has(k) ? 'c. ' + y : String(y), t: 'New owner: ' + k, x: arr.length > 6 ? `${arr.length} lines, including ${arr.slice(0, 5).join(', ')}` : arr.join(', '), col: (OPS[v.op] || ['#555'])[0], co: coKey(v.op), more: true }); }
     const lmShort = l => l.name.toLowerCase().replace(/ \(.*\)$/, '');
     const evT = EVENTS.filter(e => e[0] === y).map(e => e[3].toLowerCase());
-    if (ST.layers.landmarks) for (const l of LMS) {
+    if (ST.layers.landmarks) for (const l of LMS.filter(lmIn)) {
       if (Math.floor(l.done) === y && !evT.some(t => t.includes(lmShort(l)))) items.push({ k: l.done, d: l.date.length < 24 ? l.date : String(y), t: `Finished: ${l.name}`, x: [htTxt(l), l.record].filter(Boolean).join(' · '), col: '#8c7b62', lm: l.id, more: true });
       if (l.razed && Math.floor(l.razed[0]) === y) items.push({ k: l.razed[0], d: String(y), t: `Demolition begins: ${l.name}`, x: '', col: '#b3261e', lm: l.id, more: true });
     }
@@ -1407,8 +1453,19 @@ void bldCalc(){
   }
   let ledgerItems = [];
   const GROUPS = ['Manhattan els', 'Brooklyn els', 'IRT subway', 'BMT subway', 'IND subway', 'PATH', 'Staten Island Railway', 'Commuter rail', 'Parks'];
+  function ridersSVG() {   // subway rides per year, 1901 to 2025
+    const W0 = 360, H0 = 150, X = y => 30 + (y - 1901) / 124 * (W0 - 40), Y = v => H0 - 22 - v / 2200 * (H0 - 40), P = RIDERS.map(([y, v]) => `${X(y).toFixed(1)},${Y(v).toFixed(1)}`).join(' '), now = Math.min(2025, Math.max(1901, ST.year)), i = Math.max(0, RIDERS.findIndex(q => q[0] > now) - 1), at = now >= 2025 ? RIDERS[RIDERS.length - 1] : RIDERS[i];
+    return `<svg class="riders" viewBox="0 0 ${W0} ${H0}" role="img" aria-label="Subway rides per year from 1901 to 2025">${[0, 500, 1000, 1500, 2000].map(v => `<line x1="30" x2="${W0 - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(0,0,0,.1)"/><text x="26" y="${Y(v) + 3.5}" text-anchor="end">${v ? v / 1000 : 0}</text>`).join('')}<polygon points="30,${Y(0)} ${P} ${X(2025)},${Y(0)}" fill="rgba(43,98,200,.16)"/><polyline points="${P}" fill="none" stroke="#2b62c8" stroke-width="2" stroke-linejoin="round"/>${[1904, 1946, 1982, 2015].map(y => { const v = (RIDERS.find(q => q[0] === y) || [0, 0])[1]; return `<text x="${X(y)}" y="${H0 - 6}" text-anchor="middle">${y}</text>${v ? `<circle cx="${X(y)}" cy="${Y(v)}" r="3" fill="#fff" stroke="#2b62c8" stroke-width="1.8"/>` : ''}`; }).join('')}${ST.year >= 1901 ? `<line x1="${X(at[0])}" x2="${X(at[0])}" y1="8" y2="${Y(0)}" stroke="#b3261e" stroke-dasharray="3 3"/><circle cx="${X(at[0])}" cy="${Y(at[1])}" r="4" fill="#b3261e"/>` : ''}</svg><p class="kbd">Billions of rides a year on the subway and els. ${ST.year >= 1901 ? `<b>${at[0]}: ${at[1] >= 1000 ? (at[1] / 1000).toFixed(2) + ' billion' : at[1] + ' million'}.</b> ` : ''}The most ever was 2.07 billion in 1946. The least since the 1910s, before the pandemic, was in 1982.</p>`;
+  }
+  function carsHTML() {
+    const y = ST.year, fy = Math.floor(y), run = CARS.filter(c => y >= c.y[0] && y < c.y[1] + 1), later = CARS.filter(c => y < c.y[0]), gone = CARS.filter(c => y >= c.y[1] + 1), big = CARS.filter(c => c.cap && c.tr).map(c => ({ c, n: c.cap * c.tr })).sort((a, b) => b.n - a.n), mx = big[0].n;
+    const one = c => `<article class="cc"><header><b>${esc(c.name)}</b>${c.nick ? `<i>${esc(c.nick)}</i>` : ''}<span>${esc(c.built)}</span></header>${drawCar(c)}<div class="spec"><span><b>${c.ft[0].toFixed(c.ft[0] % 1 ? 1 : 0)} ft</b> long</span><span><b>${c.ft[1].toFixed(1)} ft</b> wide</span>${c.seats ? `<span><b>${c.seats}</b> seats</span>` : ''}${c.cap ? `<span><b>${c.cap}</b> people, packed</span>` : ''}${c.n ? `<span><b>${c.n.toLocaleString()}</b> built</span>` : ''}</div><p class="ran"><b>Where:</b> ${esc(c.ran)}</p><ul class="fl">${c.facts.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="kbd">${esc(c.div)} · built by ${esc(c.maker)}${c.mus ? ' · <b>see one at the Transit Museum in Brooklyn</b>' : ''}</p></article>`;
+    return `<h3>The trains</h3><p style="color:var(--ink2);font-size:14px">Every drawing is to the same scale. Letter lines (the B Division) use cars 10 feet wide. Number lines (the A Division) use cars almost 9 feet wide and 51 feet long, because the first tunnels were dug narrower. That is why an A train can never run on the 1.</p>
+      <details class="hold"><summary>Which trains held the most people?</summary><div class="bars">${big.map(({ c, n }) => `<div><span>${esc(c.name)}</span><i style="width:${(n / mx * 100).toFixed(0)}%"></i><b>${n.toLocaleString()}</b></div>`).join('')}</div><p class="kbd">Seats plus standing room, for a full train of ${'the usual length'}. The city planned the old IND cars for very tight crowds, so they come out on top.</p></details>
+      ${run.length ? `<h5>Running in ${fy}</h5>${run.map(one).join('')}` : `<p class="empty">No subway or el cars yet in ${fy}.</p>`}${later.length ? `<h5>Still to come</h5>${later.map(one).join('')}` : ''}${gone.length ? `<h5>Retired by ${fy}</h5>${gone.slice().reverse().map(one).join('')}` : ''}`;
+  }
   function linesHTML() {
-    let h = `<p style="color:var(--ink2);font-size:14px">Every line's card: who built it, where the idea came from, how big and how old it is, who owned it, and every opening and closing. You can also click any line, station or bridge on the map.</p><div class="lines">`;
+    let h = `<h5 style="margin-top:0">How many people rode</h5>${ridersSVG()}<p style="color:var(--ink2);font-size:14px">Every line's card: who built it, where the idea came from, how big and how old it is, who owned it, and every opening and closing. You can also click any line, station or bridge on the map.</p><div class="lines">`;
     for (const g of GROUPS) {
       const fs = famsByGroup(g); if (!fs.length) continue;
       h += `<details ${g.includes('els') || g.includes('subway') ? 'open' : ''}><summary>${esc(g)}<span class="kbd">${fs.length}</span></summary>`;
@@ -1437,8 +1494,8 @@ void bldCalc(){
     const age = f.alive ? `Opened ${Math.floor(f.o)} — ${yrs(Math.floor(NOW - f.o))} ago` : `Ran ${Math.floor(f.o)}–${Math.floor(f.c)} (${yrs(Math.round(f.c - f.o))}); gone for ${yrs(Math.floor(NOW - f.c))}`;
     const evs = [];
     for (const s of f.segs) {
-      evs.push({ y: s.o, d: s.open, t: `Opens${segFromTo(s) ? ': ' + segFromTo(s) : (s.line !== f.name ? ': ' + s.line : '')}`, n: s.note, col: segColor(s, s.o + .01) || '#888' });
-      if (s.close) evs.push({ y: s.c, d: s.close, t: `Closes${segFromTo(s) ? ': ' + segFromTo(s) : (s.line !== f.name ? ': ' + s.line : '')}`, col: segColor(s, s.c - .01) || '#888', cl: true });
+      evs.push({ y: s.o, d: s.open, t: `Opens${segFromTo(s) ? ': ' + segFromTo(s) : (s.line !== f.name ? ': ' + s.line : '')}`, n: segWhy(s), col: segColor(s, s.o + .01) || '#888' });
+      if (s.close) evs.push({ y: s.c, d: s.close, t: `Closes${segFromTo(s) ? ': ' + segFromTo(s) : (s.line !== f.name ? ': ' + s.line : '')}`, n: closeWhy(s), col: segColor(s, s.c - .01) || '#888', cl: true });
       s.ops.forEach(([d, o], i) => { if (i && dy(d) < s.c && dy(d) > s.o) evs.push({ y: dy(d), d, t: `Now run by ${(OPS[o] || [, o])[1]}`, col: (OPS[o] || ['#888'])[0] }); });
     }
     evs.sort((a, b) => a.y - b.y);
@@ -1492,7 +1549,7 @@ void bldCalc(){
     const st = CROSSSTATS[c.name] || [];
     const age = c.close ? `Open ${Math.floor(c.o)}–${Math.floor(c.c)}` : `Opened ${fmtD(c.open)} — ${yrs(Math.floor(NOW - c.o))} ago`;
     return `<h3>${esc(c.name)}</h3><p><span class="chip">${c.type === 'bridge' ? 'Bridge' : 'Road tunnel'}</span></p>
-      <div class="facts"><div><span>Age</span><b>${esc(age)}</b></div>${st[0] ? `<div><span>Size</span><b>${esc(st[0])}</b></div>` : ''}${st[1] ? `<div><span>Designed by</span><b>${esc(st[1])}</b></div>` : ''}</div>
+      <div class="facts">${CROSSENDS[c.name] ? `<div><span>Connects</span><b>${esc(CROSSENDS[c.name][0])} ↔ ${esc(CROSSENDS[c.name][1])}</b></div><div><span>Carries</span><b>${esc(CROSSENDS[c.name][2])}</b></div>` : ''}<div><span>Age</span><b>${esc(age)}</b></div>${st[0] ? `<div><span>Size</span><b>${esc(st[0])}</b></div>` : ''}${st[1] ? `<div><span>Designed by</span><b>${esc(st[1])}</b></div>` : ''}</div>
       ${c.fact ? `<p>${esc(c.fact)}</p>` : ''}<div class="storybtns"><button class="btn" data-act="year" data-y="${c.o + 0.3}">Go to ${Math.floor(c.o)}</button></div>`;
   }
   const htTxt = l => l.h ? `${l.h[0].toLocaleString()} ft (${l.h[1]} m)${l.tip ? ` · ${l.tip[0].toLocaleString()} ft (${l.tip[1]} m) to the tip` : ''}` : '';
@@ -1502,8 +1559,8 @@ void bldCalc(){
     if (BM && n != null) h += `<div class="facts"><div><span>In ${fy}</span><b>${n.toLocaleString()} of today's ${BM.buildings.toLocaleString()} buildings were already standing</b></div><div><span>Source</span><b>NYC Open Data building footprints (updated ${esc(BM.built)}). Years before 2002 are approximate — the city says "accurate to within a decade, at best" — and ${Math.round((1 - BM.recorded_year_share) * 100)}% had no year, so we estimated it from when the area was built up. Buildings that were torn down aren't in the data; only the landmark models show those.</b></div></div>`;
     else h += `<p class="kbd">The building data hasn't been downloaded yet — it is built automatically on GitHub.</p>`;
     const row = l => `<div class="ln" data-lm="${l.id}"><span>${esc(l.name)}</span><span class="yr">${l.h ? l.h[0].toLocaleString() + ' ft · ' : ''}${Math.floor(l.done)}${l.end < 9000 ? '–' + Math.floor(l.end) : ''}</span></div>`;
-    const building = LMS.filter(l => y >= l.start && y < l.done), standing = LMS.filter(l => y >= l.done && y < l.end).sort((a, b) => a.done - b.done);
-    const gone = LMS.filter(l => y >= l.end).sort((a, b) => a.end - b.end), later = LMS.filter(l => y < l.start).sort((a, b) => a.done - b.done);
+    const LMQ = LMS.filter(lmIn), building = LMQ.filter(l => y >= l.start && y < l.done), standing = LMQ.filter(l => y >= l.done && y < l.end).sort((a, b) => a.done - b.done);
+    const gone = LMQ.filter(l => y >= l.end).sort((a, b) => a.end - b.end), later = LMQ.filter(l => y < l.start).sort((a, b) => a.done - b.done);
     h += `<div class="lines">`;
     if (building.length) h += `<h5>Being built in ${fy}</h5>${building.map(row).join('')}`;
     h += `<h5>Standing in ${fy}</h5>${standing.length ? standing.map(row).join('') : '<p class="empty">No landmark models yet — the first is City Hall, finished in 1812.</p>'}`;
@@ -1539,7 +1596,7 @@ void bldCalc(){
     }
     if (story.kind === 'event') {
       const e = story.e, mo = momentForEvent(e);
-      return bk + `<h3>${esc(e[3])}</h3><p class="kbd">${esc(e[1] ? fmtD(e[1]) : e[0])}</p><p>${esc(e[4] || '')}</p><div class="storybtns"><button class="btn" data-act="year" data-y="${e[0] + 0.95}">Go to ${e[0]}</button>${mo ? `<button class="btn" data-act="moment" data-id="${esc(mo.id)}">▶ Watch the moment</button>` : ''}</div>`;
+      return bk + `<h3>${esc(e[3])}</h3><p class="kbd">${esc(e[1] ? fmtD(e[1]) : e[0])}</p>${evLink(e) ? `<div class="facts"><div><span>Connects</span><b>${esc(evLink(e)[0][2])} ↔ ${esc(evLink(e)[1][2])}</b></div>${evLink(e)[2] ? `<div><span>Carries today</span><b>${esc(evLink(e)[2])}</b></div>` : ''}</div>` : ''}<p>${esc(e[4] || '')}</p><div class="storybtns"><button class="btn" data-act="year" data-y="${e[0] + 0.95}">Go to ${e[0]}</button>${mo ? `<button class="btn" data-act="moment" data-id="${esc(mo.id)}">▶ Watch the moment</button>` : ''}</div>`;
     }
     if (story.kind === 'tour') return tourHTML();
     if (story.kind === 'spotlight') {
@@ -1566,7 +1623,7 @@ void bldCalc(){
       <p>Models and moving things: the bridges, the Statue of Liberty and the close-up skyscrapers (Flatiron, Empire State, Chrysler) were built in Blender from published dimensions — main span, tower height, deck clearance, height to the roof. Trains, boats, people and houses are toy-sized and enlarged so you can see them; trains run on whatever lines were open that year, with era-style cars, not real schedules. The trees are decoration that gives way to the built-up model. The city's file dates some new towers by the house that stood on the lot before (it puts 8 Spruce Street in 1741). About forty of those have been given the tower's own year by hand; other buildings far too tall for their recorded year stay low until later. Night lighting, clouds and snow are for looks: how many windows glow, and in what colour, follows the lighting of the time only roughly. Expressways come from OpenStreetMap; their opening years are approximate, since most opened in stages.</p>`;
   }
   function renderPanel() {
-    pbody.innerHTML = tab === 'year' ? ledgerHTML() : tab === 'lines' ? linesHTML() : tab === 'cos' ? cosHTML() : tab === 'places' ? placesHTML() : storyHTML();
+    pbody.innerHTML = tab === 'year' ? ledgerHTML() : tab === 'lines' ? linesHTML() : tab === 'cars' ? carsHTML() : tab === 'cos' ? cosHTML() : tab === 'places' ? placesHTML() : storyHTML();
     pbody.scrollTop = 0;
   }
   function openStory(s, fly) { if (tab === 'story' && story && story.kind !== 'intro' && story.kind !== 'tour') back.push(story); if (back.length > 20) back.shift(); story = s; setTab('story'); }
@@ -1607,7 +1664,8 @@ void bldCalc(){
   });
   function highlight(i) { ST.hi = i == null ? -1 : i; ribbonU.uHi.value = ST.hi; }
   // ---------- spotlights and moments ----------
-  function activeSpots(y) { return SPOT.filter(sp => y >= sp.years[0] && y < sp.years[1] + 1).sort((a, b) => b.years[0] - a.years[0]); }
+  const SPOT_B = { grid: ['manhattan'], cp: ['manhattan'], els: ['manhattan', 'brooklyn', 'bronx', 'queens'], contract1: ['manhattan', 'bronx', 'brooklyn'], dual: ['manhattan', 'brooklyn', 'queens', 'bronx'], ind: ['manhattan', 'brooklyn', 'queens', 'bronx'], landmarks: ['manhattan'], sas: ['manhattan'] };
+  function activeSpots(y) { return SPOT.filter(sp => (!ST.boro || !SPOT_B[sp.id] || SPOT_B[sp.id].includes(ST.boro)) && y >= sp.years[0] && y < sp.years[1] + 1).sort((a, b) => b.years[0] - a.years[0]); }
   let spotShown = null, spotKey = '';
   function updateSpot() {
     const list = ST.spotlights === false ? [] : activeSpots(ST.year), sp = list[0] || null;
@@ -1621,7 +1679,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', subway: 'cityhall' };
+  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1676,8 +1734,35 @@ void bldCalc(){
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
   ];
 
+  // ---------- choosing a borough ----------
+  function boroView(id) { const B = BOROUGHS[id], v = B.view, up = innerWidth < innerHeight ? 1.25 : 1; return { ...v, dist: v.dist * up }; }
+  const BLIM = { id: null, box: null };
+  function keepInBoro() {   // the camera stays over the chosen borough
+    if (BLIM.id !== ST.boro) { BLIM.id = ST.boro; const b = boroBox(ST.boro); BLIM.box = [b[0] - 0.6, b[1] - 0.6, b[2] + 0.6, b[3] + 0.6]; }
+    if (life && life.momentActive()) return;
+    const t = controls.target, b = BLIM.box, x = Math.max(b[0], Math.min(b[2], t.x)), z = Math.max(-b[3], Math.min(-b[1], t.z)), dx = x - t.x, dz = z - t.z;
+    if (dx || dz) { t.x = x; t.z = z; camera.position.x += dx; camera.position.z += dz; }
+  }
+  function boroTour(id) {   // its own written tour, or one made from its big moments
+    if (BOROUGHS[id].tour) return BOROUGHS[id].tour;
+    const L = (life ? life.moments : []).filter(m => m.boro ? m.boro.includes(id) && m.boro.length < 5 : momentIn(m)).map(m => [m.t + 0.01, { xy: m.xy || ll(...m.ll), dist: Math.max(2.2, m.dist || 5), elev: 42, azim: m.azim ?? 200 }, m.title, m.text]);
+    return [[1900.5, boroView(id), BOROUGHS[id].name, BOROUGHS[id].named], ...L, [2026, boroView(id), 'Today', `${BOROUGHS[id].name}: ${BOROUGHS[id].pop[BOROUGHS[id].pop.length - 1][1].toLocaleString()} people in the 2020 census.`]].sort((a, b) => a[0] - b[0]);
+  }
+  function setBoro(id, fly = true) {
+    stopTour(); ST.boro = id && BOROUGHS[id] ? id : null; paintBoro(); clearCallouts(); lastCallY = -1e9;
+    controls.maxDistance = ST.boro ? BOROUGHS[ST.boro].view.dist * (innerWidth < innerHeight ? 2.2 : 1.7) : 150;
+    const B = BOROUGHS[ST.boro]; $('#title .name').textContent = B ? `NYC Paper Train · ${B.name}, ${B.from}–2026` : 'NYC Paper Train · five boroughs, 1609–2026';
+    $('#boroBtn').innerHTML = `<span>${B ? esc(B.name) : 'Boroughs'}</span> ▾`; $('#boroBtn').classList.toggle('on', !!B);
+    $('#tourBtn').textContent = B ? B.name.replace(/^The /, '') + ' tour' : 'Transit tour'; document.body.dataset.boro = ST.boro || '';
+    document.title = B ? `${B.name} · NYC Paper Train` : 'NYC Paper Train';
+    try { const u = new URL(location.href); if (B) u.searchParams.set('borough', ST.boro); else u.searchParams.delete('borough'); history.replaceState(null, '', u); } catch (e) {}
+    renderViews(); spotKey = '-'; updateSpot(); mapDirty = true; FOL.shot = null; FOL.pausedUntil = 0; updateHud(); drawTimeline(); updateCallouts(); if (life && life.refreshTrees) life.refreshTrees();
+    if (tab === 'story' && story && story.kind === 'intro' || tab !== 'story') renderPanel();
+    if (fly) flyTo(B ? boroView(ST.boro) : VIEWS[0][1]);
+  }
   // ---------- tour ----------
-  const TOUR = [
+  let TOUR = null;
+  const CITY_TOUR = [
     [1609.7, VIEWS[0][1], 'Before the city', 'Mannahatta, homeland of the Lenape. Henry Hudson sails up the river in 1609. Notice the hills — Brooklyn\'s long glacial ridge, the Palisades across the river, and Staten Island\'s Todt Hill.'],
     [1660, { ll: [-74.010, 40.706], dist: 3.2, elev: 40, azim: 190 }, 'The wall of Wall Street', 'New Amsterdam builds a timber wall across the island in 1653 (the dark line). Pearl Street is the shoreline. Everything east of it is still river.', 'wall'],
     [1812, { ll: [-73.98, 40.76], dist: 13, elev: 52, azim: 205 }, 'The grid', 'The 1811 plan draws 155 streets across farms and hills. Dotted streets are only planned; solid ones are built. Watch the grid fill in as you move forward.', 'grid'],
@@ -1697,14 +1782,15 @@ void bldCalc(){
     [2017.3, { ll: [-73.955, 40.775], dist: 5, elev: 45, azim: 200 }, 'Second Avenue Subway', 'Promised since 1929, it opens on New Year\'s Day 2017.', 'sas'],
     [2026, VIEWS[0][1], 'Today', 'About 472 stations and the network you ride today. Switch the color mode in Layers, or pick any line in the Lines tab to see its whole history.'],
   ];
+  TOUR = CITY_TOUR;
   let tourI = -1, tourAuto = true, tourTimer = 0, tourAnim = null;
   function tourHTML() {
     const s = TOUR[tourI];
-    return `<p class="kbd">Transit tour · ${tourI + 1} of ${TOUR.length}</p><h3>${esc(s[2])}</h3><p>${esc(s[3])}</p>
-      <div class="storybtns"><button class="btn" data-act="tprev" ${tourI ? '' : 'disabled'}>Back</button><button class="btn" data-act="tnext">${tourI < TOUR.length - 1 ? 'Next' : 'Finish'}</button><button class="btn" data-act="tauto" aria-pressed="${tourAuto}">${tourAuto ? 'Auto: on' : 'Auto: off'}</button><button class="btn" data-act="tstop">End tour</button></div>
-      ${s[4] ? `<div class="sep"></div>${SPOTS[s[4]].body.slice(0, 2).map(p => `<p>${esc(p)}</p>`).join('')}` : ''}`;
+    return `<p class="kbd">${ST.boro ? esc(BOROUGHS[ST.boro].name.replace(/^The /, '')) + ' tour' : 'Transit tour'} · ${tourI + 1} of ${TOUR.length}</p><h3>${esc(s[2])}</h3><p>${esc(s[3])}</p>
+      <div class="storybtns"><button class="btn" data-act="tprev" ${tourI ? '' : 'disabled'}>Back</button><button class="btn" data-act="tnext">${tourI < TOUR.length - 1 ? 'Next' : 'Finish'}</button><button class="btn" data-act="tauto" aria-pressed="${tourAuto}">${tourAuto ? 'Auto: on' : 'Auto: off'}</button>${s[5] && life && life.momentById[s[5]] ? `<button class="btn" data-act="moment" data-id="${s[5]}">▶ Watch it happen</button>` : ''}<button class="btn" data-act="tstop">End tour</button></div>
+      ${s[4] && SPOTS[s[4]] ? `<div class="sep"></div>${SPOTS[s[4]].body.slice(0, 2).map(p => `<p>${esc(p)}</p>`).join('')}` : ''}`;
   }
-  function startTour() { if (ST.view !== 'mta') setView('mta'); tourI = -1; tourAuto = true; $('#tourBtn').setAttribute('aria-pressed', 'true'); tourGo(0); }
+  function startTour() { TOUR = ST.boro ? boroTour(ST.boro) : CITY_TOUR; if (!ST.boro && ST.view !== 'mta') setView('mta'); if (ST.boro && ST.view !== 'paper') setView('paper'); tourI = -1; tourAuto = true; $('#tourBtn').setAttribute('aria-pressed', 'true'); tourGo(0); }
   function stopTour() { if (tourI < 0) return; tourI = -1; tourAnim = null; $('#tourBtn').setAttribute('aria-pressed', 'false'); }
   function tourGo(i) {
     if (i >= TOUR.length) { stopTour(); story = { kind: 'intro' }; renderPanel(); return; }
@@ -1756,10 +1842,20 @@ void bldCalc(){
     crossGroup.visible = ST.layers.cross; if (slabShader) slabShader.uniforms.uContour.value = ST.layers.contours ? 1 : 0;
     stationDirty = true; mapDirty = true; scanDirty = true; updateCallouts(); updateLandmarks(true); updateHud();
   }
-  popV.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Fly to</h4><div class="row">${VIEWS.map(([n], i) => `<button class="btn" data-v="${i}">${esc(n)}</button>`).join('')}</div>`;
-  popV.addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (b) { const v = VIEWS[+b.dataset.v][1]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); FOL.pausedUntil = performance.now() + 15000; flyTo(v); popV.hidden = true; } });
-  $('#layerBtn').onclick = ev => { ev.stopPropagation(); popV.hidden = popK.hidden = true; popL.hidden = !popL.hidden; if (!popL.hidden) { renderLayers(); placePop(popL, $('#layerBtn')); } };
-  $('#viewBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popK.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
+  function renderViews() {
+    const L = VIEWS.map((v, i) => [v, i]).filter(([[n, v]], i) => !ST.boro || (v.ll && boroNear(...ll(...v.ll), 0.25).has(ST.boro)) || (ST.boro && i === 0));
+    popV.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Fly to</h4><div class="row">${L.map(([[n], i]) => `<button class="btn" data-v="${i}">${esc(ST.boro && i === 0 ? 'All of ' + BOROUGHS[ST.boro].name : n)}</button>`).join('')}</div><div class="row phone" style="margin-top:10px"><button class="btn" data-ex="1">${ST.boro ? 'Borough tour' : 'Transit tour'}</button><button class="btn" data-ex="2">Exhibit mode</button><button class="btn" data-ex="3">♪ Music</button></div>`;
+  }
+  renderViews();
+  popV.addEventListener('click', ev => { const b = ev.target.closest('[data-ex]'); if (!b) return; popV.hidden = true; if (b.dataset.ex === '1') startTour(); else if (b.dataset.ex === '2') setExhibit(true); else toggleMusic(); });
+  popV.addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (b) { const v = ST.boro && +b.dataset.v === 0 ? boroView(ST.boro) : VIEWS[+b.dataset.v][1]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); FOL.pausedUntil = performance.now() + 15000; flyTo(v); popV.hidden = true; } });
+  const popB = $('#popBoro');
+  function renderBoros() { popB.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Which map?</h4><div class="blist">${[[null, 'All five boroughs', 'The whole city, 1609 to today'], ...BKEYS.map(k => [k, BOROUGHS[k].name, BOROUGHS[k].line])].map(([k, n, d]) => `<button data-boro="${k || ''}" class="${(ST.boro || null) === k ? 'on' : ''}"><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join('')}</div><p class="kbd">A borough map keeps the camera, the timeline, the big moments and the stories to that borough. Its link works on its own, so you can share it or install it as its own app.</p>`; }
+  $('#boroBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popK.hidden = true; popB.hidden = !popB.hidden; if (!popB.hidden) { renderBoros(); placePop(popB, $('#boroBtn')); } };
+  popB.addEventListener('click', ev => { if (ev.target.closest('.popx')) { popB.hidden = true; return; } const b = ev.target.closest('[data-boro]'); if (b) { popB.hidden = true; if (b.dataset.boro && ST.view !== 'paper') setView('paper'); setBoro(b.dataset.boro || null); } });
+  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) popB.hidden = true; });
+  $('#layerBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popV.hidden = popK.hidden = true; popL.hidden = !popL.hidden; if (!popL.hidden) { renderLayers(); placePop(popL, $('#layerBtn')); } };
+  $('#viewBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popL.hidden = popK.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
   document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) { popL.hidden = true; popV.hidden = true; popK.hidden = true; } });
   for (const p of [popL, popV]) p.addEventListener('click', ev => { if (ev.target.closest('.popx')) p.hidden = true; });
 
@@ -1787,7 +1883,7 @@ void bldCalc(){
     const b = ev.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k, v = b.dataset.v;
     LK[k] = k === 'clouds' ? v === '1' : v; saveLook(); applyLook(); renderLook();
   });
-  $('#lookBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popS.hidden = true; popK.hidden = !popK.hidden; if (!popK.hidden) { renderLook(); placePop(popK, $('#lookBtn')); } };
+  $('#lookBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popL.hidden = popV.hidden = popS.hidden = true; popK.hidden = !popK.hidden; if (!popK.hidden) { renderLook(); placePop(popK, $('#lookBtn')); } };
   addEventListener('keydown', ev => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target.closest && ev.target.closest('input,textarea'))) return;
     const k = ev.key.toLowerCase(); if (k !== 'l' && k !== 's') return;
@@ -1808,13 +1904,13 @@ void bldCalc(){
   for (const b of segBtns) b.onclick = () => { setView(b.dataset.view); if (b.dataset.view === 'paper' && tab === 'lines') setTab('places'); };
   // two record holders that have no model of their own; St. Patrick's counts only once its spires were up (October 1888)
   const TALL_ALSO = [{ name: 'Manhattan Life Building', h: [348], done: 1894.4, end: 1930 }, { name: 'Park Row Building', h: [391], done: 1899.5, end: 9999 }];
-  function tallestAt(y) { let best = null; for (const l of [...LMS, ...TALL_ALSO]) if (l.h && y >= (l.id === 'stpat' ? 1888.8 : l.done) && y < l.end && (!best || l.h[0] > best.h[0])) best = l; return best; }
+  function tallestAt(y) { let best = null; for (const l of ST.boro ? LMS.filter(lmIn) : [...LMS, ...TALL_ALSO]) if (l.h && y >= (l.id === 'stpat' ? 1888.8 : l.done) && y < l.end && (!best || l.h[0] > best.h[0])) best = l; return best; }
   function updateHud() {
     const paper = ST.view === 'paper', y = ST.year;
     $('#stats').hidden = paper; $('#stats2').hidden = !paper; $('#mapsrc').hidden = !paper;
     if (paper) {
-      const n = standingAt(y), t = tallestAt(y);
-      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing${n === 1 ? ': the Wyckoff House' : ''}</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '') + (BM && ST.layers.buildings ? '<span class="newk"><i></i>finished in the last 2 years</span>' : '');
+      const n = standingAt(y), t = tallestAt(y), bp = ST.boro && y >= 1900 ? BOROUGHS[ST.boro].pop.filter(q => q[0] <= y).pop() : null;
+      $('#stats2').innerHTML = (n != null ? `<span><b>${n.toLocaleString()}</b> of today's buildings standing${n === 1 && !ST.boro ? ': the Wyckoff House' : ''}</span>` : '') + (bp ? `<span><b>${bp[1].toLocaleString()}</b> people (${bp[0]} census)</span>` : '') + (t ? `<span>Tallest: <b>${esc(t.name)}</b>, ${t.h[0].toLocaleString()} ft</span>` : '') + (BM && ST.layers.buildings ? '<span class="newk"><i></i>finished in the last 2 years</span>' : '');
     }
     lastMapSrc = '';
   }
@@ -1907,7 +2003,7 @@ void bldCalc(){
       lastFloor = f; const st = statsFor(y);
       $('#stEl').textContent = Math.round(st.el); $('#stSub').textContent = Math.round(st.sub);
       $('#stStn').textContent = STNS.filter(s => stVisible(s, y)).length; { let fc = null; for (const [d, v] of FARES) if (dy(d) <= y) fc = v; $('#stFare').textContent = fc == null ? '—' : fc < 100 ? fc + '¢' : '$' + (fc / 100).toFixed(2); }
-      if (tab === 'cos' || tab === 'places') renderPanel();
+      if (tab === 'cos' || tab === 'places' || tab === 'cars' && f % 5 === 0) renderPanel();
       updateColors(); updateCallouts(); if (tab === 'year') renderPanel(); mapDirty = true;
       wallMesh.visible = y >= 1653 && y < 1699;
       updateHud(); updateSpot();
@@ -1956,7 +2052,7 @@ void bldCalc(){
     if (best.s) { const s = best.s; h = `<b>${esc(s.name)}</b><div class="s">${esc(s.line)} line · opened ${esc(fmtD(s.open))}${s.close ? ' · closed ' + esc(fmtD(s.close)) : ''}</div>${Array.isArray(s.routes) && s.routes.length && !s.close ? `<div class="s">Today: ${esc(s.routes.join(' '))}</div>` : ''}`; }
     else if (best.lm) { const l = best.lm; h = `<b>${esc(l.name)}</b><div class="s">${esc(l.kind)} · ${esc(l.date)}</div>${l.h ? `<div class="s">${esc(htTxt(l))}</div>` : ''}`; }
     else if (best.g) { const s = best.g; const ft = segFromTo(s); h = `<b>${esc(s.fam.name)}</b>${ft ? `<div class="s">${esc(ft)}</div>` : ''}<div class="s">${esc(fmtD(s.open))} – ${s.close ? esc(fmtD(s.close)) : 'today'} · ${esc((OPS[opAt(s, Math.min(y, s.c - .01))] || [, ''])[1])}</div>`; }
-    else { const c = best.c; h = `<b>${esc(c.name)}</b><div class="s">${c.type === 'bridge' ? 'Bridge' : 'Road tunnel'} · opened ${esc(fmtD(c.open))}${c.close ? ' · gone ' + esc(fmtD(c.close)) : ''}</div>${c.fact ? `<div class="s">${esc(c.fact)}</div>` : ''}`; }
+    else { const c = best.c, ce = CROSSENDS[c.name]; h = `<b>${esc(c.name)}</b>${ce ? `<div class="s">${esc(ce[0])} ↔ ${esc(ce[1])}</div>` : ''}<div class="s">${c.type === 'bridge' ? 'Bridge' : 'Road tunnel'} · opened ${esc(fmtD(c.open))}${c.close ? ' · gone ' + esc(fmtD(c.close)) : ''}</div>${c.fact ? `<div class="s">${esc(c.fact)}</div>` : ''}`; }
     tip.innerHTML = h + '<div class="s" style="margin-top:3px;opacity:.65">Click for the full card</div>'; tip.hidden = false; tip.style.left = Math.min(mx, innerWidth - 300) + 'px'; tip.style.top = my + 'px';
   }
   let downXY = null;
@@ -1977,6 +2073,7 @@ void bldCalc(){
   document.body.dataset.view = ST.view; for (const b of segBtns) b.setAttribute('aria-pressed', b.dataset.view === ST.view);
   setYear(ST.year); updateColors(true); applyLayers(); renderPanel();
   drawMap(Math.floor(ST.year)); lastMapY = Math.floor(ST.year);
+  paintBoro();
   lbar.style.width = '100%';
   setTimeout(() => { $('#loader').remove(); }, 150);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); fitLens(); drawTimeline(); });
@@ -2013,7 +2110,7 @@ void bldCalc(){
   // makes one smooth move there, then holds the frame before picking the next shot.
   function upcomingItems(y0, y1) {
     const items = [];   // [time, x, y, weight, preferred distance]
-    if (ST.layers.lines) for (const s of SEGS) {
+    if (ST.layers.lines) for (const s of SEGS) { if (!segIn(s)) continue;
       for (const [t, w] of [[s.o, 1], [s.c < 9000 ? s.c : null, 0.7]]) {
         if (t == null || t < y0 || t >= y1) continue;
         const span = Math.max(s.bb[2] - s.bb[0], s.bb[3] - s.bb[1]), P = s.path ? s.path.at(s.path.len * 0.4) : { x: s.mid[0], y: s.mid[1] };
@@ -2021,10 +2118,10 @@ void bldCalc(){
       }
     }
     for (const e of EVENTS) {
-      if (e[5] == null) continue; const t = e[1] ? dy(e[1]) : e[0] + 0.5;
+      if (e[5] == null || !evIn(e)) continue; const t = e[1] ? dy(e[1]) : e[0] + 0.5;
       if (t < y0 || t >= y1) continue; const [x, yy] = ll(e[5], e[6]); items.push([t, x, yy, 1.3, evDist(e)]);
     }
-    if (ST.layers.landmarks) for (const l of LMS) if (l.done >= y0 && l.done < y1) items.push([l.done, l.x, l.y, ST.view === 'paper' ? 1.4 : 0.8, ST.view === 'paper' ? 6 : 9]);
+    if (ST.layers.landmarks) for (const l of LMS) if (lmIn(l) && l.done >= y0 && l.done < y1) items.push([l.done, l.x, l.y, ST.view === 'paper' ? 1.4 : 0.8, ST.view === 'paper' ? 6 : 9]);
     return items.sort((a, b) => a[0] - b[0]);
   }
   function pickShot(y) {
@@ -2048,7 +2145,7 @@ void bldCalc(){
     for (const [, x, yy, w, d] of group) { W += w; X += x * w; Yy += yy * w; D += d * w; }
     X /= W; Yy /= W; D /= W;
     let sp = 0; for (const [, x, yy] of group) sp = Math.max(sp, Math.hypot(x - X, yy - Yy));
-    return { x: X, y: Yy, d: Math.min(cap, Math.max(D, 4, sp * 2.4 + 3)), t: t0 };
+    return { x: X, y: Yy, d: Math.min(ST.boro ? Math.min(cap, BOROUGHS[ST.boro].dist) : cap, Math.max(D, ST.boro ? 2.4 : 4, sp * 2.4 + 3)), t: t0 };
   }
   const FOL = { shot: null, move: null, holdUntil: 0, quiet: 0, pausedUntil: 0, stepUntil: 0, force: false };
   controls.addEventListener('start', () => { FOL.pausedUntil = performance.now() + 9000; fly = null; FOL.move = null; FOL.shot = null; });
@@ -2318,13 +2415,15 @@ void bldCalc(){
     if (BW_KM.length) lines.push({ pts: BW_KM, o: 1908, c: 9999, w: 0.8 });
     try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
   }
-  life = initLife({ look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '7', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
+  life = initLife({ momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s) => { try { return ST.sfx ? music.beat(bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '8', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
       if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
     bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
+  if (ST.boro) { setBoro(ST.boro, false); const v = boroView(ST.boro), [bx, by] = v.xy || ll(...v.ll), tb = new THREE.Vector3(bx, 0, -by); camera.position.copy(sph(tb, v.dist, v.elev, v.azim)); controls.target.copy(tb); controls.update(); }
   updateSpot(); if (tab === 'story') renderPanel();
   applyLook(true);
   $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
@@ -2369,7 +2468,7 @@ void bldCalc(){
     if (fly) { fly.t = Math.min(1, fly.t + dt / 1.4); const e = 1 - Math.pow(1 - fly.t, 3); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.t >= 1) { const done = fly.done; fly = null; if (done) done(); } }
     followCamera(now, dt);
     if (life) life.update(now, dt);
-    controls.update();
+    controls.update(); if (ST.boro) keepInBoro();
     const dist = camera.position.distanceTo(controls.target);
     const w = Math.max(0.03, Math.min(0.34, dist * 0.0046)) * ST.widthMul;
     if (ST.autoExag && now - lastExT > 300) { const tx = TM ? Math.round(Math.max(3, Math.min(8, 2 + dist * 0.07))) : Math.round(Math.max(4, Math.min(14, 3 + dist * 0.16))); if (tx !== ST.exag) { ST.exag = tx; lastExT = now; rebuildHeights(); updateWall(); const ev = document.getElementById('exv'); if (ev) { ev.textContent = tx + '×'; document.getElementById('exag').value = tx; } } } ribbonU.uWidth.value = w;

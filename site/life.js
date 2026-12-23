@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from './vendor/utils/BufferGeometryUtils.js';
+import { moreScenes } from './scenes.js';
 
 const COLORS = {
   roof: 0xa8a49e, win: 0x24272c, under: 0x1e1e1e, steel: 0xc6cacd, iron: 0x2b2b2b, brass: 0xb8954a, door: 0x33363a,
@@ -436,7 +437,7 @@ export function initLife(C) {
   maskify(treeDepth);
   function treeGeo() {   // a faceted paper tree: icosahedron crown on a little trunk
     const crown = new THREE.IcosahedronGeometry(4.2, 0); crown.translate(0, 8.2, 0); crown.scale(1, 1.05, 1);
-    const trunk = new THREE.CylinderGeometry(0.45, 0.6, 5, 5); trunk.translate(0, 2.5, 0);
+    const trunk = new THREE.CylinderGeometry(0.45, 0.6, 5, 4, 1, true); trunk.translate(0, 2.5, 0);
     const parts = [[crown, 0x6f9a4a, 1], [trunk, 0x6a4a2e, 0]].map(([g, c, t]) => {
       g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, cc = new THREE.Color(c), col = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) col.set([cc.r, cc.g, cc.b, t], i * 4); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.deleteAttribute('uv'); return g;
@@ -459,11 +460,11 @@ export function initLife(C) {
       }
     }
     for (const p of WD.places.filter(q => q.kind === 'park' && q.poly)) {   // parks get planted after they open
-      const box = polyBox(p.poly), n = Math.round(polyArea(p.poly) * (C.MOBILE ? 220 : 520));
+      const box = polyBox(p.poly), n = Math.round(polyArea(p.poly) * (p.dens || 520) * (C.MOBILE ? 0.42 : 1));
       for (let i = 0, tries = 0; i < n && tries < n * 5; tries++) {
         const x = box[0] + r() * (box[2] - box[0]), y = box[1] + r() * (box[3] - box[1]);
         if (!inRings(p.poly, x, y) || holes.some(h => inRings(h, x, y))) continue;
-        treePts.push({ x, y, born: p.since + 2 + r() * 16, gone: 9999, s: 0.7 + r() * 0.5, c: r(), park: true }); i++;
+        treePts.push({ x, y, born: p.ct ? p.since - 40 + r() * 60 : p.since + 2 + r() * 16, gone: 9999, s: 0.7 + r() * 0.5, c: r(), park: true }); i++;
       }
     }
   }
@@ -1276,14 +1277,16 @@ export function initLife(C) {
   const VIG = { m: null, t: 0, objs: [], labels: [], upd: null, cam: null, card: null, hold: 0, paused: false, manual: false, ended: true };
   function vlabel(text, cls = '') {
     const el = document.createElement('div'); el.className = 'vlabel ' + cls; el.textContent = text; C.pinsEl.appendChild(el);
-    const L = { el, x: 0, y: 0, h: 0, show: false }; VIG.labels.push(L); return L;
+    const L = { el, x: 0, y: 0, h: 0, show: false, edge: cls === 'end' }; VIG.labels.push(L); return L;
   }
   function placeLabels() {
     for (const L of VIG.labels) {
       if (!L.show) { L.el.style.display = 'none'; continue; }
       PV.set(L.x, L.h, -L.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
-      L.el.style.display = ''; L.el.style.transform = `translate(${(PV.x * 0.5 + 0.5) * innerWidth}px,${(-PV.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-100%)`;
+      let px = (PV.x * 0.5 + 0.5) * innerWidth, py = (-PV.y * 0.5 + 0.5) * innerHeight; L.el.style.display = '';
+      if (L.edge && px > -innerWidth * 0.2 && px < innerWidth * 1.2) { const w = (L.w || (L.w = L.el.offsetWidth)) / 2 + 8; px = Math.max(w, Math.min(innerWidth - w, px)); py = Math.max(96, py); }   // the names of places stay on the screen
+      L.el.style.transform = `translate(${px}px,${py}px) translate(-50%,-100%)`;
     }
   }
   async function crowd(name, n) { const g = await merged(name); const m = instanced(g, n); m.castShadow = true; VIG.objs.push(m); return m; }
@@ -1351,6 +1354,7 @@ export function initLife(C) {
   const CLOTHES = ['#3b4a6b', '#6b3b3b', '#4a5a3a', '#2f2f35', '#7a5a3a', '#5a3b5e', '#8a7a5a', '#33505a'];
 
   // ---------------- vignettes, one per kind of moment ----------------
+  const SQB = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0), n = g.attributes.position.count, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) c.set([1, 1, 1, 1 - g.attributes.position.getY(i)], i * 4); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g; })();
   const VIGNETTES = {
     async wall(m, vs) {
       const pl = C.WD.places.find(p => p.id === 'wall'), P = makePath(pl.line.slice().reverse());
@@ -1475,9 +1479,9 @@ export function initLife(C) {
         q.av.position.set(q.x, h, -q.y); q.av.rotation.y = -ax; q.av.renderOrder = 2; q.av.frustumCulled = false;
         q.ring = vmesh(ringG, new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
         q.ring.position.set(q.x, h + 0.002, -q.y); q.ring.renderOrder = 4; q.ring.frustumCulled = false;
-        q.lab = vlabel(q.n, 'dio'); q.lab.x = q.x; q.lab.y = q.y; q.lab.h = h + 0.09;
+        q.lab = vlabel(q.n, 'sq'); q.beam = vmesh(SQB, new THREE.MeshBasicMaterial({ color: 0xffd98a, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); q.beam.position.set(q.x, h, -q.y); q.beam.frustumCulled = false; q.beam.renderOrder = 6; q.r2 = vmesh(ringG, new THREE.MeshBasicMaterial({ color: 0xffb52e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); q.r2.position.set(q.x, h + 0.004, -q.y); q.r2.frustumCulled = false; q.r2.renderOrder = 6; q.lab.x = q.x; q.lab.y = q.y; q.lab.h = h + 0.09;
       }
-      const T0 = 2.8, T1 = 12.5;
+      const T0 = 2.8, T1 = 12.5, words = card.querySelectorAll('p .w');
       return t => {
         const d = P.len * clamp01((t - T0) / (T1 - T0));
         road.geometry.setDrawRange(0, Math.floor(n * d / P.len) * 6);
@@ -1486,7 +1490,10 @@ export function initLife(C) {
           q.av.scale.set(1, 1, Math.max(0.001, smooth(0, 0.8, since))); q.av.visible = on;
           const pulse = on ? 1 + 0.6 * Math.exp(-since * 2.2) * Math.sin(since * 9) : 0.001; q.ring.scale.set(pulse, 1, pulse); q.ring.visible = on;
           q.ring.material.opacity = on ? 0.55 + 0.45 * Math.exp(-since * 1.2) : 0;
-          q.lab.show = on;
+          q.lab.show = on; q.lab.el.classList.toggle('in', on);
+          const up = on ? 1 - Math.exp(-since * 5) : 0, fl = on ? 0.42 + 0.58 * Math.exp(-since * 0.9) : 0; q.beam.visible = on; q.beam.scale.set(0.085, Math.max(1e-4, 1.15 * up), 0.085); q.beam.material.opacity = fl;
+          const w2 = on ? (since * 0.55) % 1 : 0; q.r2.visible = on && since < 7; q.r2.scale.setScalar(1 + w2 * 5); q.r2.material.opacity = 0.9 * (1 - w2) * Math.exp(-since * 0.25);
+          const word = words[q.w ?? SQ.indexOf(q)]; if (word) word.classList.toggle('lit', on);
         }
       };
     },
@@ -1607,7 +1614,7 @@ export function initLife(C) {
       };
     },
     async fireworks(m, vs) {
-      const br = BR.find(b => b.name === 'Brooklyn Bridge'), N = 900;
+      const br = BR.find(b => b.name === (m.bridge || 'Brooklyn Bridge')), N = 900;
       const geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 3.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -1651,7 +1658,7 @@ export function initLife(C) {
         const fx = l.x + 0.6 - t * 0.02, fy = l.y + 0.5; setInst(ferry, 0, fx, 0.004, fy, Math.PI, 0.001 * vs * 0.45, null, '#f3efe4'); ferry.count = 1; flush(ferry);
         const h0 = top();
         cap.x = l.x; cap.y = l.y; cap.h = h0 * 1.12; cap.show = t > POP - 4 && t < POP;
-        cap2.x = l.x; cap2.y = l.y; cap2.h = h0 * 1.12; cap2.show = t >= POP; cap2.el.classList.toggle('pop', t >= POP + 0.05);
+        cap2.x = l.x; cap2.y = l.y; cap2.h = h0 * 1.12; cap2.show = t >= POP; cap2.el.classList.toggle('in', t >= POP + 0.05);
         if (!fired && t > POP - 1.4) fired = C.fanfare ? (C.fanfare() || 1) : 1;   // the fanfare's big note lands on the pop
         // squash and stretch: a wobble of anticipation, a crouch, then boing
         let sy = 1;
@@ -1679,7 +1686,7 @@ export function initLife(C) {
         B.forEach(([, lon, lat], i) => {
           const [x, y] = ll(lon, lat), a0 = t - 0.8 - i * 1.3, a = a0 > 0 ? a0 % 8 : a0, k = clamp01(a / 1.6);
           rings[i].position.set(x, 0.25, -y); rings[i].scale.setScalar(0.3 + k * 4.5); rings[i].material.opacity = a > 0 ? 0.75 * (1 - k) : 0;
-          labs[i].x = x; labs[i].y = y; labs[i].h = 0.3; labs[i].show = a0 > 0; labs[i].el.classList.toggle('pop', a0 > 0);
+          labs[i].x = x; labs[i].y = y; labs[i].h = 0.3; labs[i].show = a0 > 0; labs[i].el.classList.toggle('in', a0 > 0);
         });
       };
     },
@@ -1937,12 +1944,13 @@ export function initLife(C) {
   card.addEventListener('pointerenter', () => { VIG.paused = true; }); card.addEventListener('pointerleave', () => { VIG.paused = false; });
   controls.addEventListener('start', () => { if (VIG.cam) VIG.cam.user = true; });
 
+  Object.assign(VIGNETTES, moreScenes({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE }));
   const tallMoments = [];
   { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: `${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record}. ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? ` — it beats ${/^(\d|One )/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
   const ALL = [...(C.MOMENTS || []), ...tallMoments].sort((a, b) => a.t - b.t);
   const momentById = Object.fromEntries(ALL.map(m => [m.id, m]));
 
-  function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t) return m; return null; }
+  function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t && (!C.momentIn || C.momentIn(m))) return m; return null; }
   async function startMoment(m, opts = {}) {
     if (VIG.m) clearVig();
     look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, dur: 2.6 } : null);
@@ -1957,6 +1965,7 @@ export function initLife(C) {
     const dateTxt = m.date || C.fmtYear(m.t);
     card.querySelector('.mk').textContent = (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;
     card.querySelector('h2').textContent = m.title; card.querySelector('p').textContent = m.text;
+    if (m.words) { const p = card.querySelector('p'), i0 = m.text.lastIndexOf(m.words[0]); let rest = m.text.slice(i0), h = []; p.textContent = m.text.slice(0, i0); for (const w of m.words) { const k = rest.indexOf(w); p.append(rest.slice(0, k)); const e = document.createElement('b'); e.className = 'w'; e.textContent = w; p.append(e); rest = rest.slice(k + w.length); } p.append(rest); }
     card.querySelector('.moff input').checked = !ST.moments; card.querySelector('.mmore').hidden = !C.momentHasMore(m);
     VIG.hold = (m.hold ?? Math.min(16, Math.max(10, m.text.length * 0.06))) / Math.max(0.6, ST.camSpeed || 1);
     card.classList.remove('full'); document.body.classList.add('inmoment');
@@ -1966,7 +1975,7 @@ export function initLife(C) {
   }
   function clearVigObjs() { for (const o of VIG.objs) { scene.remove(o); } VIG.objs = []; for (const L of VIG.labels) L.el.remove(); VIG.labels = []; }
   function clearVig() {
-    clearVigObjs();
+    look.L.lampK = 1; clearVigObjs(); if (C.spotBoro) C.spotBoro(null); if (VIG.onClear) { try { VIG.onClear(); } catch (e) { } VIG.onClear = null; }
     if (VIG.m && VIG.m.vig === 'liberty') { libStage.p = null; libStage.green = null; if (libStage.root) libStage.root.scale.set(1, 1, 1); C.refreshLandmarks(); }
     if (VIG.m && VIG.m.vig === 'balldrop') BALL.p = null;
     PENN.y = null; PENN.eagle = null; PENN.crowd = false; RIDE.s = null; DUTCH.t = null; freeLook(false); ELLIS.t = null; ELLIS.open = false; FAIR.t = null; FAIR.open = false; FAIR.rays = 0; FAIR.dark = false; VIG.ride = null; look.L.sharp = false; look.L.near = 0;
