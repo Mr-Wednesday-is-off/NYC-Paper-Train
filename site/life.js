@@ -58,13 +58,15 @@ export function initLife(C) {
   const cache = new Map();
   function load(name) {
     if (!cache.has(name)) cache.set(name, (async () => {
-      const r = await fetch(`data/models/${name}.${C.b64 ? 'b64.txt' : 'glb'}?v=${C.ver || 1}`);
-      if (!r.ok) throw new Error(name + ' ' + r.status);
-      let buf;
-      if (C.b64) { const t = atob((await r.text()).trim()); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); buf = u.buffer; }
-      else buf = await r.arrayBuffer();
+      const url = `data/models/${name}.${C.b64 ? 'b64.txt' : 'glb'}?v=${C.ver || 1}`; let raw, buf;
+      for (let k = 0; raw == null; k++) {   // a slow or dropped connection gets three tries
+        try { const r = await fetch(url, AbortSignal.timeout ? { signal: AbortSignal.timeout(40000) } : {}); if (!r.ok) throw new Error(name + ' ' + r.status); raw = C.b64 ? await r.text() : await r.arrayBuffer(); }
+        catch (e) { if (k >= 2) throw e; await new Promise(f => setTimeout(f, 700 * (k + 1))); }
+      }
+      if (C.b64) { const t = atob(raw.trim()); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); buf = u.buffer; }
+      else buf = raw;
       return (await loader.parseAsync(buf, '')).scene;
-    })());
+    })().catch(e => { cache.delete(name); throw e; }));
     return cache.get(name);
   }
   const mats = new Map();
@@ -1226,7 +1228,7 @@ export function initLife(C) {
       d.c = [cx + (d.off[0] * c - d.off[1] * s2) * k, cy + (d.off[0] * s2 + d.off[1] * c) * k];
       g.scale.y = 0.0001; g.visible = false; scene.add(g);
       d.labels = (d.tags || []).map(([text, x, y, h, y0 = -1e9, y1 = 1e9]) => { const el = document.createElement('div'); el.className = 'vlabel dio'; el.textContent = text; C.pinsEl.appendChild(el); return { el, x, y, h, y0, y1 }; });
-    }).catch(e => { console.warn('diorama', d.id, e); });
+    }).catch(e => { console.warn('diorama', d.id, e); setTimeout(() => { d.loading = null; }, 4000); });   // and may try again later
   }
   const QV = new THREE.Vector3();
   function updateDioramas(now, dt) {
@@ -1236,7 +1238,7 @@ export function initLife(C) {
       const dd = Math.hypot(tx - d.c[0], ty - d.c[1]);
       if (y >= d.years[0] && y < d.years[1] && dd < Math.max(1.8, dist * 0.9) && dd < bestD) { best = d; bestD = dd; }
     }
-    if (VIG.m && VIG.m.dio) { const q = DIORAMAS.find(d => d.id === VIG.m.dio); if (q && ST.layers.landmarks && y >= q.years[0] && y < q.years[1]) best = q; }   // a scene always gets its own miniature
+    if (VIG.m && VIG.m.dio) { const q = DIORAMAS.find(d => d.id === VIG.m.dio); if (q && y >= q.years[0] && y < q.years[1]) best = q; }   // a scene always gets its own miniature
     for (const d of DIORAMAS) {
       const [cx, cy] = d.c;
       d.want = d === best;
@@ -1946,14 +1948,16 @@ export function initLife(C) {
 
   // ---------------- moments ----------------
   const card = document.createElement('div'); card.id = 'moment'; card.hidden = true;
-  card.innerHTML = `<span class="mk"></span><h2></h2><p></p><div class="mbtns"><button class="btn mnext">Continue ▸</button><button class="btn ghost mmore">Read more</button><span class="mstory"><button class="btn ghost" data-lk="again">Another story</button><button class="btn ghost" data-lk="share">Share this one</button><button class="btn ghost" data-lk="end">End story</button></span><label class="moff"><input type="checkbox"> Don't stop for moments</label></div><i class="mbar"><b></b></i>`;
+  card.innerHTML = `<span class="mk"></span><h2></h2><p></p><div class="mbtns"><button class="btn mnext">Continue ▸</button><button class="btn ghost mmore">Read more</button><span class="mstory"><button class="btn ghost" data-lk="again">Another story</button><button class="btn ghost" data-lk="share">Share this one</button><button class="btn ghost" data-lk="end">End story</button></span></div><i class="mbar"><b></b></i>`;
   document.body.appendChild(card);
   card.querySelector('.mnext').onclick = () => endMoment();
   card.querySelector('.mmore').onclick = () => { const m = VIG.m; if (m) C.momentMore(m); };
-  card.querySelector('.moff input').onchange = ev => { ST.moments = !ev.target.checked; C.savePlay(); };
   card.querySelector('p').addEventListener('click', () => card.classList.toggle('full'));   // phones show three lines; tap for the rest
   card.addEventListener('pointerenter', () => { VIG.paused = true; }); card.addEventListener('pointerleave', () => { VIG.paused = false; });
-  controls.addEventListener('start', () => { if (VIG.cam) VIG.cam.user = true; });
+  const HANDS = { down: false, at: 0, p: new THREE.Vector3(), q: new THREE.Vector3(), b: 1, bp: new THREE.Vector3(), bq: new THREE.Vector3() };
+  controls.addEventListener('start', () => { const c = VIG.cam; if (!c) return; if (!c.user) { HANDS.p.copy(camera.position); HANDS.q.copy(controls.target); } HANDS.down = true; HANDS.at = performance.now(); c.user = true; });
+  controls.addEventListener('end', () => { HANDS.down = false; HANDS.at = performance.now(); const c = VIG.cam; if (c && camera.position.distanceTo(HANDS.p) + controls.target.distanceTo(HANDS.q) < 0.004 * camDist()) c.user = false; });
+  const LOOK_AROUND = 3500;   // ms without touching the map before the scene's own camera comes back
 
   Object.assign(VIGNETTES, moreScenes({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE, DIORAMAS, camPath }));
   Object.assign(DIO_FX, moreMiniatures({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
@@ -1977,12 +1981,14 @@ export function initLife(C) {
       x1: tx, y1: ty, l1: Math.log(m.dist || 2), az1: (m.azim ?? 200) * Math.PI / 180, el1: (m.elev ?? 30) * Math.PI / 180, user: false };
     const c = VIG.cam; let da = c.az1 - c.az0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; c.az1 = c.az0 + da;
     c.hop = Math.min(Math.log(1.6), Math.max(0, Math.log(Math.hypot(tx - c.x0, ty - c.y0) * 1.1 / (1.3 * Math.max(d0, m.dist || 2)))) * 0.8);
+    HANDS.b = 1; HANDS.down = false;
+    if (ST.flat) { VIG.was2d = true; C.setFlat(false); }
     C.cancelFly();
     const dateTxt = m.date || C.fmtYear(m.t);
     card.querySelector('.mk').textContent = m.eyebrow || (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;
     card.querySelector('h2').textContent = m.title; card.querySelector('p').textContent = m.text;
     if (m.words) { const p = card.querySelector('p'), i0 = m.text.lastIndexOf(m.words[0]); let rest = m.text.slice(i0), h = []; p.textContent = m.text.slice(0, i0); for (const w of m.words) { const k = rest.indexOf(w); p.append(rest.slice(0, k)); const e = document.createElement('b'); e.className = 'w'; e.textContent = w; p.append(e); rest = rest.slice(k + w.length); } p.append(rest); }
-    card.querySelector('.moff input').checked = !ST.moments; card.querySelector('.mmore').hidden = !C.momentHasMore(m);
+    card.querySelector('.mmore').hidden = !C.momentHasMore(m);
     VIG.hold = (m.hold ?? Math.min(16, Math.max(10, m.text.length * 0.06))) / Math.max(0.6, ST.camSpeed || 1);
     card.classList.remove('full'); document.body.classList.add('inmoment');
     card.hidden = false; requestAnimationFrame(() => card.classList.add('on'));
@@ -1990,7 +1996,7 @@ export function initLife(C) {
     // one scene at a time: if the last one was still loading when it was skipped, let it finish and clean up first
     const prev = VIG.pend; let done; VIG.pend = new Promise(r => { done = r; });
     try {
-      if (prev) await prev; const f = VIGNETTES[m.vig];
+      if (prev) await Promise.race([prev, new Promise(r => setTimeout(r, 9000))]); const f = VIGNETTES[m.vig];
       if (f && VIG.m === m) { const u = await f(m, vs); if (VIG.m === m) VIG.upd = u; else { clearVigObjs(); VIG.ride = null; if (VIG.onClear) { try { VIG.onClear(); } catch (e) { } VIG.onClear = null; } } }
     } catch (e) { console.warn('vignette', m.vig, e); }
     done();
@@ -2008,14 +2014,16 @@ export function initLife(C) {
     clearVig(); look.borrow(null); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true; ST.holdExag = false;
     card.classList.remove('on'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
     C.momentEnded(m, VIG.manual);
+    if (VIG.was2d && !VIG.m) { VIG.was2d = false; C.setFlat(true); }
   }
   // the orbit controls never look level or upward, or come very close; a ride has to do both
   const LIM = { on: false, p: 0, d: 0 };
   function freeLook(on) { if (on === LIM.on) return; LIM.on = on; document.body.classList.toggle('riding', on); if (on) { LIM.p = controls.maxPolarAngle; LIM.d = controls.minDistance; controls.maxPolarAngle = Math.PI * 0.97; controls.minDistance = 0.01; } else { controls.maxPolarAngle = LIM.p; controls.minDistance = LIM.d; } }
   function updateMoment(now, dt) {
     if (!VIG.m) return;
-    VIG.t += dt; if (VIG.m.dio && ST.layers.landmarks && VIG.t > 2 && (VIG.wait || 0) < 9) { const q = DIORAMAS.find(o => o.id === VIG.m.dio); if (q && !(q.root && q.rise > 0.96)) { VIG.t = 2; VIG.wait = (VIG.wait || 0) + dt; } }   // hold until the miniature has loaded and risen
+    VIG.t += dt; if (VIG.m.dio && VIG.t > 2 && (VIG.wait || 0) < 12) { const q = DIORAMAS.find(o => o.id === VIG.m.dio); if (q && !(q.root && q.rise > 0.96)) { VIG.t = 2; VIG.wait = (VIG.wait || 0) + dt; } }   // hold until the miniature has loaded and risen
     const c = VIG.cam;
+    if (c && c.user && !HANDS.down && performance.now() - HANDS.at > LOOK_AROUND) { c.user = false; HANDS.b = 0; HANDS.bp.copy(camera.position); HANDS.bq.copy(controls.target); }
     if (c && !c.user) {
       c.t = Math.min(1, c.t + dt / c.dur); const e = easeIO(c.t);
       let x = c.x0 + (c.x1 - c.x0) * e, y = c.y0 + (c.y1 - c.y0) * e;
@@ -2041,10 +2049,11 @@ export function initLife(C) {
       const r = VIG.ride.get(VIG.t), k = smooth(VIG.ride.t0, VIG.ride.t0 + 2.6, VIG.t) * (1 - smooth(VIG.ride.t1 - 0.6, VIG.ride.t1 + 2, VIG.t));
       if (r && k > 0) { const dir = r.q.clone().sub(r.p).normalize(), far = Math.max(r.far || 0.28, camera.position.distanceTo(controls.target) * (1 - k)); r.q.copy(r.p).addScaledVector(dir, far); camera.position.lerp(r.p, k); controls.target.lerp(r.q, k); look.L.sharp = k > 0.05; if (k > 0.02) { look.L.near = VIG.ride.near || 0; riding = true; } }
     }
+    if (c && !c.user && HANDS.b < 1) { HANDS.b = Math.min(1, HANDS.b + dt / 1.8); const k = easeIO(HANDS.b); camera.position.lerpVectors(HANDS.bp, V.copy(camera.position), k); controls.target.lerpVectors(HANDS.bq, V.copy(controls.target), k); }   // glide back
     freeLook(riding);
     if (VIG.upd) { try { VIG.upd(VIG.t); } catch (e) { console.warn(e); VIG.upd = null; } }
     placeLabels();
-    if (!VIG.paused) {
+    if (!VIG.paused && !(c && c.user)) {
       const left = VIG.hold - VIG.t; card.querySelector('.mbar b').style.width = Math.max(0, Math.min(100, VIG.t / VIG.hold * 100)) + '%';
       if (left <= 0) endMoment();
     }
@@ -2060,6 +2069,6 @@ export function initLife(C) {
     seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
     boatGrid: () => BT.grid, laneAnchors: LANES,
     exportBoats: () => { const r4 = p => [+p[0].toFixed(4), +p[1].toFixed(4)]; return BT.built ? { v: 1, lanes: Object.fromEntries(Object.entries(BT.lanes).map(([k, P]) => [k, P.pts.map(r4)])), fer: BT.fer.map(f => ({ n: f.n, o: f.o, c: f.c, pts: f.path.pts.map(r4) })), docks: BT.docks.map(d => ({ x: +d.x.toFixed(4), y: +d.y.toFixed(4), h: +d.h.toFixed(3), v: d.v, o: d.o, c: d.c })) } : null; },
-    debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, objs: VIG.objs.length, objInfo: VIG.objs.map(o => [o.type, o.count, o.visible, o.material && o.material.type, o.instanceMatrix && Array.from(o.instanceMatrix.array.slice(12, 15)).map(v => +v.toFixed(3))]), labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
+    debug: () => ({ m: VIG.m && VIG.m.id, t: VIG.t, hands: !!(VIG.cam && VIG.cam.user), mini: DIORAMAS.filter(d => d.rise > 0.9).map(d => d.id).join(), objs: VIG.objs.length, objInfo: VIG.objs.map(o => [o.type, o.count, o.visible, o.material && o.material.type, o.instanceMatrix && Array.from(o.instanceMatrix.array.slice(12, 15)).map(v => +v.toFixed(3))]), labels: VIG.labels.length, upd: !!VIG.upd, cam: VIG.cam && { t: VIG.cam.t, user: VIG.cam.user } }),
   };
 }

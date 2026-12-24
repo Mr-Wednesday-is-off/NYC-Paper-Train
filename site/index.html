@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NYC Paper Train</title>
+<meta name="claude:search" content="An animated 3D paper relief map of New York City, from 1609 to today. Press play and the els, subways, bridges, parks and buildings appear year by year, and the camera stops for little scenes with moving miniatures. It explains why each transit line opened and closed. Also: NYC subway history map, Paper Terrain NYC, transit timeline, model train map.">
 <meta name="description" content="A paper relief model of New York City: four centuries of transit, buildings and historic maps, year by year.">
 <meta name="theme-color" content="#cdc9c1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -66,7 +67,7 @@ body.dark .vlabel.bname{color:#fff3d2;text-shadow:0 0 8px #1a1405,0 0 26px #ff9f
 #luckyBtn i{font-style:normal;color:#c8801a}body.dark #luckyBtn i{color:#ffc77a}
 #popLucky{width:min(340px,calc(100vw - 24px))}#popLucky p{margin:0 0 12px;font-size:13.5px;line-height:1.45;color:var(--ink2)}#popLucky .go{width:100%;min-height:46px;background:#1b1b1d;color:#fff;border:0;font-size:16px;font-weight:600;justify-content:center}#popLucky h5{margin:14px 0 6px;font-size:12.5px;font-weight:600;color:var(--ink2)}#popLucky .chips{display:flex;flex-wrap:wrap;gap:6px}#popLucky .chips button{font:inherit;font-size:13px;padding:7px 11px;border-radius:999px;border:1px solid var(--line,#d9d4c8);background:transparent;color:inherit;cursor:pointer}#popLucky .chips button.on{background:#ffcf5e;border-color:#ffcf5e;color:#241a06;font-weight:600}
 .vlabel.stop{background:#ffcf5e;color:#241a06;border-radius:999px;padding:4px 11px 4px 5px;font:600 13px/1.2 "Inter Tight",sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.28);text-shadow:none;white-space:nowrap}.vlabel.stop b{display:inline-block;min-width:20px;height:20px;line-height:20px;margin-right:6px;border-radius:999px;background:#241a06;color:#ffcf5e;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}.vlabel.stop.old{opacity:.82}.vlabel.stop.next{animation:vin .45s ease-out both}
-#moment .mstory{display:none;gap:8px;flex-wrap:wrap}body.lucky #moment .mstory{display:flex}body.lucky #moment .moff{display:none}#moment .mstory button[hidden]{display:none}
+#moment .mstory{display:none;gap:8px;flex-wrap:wrap}body.lucky #moment .mstory{display:flex}#moment .mstory button[hidden]{display:none}
 .vlabel.hoodn{background:rgba(24,20,17,.84);color:#f3e6d2;border-radius:12px;padding:7px 12px;font:500 12.5px/1.25 "Inter Tight",sans-serif;text-align:center;text-shadow:none}.vlabel.hoodn b{display:block;font-size:20px;font-variant-numeric:tabular-nums;color:#fff}
 #moment p .w{font-weight:inherit;transition:background .3s,color .3s;border-radius:6px;padding:0 3px;margin:0 -3px}#moment p .w.lit{background:#ffcf5e;color:#241a06;font-weight:700}
 .lkend{position:absolute;left:0;top:0;pointer-events:none;z-index:3}.lkend b{position:absolute;left:0;top:0;transform:translate(-50%,10px);white-space:nowrap;background:rgba(28,24,18,.88);color:#ffe9b8;border:1px solid rgba(255,206,112,.7);border-radius:999px;padding:4px 10px;font-weight:600;font-size:12.5px}
@@ -301,7 +302,6 @@ ul.pushes .dot{margin-right:6px}
 #moment .mbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #moment .btn{background:#fff;color:var(--ink);border:0;min-height:34px}
 #moment .btn.ghost{background:rgba(255,255,255,.14);color:#fff}
-#moment .moff{margin-left:auto;font-size:12.5px;color:rgba(255,255,255,.7);display:flex;gap:6px;align-items:center}
 #moment .mbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.1)}
 #moment .mbar b{display:block;height:100%;width:0;background:#ffc77a}
 .vlabel{position:absolute;left:0;top:0;width:max-content;pointer-events:none;white-space:nowrap;font-weight:700;color:var(--ink);background:rgba(250,248,243,.92);padding:3px 9px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:13px}
@@ -312,9 +312,9 @@ ul.pushes .dot{margin-right:6px}
 .vlabel.dio{font-family:"EB Garamond",serif;font-style:italic;font-weight:500;font-size:14px;background:rgba(250,248,243,.88);padding:2px 9px}
 .vlabel.old{font-weight:600;font-size:12px;background:rgba(250,248,243,.85)}
 @media (min-width:1000px){body:not(.exhibit) #moment{left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 26px);width:min(430px,38vw);transform:translate(0,16px)}body:not(.exhibit) #moment.on{transform:translate(0,0)}}   /* wide screens: the card sits to the side, clear of the scene */
-@media (max-width:820px){#moment{bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 22px);padding:13px 14px 12px}#moment h2{font-size:19px}#moment p{font-size:13.5px}#moment .moff{margin-left:0}}
+@media (max-width:820px){#moment{bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 22px);padding:13px 14px 12px}#moment h2{font-size:19px}#moment p{font-size:13.5px}}
 body.clocked #title .stats,body.clocked #title .mapsrc,body.clocked #title .era,body.clocked #spotChips{opacity:0;pointer-events:none;transition:opacity .3s}
-@media (max-width:600px){#moment p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-bottom:10px}#moment.full p{-webkit-line-clamp:unset;display:block}#moment p::after{content:''}#moment h2{font-size:18px}#moment .mk{font-size:11px}#moment .moff{font-size:11.5px}
+@media (max-width:600px){#moment p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-bottom:10px}#moment.full p{-webkit-line-clamp:unset;display:block}#moment p::after{content:''}#moment h2{font-size:18px}#moment .mk{font-size:11px}
   body.inmoment #spotChips,body.inmoment #title .stats,body.inmoment #title .mapsrc{opacity:0;pointer-events:none;transition:opacity .3s}}
 
 @media (prefers-reduced-motion:reduce){.evm.new{animation:none}}
@@ -344,7 +344,7 @@ body.exhibit #exhibit{display:block;position:fixed;left:calc(env(safe-area-inset
 body.exhibit #title,body.exhibit #tools,body.exhibit #dock,body.exhibit #panel,body.exhibit #mapctl,body.exhibit #banner,body.exhibit .evm,body.exhibit .spot,body.exhibit #tip{display:none!important}
 body.exhibit #moment{bottom:calc(env(safe-area-inset-bottom,0px) + 36px);left:auto;right:32px;transform:translate(0,16px)}
 body.exhibit #moment.on{transform:translate(0,0)}
-body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
+body.exhibit #moment .mmore{display:none}
 @media (max-width:820px){body.exhibit #moment{left:50%;right:auto;transform:translate(-50%,16px);bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}body.exhibit #moment.on{transform:translate(-50%,0)}#exhibit b{font-size:64px}}
 /* slim bars: one see-through strip of buttons on top, one thin timeline below; both step aside while something plays */
 :root{--dock:46px;--tools:38px;--clear:rgba(250,248,243,.56)}

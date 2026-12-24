@@ -1686,9 +1686,9 @@ void bldCalc(){
     const list = ST.spotlights === false ? [] : activeSpots(ST.year), sp = list[0] || null;
     const lit = list.find(q => q.match);
     ribbonU.uSpot.value = lit && ST.layers.lines ? lit.bit : 0;
-    const key = list.map(q => q.id).join(',');
+    const key = list.map(q => q.id).join(',') + (ST.moments ? '' : '|off');
     spotShown = sp; if (key === spotKey) return; spotKey = key; mapDirty = true;
-    $('#spotChips').innerHTML = list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em></button>`).join('');
+    $('#spotChips').innerHTML = (ST.moments ? '' : '<button class="spotChip" data-off="1" style="--c:#b3261e"><i></i><span>Scenes are off</span><b>Turn them on</b></button>') + list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em></button>`).join('');
   }
   function playChapter(id) {
     const sp = spotById[id]; if (!sp) return;
@@ -2030,9 +2030,9 @@ void bldCalc(){
   $('#play').onclick = () => { stopTour(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(ST.smart ? Y0 : 1830); setPlaying(!ST.playing); };
   const SPEEDS = [0.5, 1, 2, 4];
   Object.assign(ST, { smart: true, cam: 'follow', blur: false, camSpeed: 1, hold: 3, flat: false, moments: true, spotlights: true });
-  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.cam = ['follow', 'cine', 'off'].includes(pp.cam) ? pp.cam : (pp.follow === false ? 'off' : 'follow'); ST.blur = !!pp.blur; if (pp.camSpeed) ST.camSpeed = pp.camSpeed; if (pp.hold) ST.hold = pp.hold; if (pp.moments === false) ST.moments = false; if (pp.spotlights === false) ST.spotlights = false; } } catch (e) {}
+  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.cam = ['follow', 'cine', 'off'].includes(pp.cam) ? pp.cam : (pp.follow === false ? 'off' : 'follow'); ST.blur = !!pp.blur; if (pp.camSpeed) ST.camSpeed = pp.camSpeed; if (pp.hold) ST.hold = pp.hold; if (pp.spotlights === false) ST.spotlights = false; } } catch (e) {}
   const popS = $('#popSpeed');
-  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, cam: ST.cam, blur: ST.blur, camSpeed: ST.camSpeed, hold: ST.hold, moments: ST.moments, spotlights: ST.spotlights })); } catch (e) {} };
+  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, cam: ST.cam, blur: ST.blur, camSpeed: ST.camSpeed, hold: ST.hold, spotlights: ST.spotlights })); } catch (e) {} };
   const speedLabel = () => { $('#speed').textContent = (ST.speed === 0.5 ? '½' : ST.speed) + '× ▾'; };
   function renderSpeed() {
     const opt = (k, v, label, on) => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${v}">${label}</button>`;
@@ -2043,7 +2043,7 @@ void bldCalc(){
       <p class="kbd">${ST.cam === 'cine' ? 'Follows the action from a low angle while slowly circling, like a film of a paper model.' : ST.cam === 'follow' ? 'While playing, the camera glides to where things are happening.' : 'The camera only moves when you move it.'} ${ST.cam !== 'off' ? 'Drag or zoom anytime to take over; it picks up again a few seconds later.' : ''}</p>
       <label class="sl"><span>Camera speed</span><input type="range" min="0.5" max="2" step="0.25" value="${ST.camSpeed}" data-r="camSpeed"><b>${ST.camSpeed}×</b></label>
       <h4>Big moments</h4><div class="row">${opt('moments', 1, 'Stop for them', ST.moments)}${opt('moments', 0, 'Keep playing', !ST.moments)}</div>
-      <p class="kbd">At firsts and turning points (the wall, the first subway, the Brooklyn Bridge, new tallest buildings) the timeline pauses, the camera moves in and a little scene plays.</p>
+      <p class="kbd">At firsts and turning points (the wall, the first subway, the Brooklyn Bridge, new tallest buildings) the timeline pauses, the camera moves in and a little scene plays. This is always on when you open the map.</p>
       <h4>Big pushes</h4><div class="row">${opt('spotlights', 1, 'Spotlight them', ST.spotlights)}${opt('spotlights', 0, 'Off', !ST.spotlights)}</div>
       <p class="kbd">During a named push, like the Dual Contracts, the lines it built stay bright and a chip names it.</p>
       <h4>Look</h4><div class="row">${opt('blur', 1, 'Miniature blur', ST.blur)}${opt('blur', 0, 'Sharp everywhere', !ST.blur)}</div>
@@ -2359,7 +2359,7 @@ void bldCalc(){
       fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, 50, az), t1: controls.target.clone() };
     }
   }
-  $('#dimBtn').onclick = () => setFlat(!ST.flat);
+  $('#dimBtn').onclick = () => { if (life && life.momentActive()) { life.endMoment(); setFlat(true); } else setFlat(!ST.flat); };
   $('#compass').onclick = () => {
     const off = camera.position.clone().sub(controls.target), d = off.length(), el = Math.asin(Math.min(1, off.y / d)) * 180 / Math.PI;
     fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: sph(controls.target, d, el, 180), t1: controls.target.clone() };
@@ -2514,17 +2514,17 @@ void bldCalc(){
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
   life = initLife({ storyOff, storyYear: y => setYear(y, true), hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '15', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '16', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
       if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
-    bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
+    bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, setFlat, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
   if (ST.boro) { setBoro(ST.boro, false); if (ST.year < BOROUGHS[ST.boro].from) setYear(BOROUGHS[ST.boro].from); const v = boroView(ST.boro), [bx, by] = v.xy || ll(...v.ll), tb = new THREE.Vector3(bx, 0, -by); camera.position.copy(sph(tb, v.dist, v.elev, v.azim)); controls.target.copy(tb); controls.update(); }
   setDock(dock, false);
   updateSpot(); if (tab === 'story') renderPanel();
   applyLook(true);
-  $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
+  $('#spotChips').addEventListener('click', ev => { if (ev.target.closest('[data-off]')) { ST.moments = true; updateSpot(); return; } const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
   let last = performance.now(), lastExT = 0;
   // keep the motion smooth: when frames run slow, first lower the drawing resolution, then drop the costlier effects
   // (building shadows, contact shading, clouds); when there is room again, bring the resolution back
