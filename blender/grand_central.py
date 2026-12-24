@@ -119,8 +119,8 @@ def m_dio_grand():
             xs = 20.0 if i % 3 else 26.0
             for d in (-0.72, 0.72):
                 t.boxz('d_rail', xs, X1, y + d - 0.07, y + d + 0.07, 0.12, 0.26)
-            for k in range(int((X1 - xs) / (2.0 if ya < 0 else 3.4))):
-                q = xs + 0.6 + k * (2.0 if ya < 0 else 3.4)
+            for k in range(int((X1 - xs) / (2.4 if ya < 0 else 4.4))):
+                q = xs + 0.6 + k * (2.4 if ya < 0 else 4.4)
                 t.boxz('d_wood', q, q + 0.4, y - 1.3, y + 1.3, 0.0, 0.12)
             y += 4.4
             i += 1
@@ -578,7 +578,7 @@ def m_dio_grand():
     pa.boxz('d_gpan2', 39.9, 78.1, -15.7, 60.1, 4, 5)
     for k in range(6):
         pa.boxz('d_win', 39.88, 78.12, -15.72, 60.12, 7 + k * 3.1, 8.7 + k * 3.1)
-    facade_windows(pa, O, 28, 236, 4.0, 2.2, 'd_win', 0.12, 0.55, 0.5)
+    facade_windows(pa, O, 28, 226, 5.6, 4.4, 'd_win', 0.12, 0.62, 0.5)
     for z0 in (108, 180):
         pa.prism('d_gpan2', [(x + (0.2 if x > 60 else -0.2), y + (0.2 if y > 22 else -0.2)) for x, y in O], z0, z0 + 5, axes='xyz')
     pa.prism('d_gpan', [(x + (0.25 if x > 60 else -0.25), y + (0.25 if y > 22 else -0.25)) for x, y in O], 226, 246, axes='xyz')
