@@ -1183,37 +1183,51 @@ void bldCalc(){
   function statsFor(y) { const r = series[Math.max(0, Math.min(series.length - 1, Math.floor(y) - 1800))]; return y < 1800 ? { el: 0, sub: 0, surf: 0, rail: 0 } : r; }
   function drawTimeline() {
     const r = tl.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio);
-    if (tlc.width !== Math.round(r.width * dpr)) { tlc.width = Math.round(r.width * dpr); tlc.height = Math.round(r.height * dpr); }
+    if (!r.width) return; if (tlc.width !== Math.round(r.width * dpr) || tlc.height !== Math.round(r.height * dpr)) { tlc.width = Math.round(r.width * dpr); tlc.height = Math.round(r.height * dpr); }
     const Wt = r.width, Ht = r.height; tctx.setTransform(dpr, 0, 0, dpr, 0, 0); tctx.clearRect(0, 0, Wt, Ht);
-    const base = Ht * 0.52, top = 6, bot = Ht - 16;
+    const slim = Ht < 50, dk = document.body.classList.contains('dark'), top = slim ? 4 : 6, bot = Ht - (slim ? 12 : 16), base = slim ? top + (bot - top) * 0.54 : Ht * 0.52, INK = dk ? '#f1e9d8' : '#1c1b19', SUB = dk ? '#c5c9d8' : '#55524c';
     const maxUp = Math.max(...series.map(s => s.el + s.surf)), maxDn = Math.max(...series.map(s => s.sub));
     const sc = Math.min((base - top) / maxUp, (bot - base) / maxDn);
     const X = y => yToF(y) * Wt;
     // early-centuries band
-    tctx.fillStyle = 'rgba(0,0,0,.035)'; tctx.fillRect(0, top, X(1800), bot - top);
+    tctx.fillStyle = dk ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.035)'; tctx.fillRect(0, top, X(1800), bot - top);
     const area = (fn, off, col) => { tctx.beginPath(); tctx.moveTo(X(1800), base - off(series[0]) * sc); series.forEach(s => tctx.lineTo(X(s.y + 0.5), base - (off(s) + fn(s)) * sc)); for (let i = series.length - 1; i >= 0; i--) tctx.lineTo(X(series[i].y + 0.5), base - off(series[i]) * sc); tctx.closePath(); tctx.fillStyle = col; tctx.fill(); };
-    area(s => s.el, () => 0, '#8a2a22');
+    area(s => s.el, () => 0, dk ? '#d0584a' : '#8a2a22');
     area(s => s.surf, s => s.el, '#c9a25a');
-    area(s => -s.sub, () => 0, '#2b62c8');
+    area(s => -s.sub, () => 0, dk ? '#5a8bf0' : '#2b62c8');
     tctx.beginPath(); series.forEach((s, i) => { const yy = base + 1 + (s.rail * sc * 0.25); i ? tctx.lineTo(X(s.y + 0.5), yy) : tctx.moveTo(X(s.y + 0.5), yy); }); tctx.strokeStyle = 'rgba(125,135,145,.0)'; tctx.stroke();
-    tctx.fillStyle = 'rgba(28,27,25,.35)'; tctx.fillRect(0, base, Wt, 1);
+    tctx.fillStyle = dk ? 'rgba(241,233,216,.35)' : 'rgba(28,27,25,.35)'; tctx.fillRect(0, base, Wt, 1);
     // ticks
-    tctx.font = '500 11.5px "Inter Tight", sans-serif'; tctx.fillStyle = '#55524c'; tctx.textBaseline = 'alphabetic';
-    const ticks = Wt < 520 ? [1609, 1850, 1900, 1950, 2000] : Wt < 800 ? [1609, 1800, 1850, 1900, 1950, 2000, 2026] : [1609, 1700, 1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000, 2026];
-    ticks.forEach(t => { const x = X(t); tctx.fillRect(x, bot - 2, 1, 4); tctx.textAlign = t === 1609 ? 'left' : t === 2026 ? 'right' : 'center'; tctx.fillText(String(t), x, Ht - 2); });
-    tctx.textAlign = 'left'; tctx.fillStyle = 'rgba(85,82,76,.9)'; tctx.font = '500 11px "Inter Tight", sans-serif';
-    if (Wt > 520) { tctx.fillText('elevated ↑', X(1806), top + 10); tctx.fillText('underground ↓', X(1806), bot - 8); }
+    tctx.font = `500 ${slim ? 10.5 : 11.5}px "Inter Tight", sans-serif`; tctx.fillStyle = SUB; tctx.textBaseline = 'alphabetic';
+    const ticks = Wt < 300 ? [1609, 1900, 2000] : Wt < 520 ? [1609, 1850, 1900, 1950, 2000] : Wt < 800 ? [1609, 1800, 1850, 1900, 1950, 2000, 2026] : [1609, 1700, 1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000, 2026];
+    ticks.forEach(t => { const x = X(t); tctx.fillRect(x, bot - 2, 1, 4); tctx.textAlign = t === 1609 ? 'left' : t === 2026 ? 'right' : 'center'; tctx.fillText(String(t), x, Ht - (slim ? 1 : 2)); });
+    tctx.textAlign = 'left'; tctx.fillStyle = SUB; tctx.font = '500 11px "Inter Tight", sans-serif';
+    if (Wt > 520 && !slim) { tctx.fillText('elevated ↑', X(1806), top + 10); tctx.fillText('underground ↓', X(1806), bot - 8); }
     // event ticks
-    tctx.fillStyle = 'rgba(28,27,25,.28)';
+    tctx.fillStyle = dk ? 'rgba(241,233,216,.3)' : 'rgba(28,27,25,.28)';
     for (const e of EVENTS) { if (!evIn(e)) continue; const x = X(e[0] + 0.5); tctx.fillRect(x, base - 3, 1, 6); }
     // big pushes: coloured bands along the top edge
-    SPOT.forEach((sp, i) => { const x0 = X(sp.years[0]), x1 = X(sp.years[1] + 1); tctx.globalAlpha = spotKey.split(',').includes(sp.id) ? 1 : 0.6; tctx.fillStyle = sp.color; tctx.fillRect(x0, 1 + (i % 2) * 4, Math.max(2, x1 - x0), 3); });
+    SPOT.forEach((sp, i) => { const x0 = X(sp.years[0]), x1 = X(sp.years[1] + 1); tctx.globalAlpha = spotKey.split(',').includes(sp.id) ? 1 : 0.6; tctx.fillStyle = sp.color; tctx.fillRect(x0, slim ? (i % 2) * 2.5 : 1 + (i % 2) * 4, Math.max(2, x1 - x0), slim ? 2 : 3); });
     tctx.globalAlpha = 1;
     // cursor
     const cx = X(ST.year);
-    tctx.fillStyle = '#1c1b19'; tctx.fillRect(cx - 1, top - 4, 2, bot - top + 6);
-    tctx.beginPath(); tctx.arc(cx, base, 6, 0, Math.PI * 2); tctx.fillStyle = '#fff'; tctx.fill(); tctx.lineWidth = 2.5; tctx.strokeStyle = '#1c1b19'; tctx.stroke();
+    tctx.fillStyle = INK; tctx.fillRect(cx - 1, Math.max(0, top - 4), 2, bot - top + 6);
+    tctx.beginPath(); tctx.arc(cx, base, slim ? 5 : 6, 0, Math.PI * 2); tctx.fillStyle = dk ? '#1c1b19' : '#fff'; tctx.fill(); tctx.lineWidth = 2.5; tctx.strokeStyle = INK; tctx.stroke();
   }
+  // ---------- slim bars: the timeline has three sizes, and the controls step aside while something plays ----------
+  const DOCKS = ['min', 'slim', 'full'], dockEl = $('#dock'); let dock = 'slim'; try { const d = localStorage.getItem('npt-dock'); if (DOCKS.includes(d)) dock = d; } catch (e) { }
+  function setDock(d, save = true) { dock = d; for (const k of DOCKS) document.body.classList.toggle('dock-' + k, k === d); if (save) try { localStorage.setItem('npt-dock', d); } catch (e) { } fitDock(); }
+  function fitDock() { const h = dockEl.offsetHeight; if (h) document.documentElement.style.setProperty('--dock', h + 'px'); hudT = 0; drawTimeline(); }
+  $('#dUp').onclick = () => setDock(dock === 'min' ? 'slim' : 'full'); $('#dDn').onclick = () => setDock(dock === 'full' ? 'slim' : 'min');
+  { let dk = null; new MutationObserver(() => { const n = document.body.classList.contains('dark'); if (n !== dk) { dk = n; drawTimeline(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); if (window.ResizeObserver) new ResizeObserver(() => fitDock()).observe(dockEl); }
+  const tools = $('#tools'), moreBtn = $('#moreBtn'), foldTools = open => { if (open === tools.classList.contains('open')) return; tools.style.maxWidth = open && innerWidth > 600 ? tools.offsetWidth + 'px' : ''; tools.classList.toggle('open', open); moreBtn.setAttribute('aria-expanded', open); document.documentElement.style.setProperty('--tools', tools.offsetHeight + 'px'); hudT = 0; };
+  moreBtn.onclick = ev => { ev.stopPropagation(); for (const p of document.querySelectorAll('.pop')) p.hidden = true; foldTools(!tools.classList.contains('open')); };
+  let lastTouch = performance.now(), swallow = false;
+  const awake = ev => { lastTouch = performance.now(); if (document.body.classList.contains('idle')) { document.body.classList.remove('idle'); if (ev.type === 'pointerdown' && ev.pointerType === 'touch' && ev.target.tagName === 'CANVAS') { swallow = true; setTimeout(() => { swallow = false; }, 600); } } };
+  for (const k of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(k, awake, { passive: true, capture: true });
+  addEventListener('click', ev => { if (swallow) { swallow = false; ev.stopPropagation(); ev.preventDefault(); } }, true);   // the first tap only brings the controls back
+  addEventListener('pointerdown', ev => { if (tools.classList.contains('open') && !ev.target.closest('#tools') && !ev.target.closest('.pop')) foldTools(false); });
+  setInterval(() => { const busy = ST.playing || (life && life.momentActive()), open = tools.classList.contains('open') || document.querySelector('.pop:not([hidden]), #tools :focus-visible, #dock :focus-visible, #mapctl :focus-visible'); document.body.classList.toggle('idle', !!busy && !open && !tlDrag && performance.now() - lastTouch > 3500); }, 300);
   let tlDrag = false;
   const tlSet = ev => { const r = tl.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)); setYear(fToY(f)); };
   tl.addEventListener('pointerdown', ev => { tlDrag = true; tl.setPointerCapture(ev.pointerId); stopTour(); tlSet(ev); });
@@ -1912,7 +1926,7 @@ void bldCalc(){
   }
   function renderViews() {
     const L = VIEWS.map((v, i) => [v, i]).filter(([[n, v]], i) => !ST.boro || (v.ll && boroNear(...ll(...v.ll), 0.25).has(ST.boro)) || (ST.boro && i === 0));
-    popV.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Fly to</h4><div class="row">${L.map(([[n], i]) => `<button class="btn" data-v="${i}">${esc(ST.boro && i === 0 ? 'All of ' + BOROUGHS[ST.boro].name : n)}</button>`).join('')}</div><div class="row phone" style="margin-top:10px"><button class="btn" data-ex="1">${ST.boro ? 'Borough tour' : 'Transit tour'}</button><button class="btn" data-ex="2">Exhibit mode</button><button class="btn" data-ex="3">♪ Music</button></div>`;
+    popV.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Fly to</h4><div class="row">${L.map(([[n], i]) => `<button class="btn" data-v="${i}">${esc(ST.boro && i === 0 ? 'All of ' + BOROUGHS[ST.boro].name : n)}</button>`).join('')}</div>`;
   }
   renderViews();
   popV.addEventListener('click', ev => { const b = ev.target.closest('[data-ex]'); if (!b) return; popV.hidden = true; if (b.dataset.ex === '1') startTour(); else if (b.dataset.ex === '2') setExhibit(true); else toggleMusic(); });
@@ -2037,7 +2051,7 @@ void bldCalc(){
       <h4>Captions</h4>
       <label class="sl"><span>Caption hold</span><input type="range" min="1" max="8" step="0.5" value="${ST.hold}" data-r="hold"><b>${ST.hold} s</b></label>
       <p class="kbd">How long a caption stays on the map after its year has passed.</p>
-      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · R a random story · L light · S weather</p>`;
+      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · R a random story · L light · S weather · T size of the timeline</p>`;
   }
   $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popK.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
   popS.addEventListener('click', ev => {
@@ -2066,6 +2080,7 @@ void bldCalc(){
     if (ev.key === 'x' || ev.key === 'X') { setExhibit(!ST.exhibit); return; }
     if (ev.key === 'm' || ev.key === 'M') { toggleMusic(); return; }
     if (ev.key === 'r' || ev.key === 'R') { storyOff(); tellStory(); return; }
+    if (ev.key === 't' || ev.key === 'T') { setDock(DOCKS[(DOCKS.indexOf(dock) + 2) % 3]); return; }
     if (ev.code === 'Space') { ev.preventDefault(); $('#play').click(); }
     if (ev.key === 'ArrowRight') { ev.preventDefault(); stepYear(1); }
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepYear(-1); }
@@ -2499,13 +2514,14 @@ void bldCalc(){
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
   life = initLife({ storyOff, storyYear: y => setYear(y, true), hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '14', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '15', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
       if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
     bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
   if (ST.boro) { setBoro(ST.boro, false); if (ST.year < BOROUGHS[ST.boro].from) setYear(BOROUGHS[ST.boro].from); const v = boroView(ST.boro), [bx, by] = v.xy || ll(...v.ll), tb = new THREE.Vector3(bx, 0, -by); camera.position.copy(sph(tb, v.dist, v.elev, v.azim)); controls.target.copy(tb); controls.update(); }
+  setDock(dock, false);
   updateSpot(); if (tab === 'story') renderPanel();
   applyLook(true);
   $('#spotChips').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });

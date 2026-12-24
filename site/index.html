@@ -75,12 +75,12 @@ svg.riders{width:100%;height:auto;display:block}svg.riders text{font:500 10px "I
 .cc{border-top:1px solid var(--line);padding:14px 0 10px}.cc header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.cc header b{font-size:16.5px}.cc header i{color:var(--ink2);font-size:13.5px}.cc header span{margin-left:auto;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 svg.car{display:block;margin:8px 0 6px}.cc .spec{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}.cc .spec b{color:var(--ink)}.cc .ran{font-size:13.5px;margin:8px 0 4px}
 .bars div{display:grid;grid-template-columns:112px 1fr 48px;gap:8px;align-items:center;font-size:13px;padding:3px 0}.bars i{height:11px;border-radius:3px;background:#2b62c8;display:block}.bars b{text-align:right;font-variant-numeric:tabular-nums}.hold summary{font-weight:600;cursor:pointer;padding:8px 0}
-.pop .row.phone{display:none}@media (max-width:600px){.pop .row.phone{display:flex}#boroBtn{padding:9px 12px}}
+.pop .row.phone{display:none}
 .mlabel.hood{font-weight:500;letter-spacing:.02em;opacity:.92}
 .pop .row .btn{min-height:34px;padding:6px 11px;font-size:13px}
 .pop input[type=range]{width:100%;accent-color:var(--ink)}
 .sep{height:1px;background:var(--line);margin:10px 0}
-#panel{top:calc(env(safe-area-inset-top,0px) + 68px);right:max(16px,env(safe-area-inset-right,0px));bottom:150px;width:360px;display:flex;flex-direction:column;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.12);overflow:hidden}
+#panel{top:calc(env(safe-area-inset-top,0px) + var(--tools) + 24px);right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 26px);width:360px;display:flex;flex-direction:column;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.12);overflow:hidden}
 #panel .tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
 #panel .tabs button{flex:1;background:none;border:0;padding:12px 6px;font-weight:600;font-size:14px;color:var(--ink2);border-bottom:2px solid transparent;min-height:44px}
 #panel .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
@@ -120,7 +120,7 @@ svg.car{display:block;margin:8px 0 6px}.cc .spec{display:flex;flex-wrap:wrap;gap
 .stepb{width:30px;height:36px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:22px;line-height:1;font-weight:500;color:var(--ink);display:grid;place-items:center;padding:0 0 3px}
 .stepb:active{background:#eee}
 #speed{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:12.5px;font-weight:600;padding:3px 10px;min-width:56px}
-#popSpeed{left:max(16px,env(safe-area-inset-left,0px));right:auto;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 128px);width:min(340px,calc(100vw - 32px))}
+#popSpeed{left:max(16px,env(safe-area-inset-left,0px));right:auto;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 22px);width:min(340px,calc(100vw - 32px))}
 #popSpeed .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
 #popSpeed .opt,#popLook .opt{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:600;color:var(--ink2);min-height:34px}
 #popSpeed .opt.on,#popLook .opt.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -151,7 +151,7 @@ body.riding #pins>:not(.vlabel){visibility:hidden}
 @keyframes cardin{from{opacity:0;transform:translateY(calc(-1 * var(--h,34px) + 6px))}to{opacity:1;transform:translateY(calc(-1 * var(--h,34px)))}}
 @keyframes glow{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.25);opacity:1}}
 @keyframes ripple{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.9);opacity:0}}
-#mapctl{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 150px);display:flex;flex-direction:column;gap:8px;align-items:center;z-index:12}
+#mapctl{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 24px);display:flex;flex-direction:column;gap:8px;align-items:center;z-index:12}
 body:not(.pclosed) #mapctl{right:calc(max(16px,env(safe-area-inset-right,0px)) + 372px)}
 #mapctl button{width:40px;height:40px;border:0;background:none;color:var(--ink);display:grid;place-items:center;font-size:20px;font-weight:600;line-height:1}
 #mapctl button:disabled{opacity:.4}
@@ -219,7 +219,7 @@ body.pclosed #sheetbtn{display:inline-flex}
 .pin .card em{display:block;font-style:normal;opacity:.88;font-size:12.5px;margin-top:3px;line-height:1.35}
 .pin .card i{display:block;font-style:normal;opacity:.6;font-size:11.5px;margin-top:3px}
 @media (max-width:980px){
-  #panel{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));width:auto;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 132px);height:46vh;transform:translateY(calc(100% + 160px));transition:transform .25s}
+  #panel{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));width:auto;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 24px);height:46vh;transform:translateY(calc(100% + 160px));transition:transform .25s}
   #panel.open{transform:none}
   #sheetbtn{display:inline-flex}
   #tools{max-width:calc(100vw - 150px)}
@@ -228,7 +228,7 @@ body.pclosed #sheetbtn{display:inline-flex}
   #title .name{display:none}
   #title .year{font-size:52px}
   @media (max-width:430px){#title .year{font-size:46px}}
-  #title .year{height:92px}#title .era{font-size:14px;max-width:calc(100vw - 32px)}
+  #title .year{height:auto}#title .era{font-size:14px;max-width:calc(100vw - 32px)}
   #title .stats{display:none}
   #tools .opt{display:none}
   #dock{padding:8px 10px 6px;gap:2px 10px;left:10px;right:10px}
@@ -246,9 +246,9 @@ body.pclosed #sheetbtn{display:inline-flex}
 #title .newk{display:inline-flex;align-items:center;gap:5px}#title .newk i{width:10px;height:10px;border-radius:2px;background:#f2b27a;display:inline-block}
 .mlabel.lm{font-weight:600;font-size:11.5px;color:rgba(28,27,25,.85);background:rgba(250,248,243,.78);padding:1px 6px;border-radius:999px;text-shadow:none}
 .lines h5{margin:14px 0 4px}
-@media (max-width:600px){#tools{max-width:calc(100vw - 122px);gap:6px}#tools>.btn{padding:9px 10px;font-size:13px}#tools #luckyBtn span{display:none}#tools #tourBtn,#tools #musicBtn,#tools #exBtn{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
-@media (max-width:980px){#mapctl,body:not(.pclosed) #mapctl{right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 128px)}#panel.open~#mapctl{display:none}}
-@media (max-width:600px){#mapctl{bottom:calc(env(safe-area-inset-bottom,0px) + 112px);gap:6px}#mapctl button{width:36px;height:36px}}
+@media (max-width:600px){#tools{max-width:calc(100vw - 122px);gap:6px}#tools>.btn{padding:9px 10px;font-size:13px}#tools #luckyBtn span{display:none}.seg button{padding:5px 10px;font-size:12.5px}#title .mapsrc{max-width:200px;font-size:11.5px}}
+@media (max-width:980px){#mapctl,body:not(.pclosed) #mapctl{right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 22px)}#panel.open~#mapctl{display:none}}
+@media (max-width:600px){#mapctl{bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 20px);gap:6px}#mapctl button{width:36px;height:36px}}
 .mapsrc{cursor:pointer;pointer-events:auto}
 #mapview{position:fixed;inset:0;z-index:60;background:#cdc9c1;display:flex;flex-direction:column}
 #mapview .mvhead{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 6px}
@@ -293,7 +293,7 @@ ul.pushes .lnk{text-align:left}
 ul.pushes .dot{margin-right:6px}
 #tlnote .k i.dash{width:14px;height:0;border-top:2.5px dashed rgba(150,40,30,.75);border-radius:0;background:none}
 /* big moments */
-#moment{position:fixed;z-index:30;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 128px);transform:translate(-50%,16px);opacity:0;transition:opacity .35s,transform .35s;width:min(560px,calc(100vw - 32px));background:rgba(20,20,22,.86);color:#fff;border-radius:16px;padding:16px 18px 14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden}
+#moment{position:fixed;z-index:30;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 24px);transform:translate(-50%,16px);opacity:0;transition:opacity .35s,transform .35s;width:min(560px,calc(100vw - 32px));background:rgba(20,20,22,.86);color:#fff;border-radius:16px;padding:16px 18px 14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden}
 #moment.on{opacity:1;transform:translate(-50%,0)}
 #moment .mk{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#ffc77a}
 #moment h2{margin:4px 0 6px;font-size:22px;line-height:1.15;letter-spacing:-.01em}
@@ -311,8 +311,8 @@ ul.pushes .dot{margin-right:6px}
 .vlabel.ruler{background:var(--ink);color:#fff;font-size:14px}
 .vlabel.dio{font-family:"EB Garamond",serif;font-style:italic;font-weight:500;font-size:14px;background:rgba(250,248,243,.88);padding:2px 9px}
 .vlabel.old{font-weight:600;font-size:12px;background:rgba(250,248,243,.85)}
-@media (min-width:1000px){body:not(.exhibit) #moment{left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 180px);width:min(430px,38vw);transform:translate(0,16px)}body:not(.exhibit) #moment.on{transform:translate(0,0)}}   /* wide screens: the card sits to the side, clear of the scene */
-@media (max-width:820px){#moment{bottom:calc(env(safe-area-inset-bottom,0px) + 150px);padding:13px 14px 12px}#moment h2{font-size:19px}#moment p{font-size:13.5px}#moment .moff{margin-left:0}}
+@media (min-width:1000px){body:not(.exhibit) #moment{left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 26px);width:min(430px,38vw);transform:translate(0,16px)}body:not(.exhibit) #moment.on{transform:translate(0,0)}}   /* wide screens: the card sits to the side, clear of the scene */
+@media (max-width:820px){#moment{bottom:calc(env(safe-area-inset-bottom,0px) + var(--dock) + 22px);padding:13px 14px 12px}#moment h2{font-size:19px}#moment p{font-size:13.5px}#moment .moff{margin-left:0}}
 body.clocked #title .stats,body.clocked #title .mapsrc,body.clocked #title .era,body.clocked #spotChips{opacity:0;pointer-events:none;transition:opacity .3s}
 @media (max-width:600px){#moment p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-bottom:10px}#moment.full p{-webkit-line-clamp:unset;display:block}#moment p::after{content:''}#moment h2{font-size:18px}#moment .mk{font-size:11px}#moment .moff{font-size:11.5px}
   body.inmoment #spotChips,body.inmoment #title .stats,body.inmoment #title .mapsrc{opacity:0;pointer-events:none;transition:opacity .3s}}
@@ -346,6 +346,36 @@ body.exhibit #moment{bottom:calc(env(safe-area-inset-bottom,0px) + 36px);left:au
 body.exhibit #moment.on{transform:translate(0,0)}
 body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
 @media (max-width:820px){body.exhibit #moment{left:50%;right:auto;transform:translate(-50%,16px);bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}body.exhibit #moment.on{transform:translate(-50%,0)}#exhibit b{font-size:64px}}
+/* slim bars: one see-through strip of buttons on top, one thin timeline below; both step aside while something plays */
+:root{--dock:46px;--tools:38px;--clear:rgba(250,248,243,.56)}
+#tools{background:var(--clear);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);border:1px solid rgba(28,27,25,.09);border-radius:19px;padding:2px;gap:1px;align-items:center;box-shadow:0 2px 14px rgba(0,0,0,.07);transition:opacity .5s}
+#tools>.btn,#tools .seg{background:none;border:0;box-shadow:none}
+#tools>.btn{min-height:32px;padding:5px 11px;font-size:13.5px}#tools>.btn:hover{background:rgba(28,27,25,.08)}#tools>.btn[aria-pressed=true],#tools #musicBtn.on{background:var(--ink);color:#fff}
+#tools .seg{padding:0}#tools .seg button{min-height:32px;padding:5px 11px;font-size:13px}
+#tools #moreBtn{padding:5px 9px;display:inline-grid;place-items:center}#moreBtn svg{transition:transform .2s}#tools.open #moreBtn svg{transform:rotate(180deg)}
+#tools .fold{display:none}#tools #musicBtn.on{display:inline-flex}#tools .brk{display:none}#tools .btn{gap:5px;align-items:center}
+#tools.open .brk{display:block;order:1;flex-basis:100%;height:0}#tools.open .fold{display:inline-flex;order:2}
+#dock{background:var(--clear);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);border-color:rgba(28,27,25,.09);box-shadow:0 2px 14px rgba(0,0,0,.07);transition:opacity .5s}
+#dsize{display:flex;flex-direction:column;gap:0}#dsize button{border:0;background:none;color:inherit;width:28px;height:18px;display:grid;place-items:center;border-radius:6px;opacity:.7}#dsize button:hover{background:rgba(28,27,25,.08);opacity:1}#dsize svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body:not(.dock-full) #dock{display:flex;align-items:center;gap:10px;padding:4px 6px 4px 8px;border-radius:14px}
+body:not(.dock-full) #ctl{flex-direction:row;gap:8px}body:not(.dock-full) #tlnote{display:none}
+body:not(.dock-full) #play{width:34px;height:34px}body:not(.dock-full) #play svg{width:15px;height:15px}
+body:not(.dock-full) .stepb{width:24px;height:30px;font-size:19px;border:0;background:none}body:not(.dock-full) .stepb:hover{background:rgba(28,27,25,.08)}
+body:not(.dock-full) #speed{border:0;background:none;padding:4px 6px;min-width:0}
+body:not(.dock-full) #tl{flex:1;height:36px;min-width:0}
+body.dock-full #dock{grid-template-columns:auto 1fr auto}body.dock-full #dsize{grid-row:1;grid-column:3;align-self:start}body.dock-full #tlnote{grid-column:2/4}body.dock-full #dUp{display:none}
+body.dock-min #dock{right:auto;gap:2px}body.dock-min #tl,body.dock-min .stepb,body.dock-min #speed,body.dock-min #dDn{display:none!important}body.dock-min #dsize button{height:34px}
+@media (max-width:600px){#tools .pfold{display:none}#tools.open .pfold{display:inline-flex;order:2}#tools{max-width:calc(100vw - 128px)}#tools>.btn{padding:6px 11px}#tools #luckyBtn{padding:5px 10px}#tools.open #lookBtn span{display:inline}
+  body:not(.dock-full) #dock{padding:4px 4px 4px 7px;gap:7px}body:not(.dock-full) .stepb{display:none}body:not(.dock-full) #ctl{gap:4px}}
+body.dark{--clear:rgba(22,26,42,.52)}
+body.dark #tools,body.dark #dock{border-color:rgba(255,255,255,.13);color:#ece7da}
+body.dark #tools>.btn,body.dark #tools .seg button,body.dark .stepb,body.dark #speed{color:#ece7da}
+body.dark #tools>.btn:hover,body.dark #dsize button:hover,body.dark:not(.dock-full) .stepb:hover{background:rgba(255,255,255,.13)}
+body.dark #tools>.btn[aria-pressed=true],body.dark #tools .seg button[aria-pressed=true],body.dark #tools #musicBtn.on,body.dark #play{background:#f1e9d8;color:#1c1b19}
+body.dark.dock-full .stepb,body.dark.dock-full #speed{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}body.dark #tlnote{color:#c5c9d8}
+#mapctl,#title .stats,#title .mapsrc,#spotChips{transition:opacity .5s}
+body.idle #tools,body.idle #mapctl,body.idle.inmoment #dock{opacity:0;pointer-events:none}body.idle:not(.inmoment) #dock{opacity:.5}
+body.idle.inmoment #title .stats,body.idle.inmoment #title .mapsrc,body.idle.inmoment #spotChips{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.pin .stem,.pin .base,.pin .base::after,.pin .card{animation:none!important}}
 </style>
 </head>
@@ -360,15 +390,17 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
   <div id="spotChips"></div></div>
 <div id="tools" class="hud">
   <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-view="mta" aria-pressed="true">Transit</button><button data-view="paper" aria-pressed="false">Paper map</button></div>
-  <button class="btn" id="boroBtn" title="Choose a borough" aria-haspopup="true"><span>Boroughs</span> ▾</button>
-  <button class="btn" id="tourBtn">Transit tour</button>
+  <button class="btn pfold" id="boroBtn" title="Choose a borough" aria-haspopup="true"><span>Boroughs</span> ▾</button>
+  <button class="btn fold" id="tourBtn">Transit tour</button>
   <button class="btn" id="luckyBtn" aria-haspopup="true" title="A new story every time (R)"><i>✦</i><span> I feel lucky</span></button>
-  <button class="btn" id="exBtn" title="Hide everything and let the model play itself (X)">Exhibit</button>
-  <button class="btn" id="musicBtn" aria-pressed="false" title="Music: In the Hall of the Mountain King, by Edvard Grieg (1875), played by your browser (M)">♪ Music</button>
-  <button class="btn" id="lookBtn" title="Time of day and weather (L)"><i>☀</i><span> Light</span></button>
-  <button class="btn" id="viewBtn">Views</button>
-  <button class="btn" id="layerBtn">Layers</button>
-  <button class="btn" id="sheetbtn">Panel</button>
+  <button class="btn fold" id="exBtn" title="Hide everything and let the model play itself (X)">Exhibit</button>
+  <button class="btn fold" id="musicBtn" aria-pressed="false" title="Music: In the Hall of the Mountain King, by Edvard Grieg (1875), played by your browser (M)">♪ Music</button>
+  <button class="btn fold" id="lookBtn" title="Time of day and weather (L)"><i>☀</i><span> Light</span></button>
+  <button class="btn pfold" id="viewBtn">Views</button>
+  <button class="btn pfold" id="layerBtn">Layers</button>
+  <button class="btn pfold" id="sheetbtn">Panel</button>
+  <button class="btn" id="moreBtn" aria-expanded="false" aria-label="More buttons" title="More: tour, exhibit, music, light"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M4.5 7.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <i class="brk"></i>
 </div>
 <div id="banner"></div>
 <div id="exhibit" aria-live="polite"><b></b><span></span><button class="exit" aria-label="Leave exhibition mode">Leave exhibit · Esc</button></div>
@@ -387,7 +419,8 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
 <div id="dock" class="hud">
   <div id="ctl"><div class="prow"><button class="stepb" id="prevY" aria-label="Previous year" title="Previous year (←)">‹</button><button id="play" aria-label="Play"><svg viewBox="0 0 20 20"><path id="playIcon" d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button><button class="stepb" id="nextY" aria-label="Next year" title="Next year (→)">›</button></div><button id="speed" title="Speed, pace and camera" aria-haspopup="true">1× ▾</button></div>
   <div id="tl"><canvas id="tlc"></canvas></div>
-  <div id="tlnote"><span class="k"><i style="background:#8a2a22"></i>Elevated</span><span class="k"><i style="background:#2b62c8"></i>Underground</span><span class="k"><i style="background:#c9a25a"></i>Surface &amp; embankment</span><span class="k"><i style="background:#8b929a"></i>Commuter rail</span><span class="k"><i class="dash"></i>City limits</span><span id="peak"></span><span class="kbd">Space play · ←/→ step a year · F follow · C cinematic · B blur · X exhibit · M music · L light · S weather · drag to orbit, right-drag to pan</span></div>
+  <div id="dsize"><button id="dUp" title="Bigger timeline (T)" aria-label="Bigger timeline"><svg viewBox="0 0 20 20"><path d="M5 12.5L10 7.5l5 5"/></svg></button><button id="dDn" title="Smaller timeline (T)" aria-label="Smaller timeline"><svg viewBox="0 0 20 20"><path d="M5 7.5l5 5 5-5"/></svg></button></div>
+  <div id="tlnote"><span class="k"><i style="background:#8a2a22"></i>Elevated</span><span class="k"><i style="background:#2b62c8"></i>Underground</span><span class="k"><i style="background:#c9a25a"></i>Surface &amp; embankment</span><span class="k"><i style="background:#8b929a"></i>Commuter rail</span><span class="k"><i class="dash"></i>City limits</span><span id="peak"></span><span class="kbd">Space play · ←/→ step a year · F follow · C cinematic · B blur · X exhibit · M music · R random story · L light · S weather · T bar size · drag to orbit, right-drag to pan</span></div>
 </div>
 <div id="mapctl" class="hud" aria-label="Map controls">
   <button id="saveBtn" title="Save a picture of this view" aria-label="Save picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>

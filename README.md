@@ -92,3 +92,7 @@ then open http://localhost:8000.
 ## I feel lucky
 
 The ✦ button (or the R key) tells a random story: one idea, four to six stops in the order they happened, and a red thread that joins them. Choose boroughs or an idea first if you like. The stops, the ideas and every connecting sentence are in `site/lucky.js`; most stops are scenes the map already has. A story can be shared: `?story=arrive.p_flushing.exclusion.gennaro` plays exactly those stops.
+
+## The bars
+
+The buttons are one see-through strip at the top; the arrow at its end folds out the rest (tour, exhibit, music, light). The timeline at the bottom has three sizes: a thin strip, the full chart with its key, and just a play button. Use its arrows or the T key. While the years or a scene are playing, the controls fade after a few seconds and come back when you move the mouse or tap.
