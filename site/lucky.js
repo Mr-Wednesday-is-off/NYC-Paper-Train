@@ -5,14 +5,21 @@ const LUCKY_IDEAS = {
   rails: { name: 'What the trains changed', intro: 'A line on a map is a decision. Watch what happens to the places a train reaches, and to the places it does not.', end: 'Every line here was somebody\'s decision: who gets the train, who gets the noise, and who is still waiting. Look at the map again and ask who decided.' },
   storm: { name: 'Fires, floods and dark nights', intro: 'These are bad days. Watch what each one breaks, and what people change afterward.', end: 'Wider doors, buried wires, bigger pipes, safer trains. Many of the rules around you were written after something went wrong, and often after somebody had already said that it would.' },
   lost: { name: 'Lost places', intro: 'Everything in this story is gone, or almost gone. Some of it wore out. Some of it was in somebody\'s way.', end: 'Some of these places were worn out. Some were in the way. Some were taken from people who had no say. It is worth asking which was which.' },
+  war: { name: 'The summer and fall of 1776', intro: 'Thirteen colonies have just called themselves a country. The biggest battles of the war for it are fought right here. The Americans lose nearly all of them.', end: 'New York was lost for seven years. The army was not. Look at who kept it alive: fishermen, farmers, Black and Native soldiers, and a woman who took over a cannon.' },
   play: { name: 'The city at play', intro: 'Skating, dancing, roller coasters, baseball. Fun has a history too.', end: 'Look at who got in. Some of these places kept people out, and some were made by people who had been kept out. The best parties here often started because nobody was invited to the other one.' },
 };
 // id: [boroughs, { idea: the sentence that leads to this stop }]
 const LUCKY_STOPS = {
   // scenes from the timeline
   english: ['manhattan', { arrive: 'New flag, new name, same people.' }],
+  brooklyn76: ['brooklyn', { war: 'It starts badly.', lost: 'The farm is gone. The creek is a canal.' }],
+  escape76: ['brooklyn manhattan', { war: 'Nine thousand men, one river, one night.', storm: 'Sometimes bad weather is the best thing that can happen.' }],
+  pell76: ['bronx', { war: 'The same fishermen turn up in the Bronx.' }],
+  corbin76: ['manhattan', { war: 'One last hill.' }],
   horsecar: ['manhattan', { rails: 'It begins with a horse.' }],
   poewinter: ['bronx', { lost: 'A famous writer moves to the country. The country is the Bronx.' }],
+  senecaup: ['manhattan', { arrive: 'A man who shines shoes buys a piece of the island.', lost: 'It starts with three lots of land and $125.' }],
+  senecalife: ['manhattan', { arrive: 'Thirty years later there are churches, gardens and a school.', lost: 'Take a good look around.' }],
   seneca: ['manhattan', { arrive: 'A village is in the way of a park.', lost: 'A village is in the way of a park.' }],
   skating: ['manhattan', { play: 'The new park has one big hit, and it is frozen.' }],
   firstel: ['manhattan', { rails: 'Somebody has an idea: put the train in the air.' }],

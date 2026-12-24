@@ -8,6 +8,7 @@ import { mergeGeometries } from './vendor/utils/BufferGeometryUtils.js';
 import { moreScenes, moreMiniatures, CLOCK } from './scenes.js';
 import { moreScenes2, moreMiniatures2 } from './scenes2.js';
 import { moreScenes3, moreMiniatures3 } from './scenes3.js';
+import { moreScenes4, moreMiniatures4 } from './scenes4.js';
 
 const COLORS = {
   roof: 0xa8a49e, win: 0x24272c, under: 0x1e1e1e, steel: 0xc6cacd, iron: 0x2b2b2b, brass: 0xb8954a, door: 0x33363a,
@@ -106,7 +107,7 @@ export function initLife(C) {
       root.traverse(m => {
         if (!m.isMesh) return;
         const g = toFloat(m.geometry); g.applyMatrix4(m.matrixWorld);
-        const n = g.attributes.position.count, nm = m.material.name || '', c = COLORS[nm] != null ? new THREE.Color(COLORS[nm]) : (m.material.color ? m.material.color.clone() : new THREE.Color(0xdddddd)), tint = /^(tint|leaf|roof)/.test(nm) ? 1 : /^(win|glass|d_win)$/.test(nm) ? -1 : /^(d_bulb|d_lamp|flame)$/.test(nm) ? -2 : 0;   // negative: lights up at night
+        const n = g.attributes.position.count, nm = m.material.name || '', c = COLORS[nm] != null ? new THREE.Color(COLORS[nm]) : (m.material.color ? m.material.color.clone() : new THREE.Color(0xdddddd)), tint = nm === 'skin' ? 0.02 : /^(tint|leaf|roof)/.test(nm) ? 1 : /^(win|glass|d_win)$/.test(nm) ? -1 : /^(d_bulb|d_lamp|flame)$/.test(nm) ? -2 : 0;   // negative: lights up at night
         const col = new Float32Array(n * 4); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b, tint], i * 4);
         if (/sail/.test(nm) && g.attributes.normal) { const N = g.attributes.normal; for (let i = 0; i < n; i++) { const x = N.getX(i) * 0.45, y = N.getY(i) * 0.45 + 1, z = N.getZ(i) * 0.45, q = Math.hypot(x, y, z); N.setXYZ(i, x / q, y / q, z / q); } }   // thin canvas: bright on both sides, whichever way the sun falls
         g.setAttribute('color', new THREE.BufferAttribute(col, 4)); geos.push(g);
@@ -115,9 +116,11 @@ export function initLife(C) {
     }));
     return mergedCache.get(name);
   }
+  // people come in every shade. A small code on the skin says how mixed a crowd is: 0.02 the city before the 1960s, 0.04 a mostly Black neighborhood, 0.06 the city since
+  function skinned(g0, w) { const g = g0.clone(), c = g.attributes.color; for (let i = 0; i < c.count; i++) if (c.getW(i) > 0.01 && c.getW(i) < 0.07) c.setW(i, w); return g; }
   // after about 1962 people stop wearing hats: the same little person with the hat pressed into a head of hair
   let bareP = null; const bare = () => bareP || (bareP = merged('person').then(g0 => {
-    const g = g0.clone(), p = g.attributes.position, c = g.attributes.color, h = new THREE.Color(COLORS.hat ?? 0x1f1c1a);
+    const g = skinned(g0, 0.06), p = g.attributes.position, c = g.attributes.color, h = new THREE.Color(COLORS.hat ?? 0x1f1c1a);
     for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.64 && Math.abs(c.getX(i) - h.r) + Math.abs(c.getY(i) - h.g) + Math.abs(c.getZ(i) - h.b) < 0.02) { const r = Math.hypot(p.getX(i), p.getZ(i)), k = r > 0.16 ? 0.138 / r : 1; p.setXYZ(i, p.getX(i) * k, 1.6 + (p.getY(i) - 1.66) * 0.62, p.getZ(i) * k); }
     return g;
   }));
@@ -125,6 +128,10 @@ export function initLife(C) {
   vColor = vec4( color.xyz, 1.0 );
   #ifdef USE_INSTANCING_COLOR
     vColor.xyz = mix( color.xyz, color.xyz * instanceColor.xyz, max( color.w, 0.0 ) );
+    if ( color.w > 0.01 && color.w < 0.07 ) {
+      float hs = fract( sin( float( gl_InstanceID ) * 12.9898 + 4.1 ) * 43758.5453 ), dk = color.w < 0.03 ? 0.22 : color.w < 0.05 ? 0.8 : 0.55, q = fract( hs * 7.31 );
+      vColor.xyz = hs < dk ? ( q < 0.33 ? vec3( .102, .042, .021 ) : q < 0.7 ? vec3( .185, .074, .035 ) : vec3( .31, .138, .066 ) ) : ( q < 0.5 ? vec3( .69, .42, .27 ) : vec3( .79, .53, .37 ) );
+    }
   #endif
 #elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
   vColor = vec3( 1.0 );
@@ -726,7 +733,9 @@ export function initLife(C) {
   // a camera path through a miniature: [seconds, camera x, y, height, looking at x, y, height], in the model's own metres
   function camPath(d, K, upright = 1.2) {
     const p = new THREE.Vector3(), q = new THREE.Vector3();
-    const at = (t, j) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[Math.max(0, i - 1)], b = K[i], c = K[i + 1], e = K[Math.min(K.length - 1, i + 2)], h = c[0] - b[0], u = clamp01((t - b[0]) / h), m0 = (c[j] - a[j]) / Math.max(1e-3, c[0] - a[0]) * h, m1 = (e[j] - b[j]) / Math.max(1e-3, e[0] - b[0]) * h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[j] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * c[j] + (u3 - u2) * m1; };
+    // slows down into each stop and never swings past it (a fast swoop used to carry the camera through people and walls)
+    const slope = (a, b, c, j) => { const h0 = b[0] - a[0], h1 = c[0] - b[0]; if (h0 <= 0) return (c[j] - b[j]) / h1; if (h1 <= 0) return (b[j] - a[j]) / h0; const s0 = (b[j] - a[j]) / h0, s1 = (c[j] - b[j]) / h1; if (s0 * s1 <= 0) return 0; const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; return (w0 + w1) / (w0 / s0 + w1 / s1); };
+    const at = (t, j) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[Math.max(0, i - 1)], b = K[i], c = K[i + 1], e = K[Math.min(K.length - 1, i + 2)], h = c[0] - b[0], u = clamp01((t - b[0]) / h), m0 = slope(a, b, c, j) * h, m1 = slope(b, c, e, j) * h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[j] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * c[j] + (u3 - u2) * m1; };
     return t => { if (!d || !d.root) return null; q.set(at(t, 4), at(t, 6), -at(t, 5)); p.set(at(t, 1), at(t, 3), -at(t, 2)); if (innerHeight > innerWidth * 1.15) p.sub(q).multiplyScalar(upright).add(q); d.root.localToWorld(p); d.root.localToWorld(q); return { p, q }; };
   }
   const labelOn = d => (L, x, y, z) => { if (!d || !d.root) return; V.set(x, z, -y); d.root.localToWorld(V); L.x = V.x; L.y = -V.z; L.h = V.y; };
@@ -1201,6 +1210,7 @@ export function initLife(C) {
       for (let i = 0; i < n; i++) { const still = /still/.test(mode); d.walkers.push({ y: yy, sp: still ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), ph: r() * 100, still, arc: /arc/.test(mode), h, xa, xb, y0, y1, face: r() * 6.283 }); }
     const fx = DIO_FX[d.fx || d.id] || { need: [], update() {} };
     Promise.all([load(d.model), merged('person'), bare(), ...fx.need.map(([n]) => merged(n))]).then(([root, pg, pb, ...gs]) => {
+      if (d.skin) { pg = skinned(pg, d.skin); pb = skinned(pb, d.skin); gs = gs.map(g => skinned(g, d.skin)); }
       d.hat = [pg, pb];
       root = dressDio(root.clone(true));
       const box = new THREE.Box3().setFromObject(root), k = d.k / 1000;
@@ -1208,6 +1218,12 @@ export function initLife(C) {
       d.off = [ox, -oz];   // the stand's centre in the model's own metres (X, Y)
       const g = new THREE.Group(), [cx, cy] = d.xy;
       g.position.set(cx, Math.max(0, HG(cx, cy)) * ST.exag / 1000, -cy); g.rotation.y = d.rot * Math.PI / 180;
+      if (d.seat) {   // on uneven ground: sit it on the highest spot under it, and fill in below
+        let hi = -1e9, lo = 1e9; const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y);
+        for (let i = 0; i <= 12; i++) for (let j = 0; j <= 8; j++) { const u = ox * k + (i / 12 - 0.5) * sx, v = -oz * k + (j / 8 - 0.5) * sz, h = Math.max(0, HG(cx + u * c - v * s, cy + u * s + v * c)) * ST.exag / 1000; hi = Math.max(hi, h); lo = Math.min(lo, h); }
+        const y = Math.max(g.position.y, hi - d.base * 0.8), drop = y - lo + 0.004; g.position.y = y;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.998, drop, sz * 0.998), look.patch(new THREE.MeshStandardMaterial({ color: 0x7a5a42, roughness: 1 }), { flood: 0.2 })); m.position.set(ox * k, -drop / 2 + 0.0002, oz * k); m.castShadow = m.receiveShadow = true; g.add(m);
+      }
       const side = sheetTex.clone(); side.repeat.set(1, d.base / 0.06); side.needsUpdate = true;
       const sideM = look.patch(new THREE.MeshStandardMaterial({ map: side, roughness: 1 }), { flood: 0.2 }), topM = look.patch(new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 1 }), { flood: 0.2 });
       if (d.stand !== false) {
@@ -1264,9 +1280,9 @@ export function initLife(C) {
         const L = (w.xb - w.xa) / 2, mid = (w.xa + w.xb) / 2;
         const x = mid + (w.still ? ((w.ph * 97) % (2 * L)) - L : ((((w.ph * 37 + T * w.sp) % (2 * L)) + 2 * L) % (2 * L)) - L);
         const bob = w.still ? 0 : Math.abs(Math.sin(T * 7 + i)) * 0.05;
-        let yy = w.y + Math.sin(i * 1.7) * 0.6; if (d.fx.walkY) yy = d.fx.walkY(x, yy);
+        let yy = w.y + Math.sin(i * 1.7) * 0.6; if (d.fx.walkY) yy = d.fx.walkY(x, yy); const wh = w.h + (d.fx.walkH ? d.fx.walkH(x, yy) : 0);
         if (w.arc && d.fx.bend) { const [bx, by, a] = d.fx.bend(x, yy); setInst(d.people, i, bx, w.h + bob, by, w.still ? w.face : a + (w.sp < 0 ? Math.PI : 0), 1, 1, CLOTHES[i % CLOTHES.length]); return; }
-        setInst(d.people, i, x, w.h + bob, yy, w.still ? w.face : w.sp < 0 ? Math.PI : 0, 1, 1, CLOTHES[i % CLOTHES.length]);
+        setInst(d.people, i, x, wh + bob, yy, w.still ? w.face : w.sp < 0 ? Math.PI : 0, 1, 1, CLOTHES[i % CLOTHES.length]);
       });
       flush(d.people);
       const used = {};
@@ -1414,6 +1430,7 @@ export function initLife(C) {
       const r = rng(1825), spots = [];
       for (let i = 0; i < 14; i++) { const u = (r() - 0.5) * 0.55, v = (r() - 0.5) * 0.16; spots.push([cx + Math.cos(ax) * u - Math.sin(ax) * v, cy + Math.sin(ax) * u + Math.cos(ax) * v, r()]); }
       const houses = await crowd('house', 12), church = await crowd('church', 2), ppl = await crowd('person', 18), workers = await crowd('person', 20);
+      ppl.geometry = skinned(ppl.geometry, 0.04);
       const HC = ['#efe6d2', '#d9c8a8', '#e8dcc4', '#cbb89a', '#f1ece0', '#d6c4a0'];
       // Central Park could only begin once the village and its neighbours were gone: here it spreads north from
       // 59th Street to 106th as green paper over the land (the old receiving reservoir was already there)
@@ -1966,6 +1983,8 @@ export function initLife(C) {
   Object.assign(DIO_FX, moreMiniatures2({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
   Object.assign(VIGNETTES, moreScenes3({ THREE, C, scene, VIG, vlabel, vmesh, clamp01, smooth, ll, ground, SEGS }));
   Object.assign(DIO_FX, moreMiniatures3({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, makeCuts, stepCuts, mobile: C.MOBILE }));
+  Object.assign(VIGNETTES, moreScenes4({ VIG, look, base: VIGNETTES }));
+  Object.assign(DIO_FX, moreMiniatures4({ look, THREE, setInst, setInstRoll, hideInst, puffs, clamp01, mobile: C.MOBILE }));
   const tallMoments = [];
   { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: `${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record}. ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? ` — it beats ${/^(\d|One )/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
   const ALL = [...(C.MOMENTS || []), ...tallMoments].sort((a, b) => a.t - b.t);

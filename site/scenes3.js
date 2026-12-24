@@ -7,6 +7,38 @@ export function moreMiniatures3(H) {
   const trim = (I, used, list) => { for (const nm of list) for (let i = used[nm] || 0; i < I[nm].count; i++) hideInst(I[nm], i); };
   const fade = (x, a, b, w = 6) => clamp01(Math.min(x - a, b - x) / w);
   return {
+    // Seneca Village: X runs north along the lane, the front faces east. Every part named gYYYY grows in its year
+    seneca: {
+      need: [['person', 46], ['woman', 34], ['cow', 3], ['carriage', 1], ['gull', 4]], year: y => CLOCK.seneca ?? y,
+      lane: x => 1 + 4.5 * Math.sin(x * 0.034 + 0.4),
+      walkY(x, yy) { return this.lane(x) + yy; },
+      walkH(x, y) {   // the same ground as in blender/seneca.py
+        const d = ((x + 77) / 21) ** 2 + ((y - 33) / 14) ** 2; let z = 0.35 * Math.sin(x * 0.07 + 1) * Math.cos(y * 0.09) + Math.max(0, y - 22) * 0.06 + 11 * Math.exp(-d * 1.15) + 0.9 * Math.sin(x * 0.9) * Math.cos(y * 0.7) * Math.exp(-d);
+        z += 4.2 * Math.exp(-(((x - 84) / 13) ** 2 + ((y - 37) / 9) ** 2)) + 2.2 * Math.exp(-(((x + 8) / 9) ** 2 + ((y + 32) / 5) ** 2)); return (x + 60) ** 2 + (y - 14.5) ** 2 < 16 ? z - 0.8 : z;
+      },
+      CHIM: [[34.6, 13.7, 7.9, 1826], [52.1, 15.5, 7.7, 1826], [-19.7, 12.2, 6.6, 1828], [36.4, -11.3, 6.6, 1830], [17.7, -12, 7.6, 1832], [-43.2, -9, 7.6, 1842], [-39.9, 16.8, 10.6, 1846], [4.8, 16.7, 6.4, 1846], [-65, -10.5, 6.2, 1848], [27, -25.8, 6.6, 1849]],
+      init(d, root) { d.grow = root.children.map(o => { const m = /^g(\d{4})/.exec(o.name || ''); return m ? [o, +m[1] + 0.05] : null; }).filter(Boolean); d.wild = root.children.find(o => (o.name || '').startsWith('n_')); d.smoke = puffs(root, 90, 0.013); d.sq = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        for (const [o, a] of d.grow) { const u = clamp01((y - a) / 0.7), k = u >= 1 ? 1 : 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2; o.visible = u > 0; o.scale.y = Math.max(0.001, k); }
+        if (d.wild) { const k = 1 - smooth(1826, 1834, y); d.wild.visible = k > 0.02; d.wild.scale.y = Math.max(0.01, k); }
+        const G = (x, yy) => this.walkH(x, yy), DR = ['#8c3b2e', '#3f5f7a', '#6d5a86', '#4f6b4a', '#a8793a', '#7a7f86', '#5a3d32'], CO = ['#3b352e', '#5a4632', '#38424d', '#6b5a45', '#2f2c2a', '#7a6a52'];
+        const man = (x, yy, yaw, i, k = 1, c) => { const j = next(used, 'person'); if (j < I.person.count) setInst(I.person, j, x, G(x, yy) + 0.05, yy, yaw, k, k, c || CO[i % CO.length]); };
+        const lady = (x, yy, yaw, i, k = 1, up = 0) => { const j = next(used, 'woman'); if (j < I.woman.count) setInst(I.woman, j, x, G(x, yy) + 0.05 + up, yy, yaw, k, k, DR[i % DR.length]); };
+        if (y < 1826.6) { man(29.6, 7.2, 5.1 + Math.sin(T * 0.7) * 0.2, 0, 1, '#7a3a2a'); lady(31.0, 7.5, 4.5, 1); man(48, 9.8, 4.9, 2, 1, '#2f3f55'); man(50, 9.6, 4.2 + Math.sin(T * 0.5) * 0.3, 3); lady(47, 10.8, 5.2, 2); }
+        if (y > 1827) {   // on the lane, both ways
+          const n = Math.min(10, Math.floor((y - 1825) / 2.6)); for (let i = 0; i < n; i++) { const dir = i % 2 ? 1 : -1, u = ((T * (1.0 + (i % 3) * 0.14) + i * 23.7) % 186) - 93, x = dir * u, k = fade(x, -96, 96), yy = this.lane(x) - 0.9 + (i % 3) * 0.7; if (k > 0.2) lady(x, yy, dir > 0 ? 0 : Math.PI, i, 1, Math.abs(Math.sin(T * 6 + i)) * 0.03); }
+        }
+        const work = [[30, 24.4, 1.2, 1828], [48, 23, 2.8, 1828], [38, -17, 0.4, 1834], [21, -17.6, 2.0, 1834], [64, 22.6, 1.0, 1834], [-29, -16.4, 0.7, 1845], [-3, -15.4, 2.2, 1845], [57, -17, 1.6, 1845], [-46, -30, 0.3, 1851], [31, -32, 1.9, 1851], [11.4, -12.6, 1.4, 1835], [50.6, 24, 2.4, 1835], [-15, -9.6, 1.5, 1835], [78, 8.6, 3.6, 1839], [-64, -12.4, 4.4, 1849], [62.5, 9.2, 4.6, 1830], [66, 9.4, 4.9, 1830], [-40.4, 11.6, 4.7, 1847]];
+        work.forEach(([x, yy, a, y0], i) => { if (y > y0) { const w = a + Math.sin(T * 0.8 + i * 2.1) * 0.35; if (i % 3 === 1) man(x, yy, w, i); else lady(x, yy, w, i + 3); } });
+        if (y > 1829) { const u = (T * 0.055) % 1, f = u < 0.42 ? u / 0.42 : u < 0.5 ? 1 : u < 0.92 ? 1 - (u - 0.5) / 0.42 : 0, x = -44 - 13.4 * f, yy = 10.6 + 1.6 * f; lady(x, yy, u < 0.45 ? Math.PI : 0, 4); if (y > 1846) man(x + 2, yy - 0.6, u < 0.45 ? Math.PI : 0, 1, 0.68); }   // to Tanner's Spring and back
+        if (y > 1846.9) { for (let i = 0; i < 9; i++) { const a = T * 0.55 + i * 0.698, x = 9.6 + 2.5 * Math.cos(a), yy = 8.8 + 2.1 * Math.sin(a); (i % 2 ? man : lady)(x, yy, a + 1.57, i * 2 + 1, 0.64); } lady(4.6, 11.4, 5.0, 0); for (let i = 0; i < 4; i++) { const p = (T * 2.2 + i * 1.7) % 16, x = -1 + Math.abs(p - 8) * 1.1; man(x, 7.2 + i * 0.35, p < 8 ? Math.PI : 0, i + 2, 0.62); } }   // the school yard
+        if (y > 1853.9) for (let i = 0; i < 12; i++) { const u = (T * 0.03 + i / 12) % 1, yy = 3.2 + u * 9.2, x = 21.5 + (i % 2 ? 0.7 : -0.7), k = clamp01(Math.min(u, 1 - u) * 10); const up = yy > 11.6 ? 0 : 0; (i % 3 === 0 ? man : lady)(x, yy, Math.PI / 2, i + 1, k, up); }   // Sunday at AME Zion
+        if (y > 1830) for (let i = 0; i < 3; i++) { const a = [0.4, 2.7, 4.9][i], x = -82 + i * 6, yy = -22 + (i % 2) * 5; setInst(I.cow, next(used, 'cow'), x, G(x, yy), yy, a + Math.sin(T * 0.15 + i) * 0.3, 1, 1, ['#7a4a30', '#efe6d6', '#4a3428'][i]); }
+        if (y > 1829) { const u = (T * 2.6) % 210 - 105, k = fade(u, -98, 98, 8), yy = this.lane(u), h = Math.atan2(this.lane(u + 1) - this.lane(u - 1), 2); if (k > 0) setInst(I.carriage, next(used, 'carriage'), u, G(u, yy) + 0.05, yy, h, k, k, '#6b4a30'); }
+        d.sq += dt * 11; while (d.sq >= 1) { d.sq--; const c = this.CHIM[Math.floor(Math.random() * this.CHIM.length)]; if (y > c[3] + 0.8) d.smoke.emit(c[0], c[1], c[2] + G(c[0], c[1]), 0.8, 0.5, 1.2 + Math.random() * 0.5, 5, [0.88, 0.87, 0.85, 0.34]); }
+        d.smoke.step(dt); trim(I, used, ['person', 'woman', 'cow', 'carriage', 'gull']);
+      },
+    },
     // X runs north, up Park Avenue; the open side faces east. 42nd Street is at the left end
     grand: {
       need: [['loco_freight', 6], ['coach', 34], ['smotor', 6], ['mncar', 20], ['streetcar', 4], ['flivver', 14], ['auto', 14], ['crane', 2]],

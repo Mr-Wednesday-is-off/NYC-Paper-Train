@@ -105,7 +105,7 @@ DIORAMAS.push(
     lanes: [[-20, 20, '', 0.18, -116, 40], [36, 24, '', 0.18, -60, 60], [-12.6, 14, 'still', -5.95, -74, 74, 1904.82], [-12.8, 14, 'still', -14.75, -74, 74, 1932.7]],
     tags: [['Columbus, 1892', 0, 16, 31], ['The first subway, 1904', -90, -20, -3, 1904.82, 2100], ['The Eighth Avenue subway, 1932', 86, -20, -11.8, 1932.7, 2100], ['The Maine monument', 52, -15, 20, 1913.4, 2100], ['New York Coliseum, 1956', -20, 46, 31, 1956.3, 2000.5], ['The twin towers of Columbus Circle, 2003', 0, 60, 124, 2003.8, 2100], ['The "lollipop" building', -97, 46, 40, 1964.2, 2100]] },
   // origin on 125th Street by the Apollo, X toward the east side, cut open along the front
-  { id: 'harlem', model: 'dio_harlem', xy: [2.53, 11.645], rot: -29, k: 1.35, base: 0.0169, stand: false, years: [1934.0, 2100], spot: 'harlem', labelDist: 2.1, clear: 1.03, front: 0.18, wide: [0.03, 0.03],
+  { id: 'harlem', model: 'dio_harlem', skin: 0.04, xy: [2.53, 11.645], rot: -29, k: 1.35, base: 0.0169, stand: false, years: [1934.0, 2100], spot: 'harlem', labelDist: 2.1, clear: 1.03, front: 0.18, wide: [0.03, 0.03],
     phases: [['savoy', 0, 1958.55], ['x1_', 1959.6, 9999]],
     lanes: [[8.8, 50, '', 0.18, -120, 120], [9.6, 14, 'still', 0.18, -18, 12], [-17.6, 18, '', 0.18, -120, 120], [-13.4, 14, 'still', -7.4, -66, 66]],
     tags: [['The Apollo', -4, 12, 28], ['The Savoy Ballroom (moved here from Lenox Avenue)', 46, 20, 19, 1934, 1958.55], ['Hotel Theresa, 1913', 101, 12, 60], ['The A train', -88, -20, -4.4], ['Brownstones and stoops', -104, 14, 20]] },
