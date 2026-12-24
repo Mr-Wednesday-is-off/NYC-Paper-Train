@@ -104,7 +104,7 @@ def main():
     html = open(os.path.join(SITE, 'index.html')).read()
     js = bundle()
     vfs = assets()
-    classic = ''.join(f'<script>\n{open(os.path.join(SITE, f)).read()}\n</script>\n' for f in ['content.js', 'facts.js', 'landmarks.js', 'stories.js', 'transit.js', 'boroughs.js', 'neighborhoods.js', 'lucky.js'])
+    classic = ''.join(f'<script>\n{open(os.path.join(SITE, f)).read()}\n</script>\n' for f in ['content.js', 'facts.js', 'landmarks.js', 'stories.js', 'transit.js', 'boroughs.js', 'neighborhoods.js', 'why.js', 'lucky.js'])
     icon = base64.b64encode(open(os.path.join(SITE, 'icons/favicon-32.png'), 'rb').read()).decode()
     html = re.sub(r'<link rel="manifest"[^>]*>\n?', '', html)
     html = re.sub(r'<link rel="apple-touch-icon"[^>]*>\n?', '', html)

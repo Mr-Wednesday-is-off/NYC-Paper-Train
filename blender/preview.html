@@ -34,6 +34,7 @@ const pick = document.getElementById('pick');
 pick.innerHTML = NAMES.map(n => `<option>${n}</option>`).join('');
 async function load(n) {
   const g = await loader.loadAsync(`../site/data/models/${n}.glb`);
+  { const H = (new URLSearchParams(location.search).get('hide') || '').split(',').filter(Boolean); for (const o of g.scene.children) if (H.some(h => (o.name || '').startsWith(h))) o.visible = false; }   // ?hide=a1_,b2_ leaves out parts that belong to other years
   g.scene.traverse(m => { if (m.isMesh) { const nm = m.material.name; m.material = new THREE.MeshStandardMaterial({ color: COL[nm] ?? m.material.color, roughness: .85 }); } });
   return g.scene;
 }

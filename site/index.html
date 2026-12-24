@@ -286,6 +286,9 @@ body.pclosed #sheetbtn{display:inline-flex}
 .spotChip span{color:var(--ink2);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
 .spotChip b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spotChip em{font-style:normal;color:var(--ink2)}
+.spotChip{flex-wrap:wrap;row-gap:0}.spotChip small{flex-basis:100%;padding-left:17px;font-size:12.5px;line-height:1.3;color:var(--ink2);white-space:normal}
+.whybox{margin:12px 0;padding:11px 14px 12px;border-radius:12px;background:rgba(194,106,0,.09)}.panel .whybox h5,.whybox h5{margin:0 0 3px;padding:0;border:0;font-size:13px;font-weight:700;color:#8a4a00}.whybox h6{margin:9px 0 1px;font-size:13px;font-weight:700;color:#8a4a00}.whybox h6.gone{color:#b3261e}.whybox p{margin:0;font-size:14.5px;line-height:1.45}
+.led .x.why{margin-top:3px;color:var(--ink)}.led .x.why b{color:#b35c00}.pin .card em.why b{color:#ffd98a}
 @media (max-width:600px){#spotChips{margin-top:12px}.spotChip{max-width:calc(100vw - 32px)}}   /* phones: below the second row of buttons */
 #popLayers>label:first-of-type{padding-right:36px}
 ul.pushes{list-style:none;padding:0;margin:4px 0 12px;display:grid;gap:2px}
@@ -450,6 +453,7 @@ body.idle.inmoment #title .stats,body.idle.inmoment #title .mapsrc,body.idle.inm
 <script src="transit.js"></script>
 <script src="boroughs.js"></script>
 <script src="neighborhoods.js"></script>
+<script src="why.js"></script>
 <script src="lucky.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}</script>
 <script type="module" src="app.js"></script>

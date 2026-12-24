@@ -7,6 +7,7 @@ import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from './vendor/utils/BufferGeometryUtils.js';
 import { moreScenes, moreMiniatures, CLOCK } from './scenes.js';
 import { moreScenes2, moreMiniatures2 } from './scenes2.js';
+import { moreScenes3, moreMiniatures3 } from './scenes3.js';
 
 const COLORS = {
   roof: 0xa8a49e, win: 0x24272c, under: 0x1e1e1e, steel: 0xc6cacd, iron: 0x2b2b2b, brass: 0xb8954a, door: 0x33363a,
@@ -1298,7 +1299,7 @@ export function initLife(C) {
       PV.set(L.x, L.h, -L.y).project(camera);
       if (PV.z > 1) { L.el.style.display = 'none'; continue; }
       let px = (PV.x * 0.5 + 0.5) * innerWidth, py = (-PV.y * 0.5 + 0.5) * innerHeight; L.el.style.display = '';
-      if (L.edge && px > -innerWidth * 0.2 && px < innerWidth * 1.2) { const w = (L.w || (L.w = L.el.offsetWidth)) / 2 + 8; px = Math.max(w, Math.min(innerWidth - w, px)); py = Math.max(96, py); }   // the names of places stay on the screen
+      if (L.edge && px > -innerWidth * 0.2 && px < innerWidth * 1.2) { const w = L.el.offsetWidth / 2 + 8; px = Math.max(w, Math.min(innerWidth - w, px)); py = Math.max(96, py); }   // the names of places stay on the screen
       L.el.style.transform = `translate(${px}px,${py}px) translate(-50%,-100%)`;
     }
   }
@@ -1963,6 +1964,8 @@ export function initLife(C) {
   Object.assign(DIO_FX, moreMiniatures({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
   Object.assign(VIGNETTES, moreScenes2({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE, DIORAMAS, camPath, puffs }));
   Object.assign(DIO_FX, moreMiniatures2({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
+  Object.assign(VIGNETTES, moreScenes3({ THREE, C, scene, VIG, vlabel, vmesh, clamp01, smooth, ll, ground, SEGS }));
+  Object.assign(DIO_FX, moreMiniatures3({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, makeCuts, stepCuts, mobile: C.MOBILE }));
   const tallMoments = [];
   { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: `${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record}. ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? ` — it beats ${/^(\d|One )/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
   const ALL = [...(C.MOMENTS || []), ...tallMoments].sort((a, b) => a.t - b.t);

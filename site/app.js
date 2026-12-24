@@ -1310,13 +1310,13 @@ void bldCalc(){
         entry = { el, x: l.x, y: l.y, lm: l };
       } else if (it.s) {
         const s = it.s, f = s.fam, col = segColor(s, s.o + .01) || '#888';
-        const ft = segFromTo(s), fact = segWhy(s) || f.facts[0] || '';
-        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:${col}"><span>Opens ${esc(fmtD(s.open))}</span><b>${esc(f.name)}</b>${ft ? `<em class="ft">${esc(ft)}</em>` : ''}${fact ? `<em>${esc(fact.length > 110 ? fact.slice(0, 107).replace(/\s\S*$/, '') + '…' : fact)}</em>` : ''}<i>Tap for the full card</i></div>`;
+        const ft = segFromTo(s), w = Math.abs(s.o - f.o) < 0.01 && whyOf(f.name) ? firstOf(whyOf(f.name).need, MOBILE ? 110 : 170) : '', fact = w ? '' : segWhy(s) || f.facts[0] || '';
+        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card op" style="--c:${col}"><span>Opens ${esc(fmtD(s.open))}</span><b>${esc(f.name)}</b>${ft ? `<em class="ft">${esc(ft)}</em>` : ''}${fact ? `<em>${esc(fact.length > 110 ? fact.slice(0, 107).replace(/\s\S*$/, '') + '…' : fact)}</em>` : ''}${w ? `<em class="why"><b>Why?</b> ${esc(w)}</em>` : ''}<i>Tap for the full card</i></div>`;
         el.addEventListener('click', () => openFam(f, false));
         const pa = s.pts[0], pb = s.pts[s.pts.length - 1]; entry = { el, x: s.mid[0], y: s.mid[1], link: linkFx([pa[0], pa[1]], [pb[0], pb[1]], null) };
       } else {
         const e = it.e;
-        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card"><span>${e[1] ? fmtD(e[1]) : e[0]}</span><b>${esc(e[3])}</b>${short(e[4])}</div>`; const lk = evLink(e);
+        el.innerHTML = `<div class="stem"></div><div class="base"></div><div class="card"><span>${e[1] ? fmtD(e[1]) : e[0]}</span><b>${esc(e[3])}</b>${eventWhy(e) ? `<em class="why"><b>Why?</b> ${esc(eventWhy(e))}</em>` : short(e[4])}</div>`; const lk = evLink(e);
         el.addEventListener('click', () => showEvent(e));
         let [x, yy] = ll(e[5], e[6]); if (ST.boro && !inB(x, yy, 1.4)) { const v = BOROUGHS[ST.boro].view; [x, yy] = ll(...v.ll); } entry = { el, x, y: yy, link: lk ? linkFx(ll(lk[0][0], lk[0][1]), ll(lk[1][0], lk[1][1]), [lk[0][2], lk[1][2]]) : null };
       }
@@ -1442,9 +1442,9 @@ void bldCalc(){
   function ledgerHTML() {
     const y = Math.floor(ST.year);
     const items = [];
-    for (const e of EVENTS) if (e[0] === y && evIn(e)) items.push({ k: e[1] ? dy(e[1]) : e[0] + 0.5, d: e[1] ? fmtD(e[1]) : String(y), t: e[3], x: (evLink(e) ? `Connects ${evLink(e)[0][2]} and ${evLink(e)[1][2]}. ` : '') + (e[4] || ''), col: e[2] === 'unify' ? '#1c1b19' : '#9a8f80', ev: e });
+    for (const e of EVENTS) if (e[0] === y && evIn(e)) items.push({ k: e[1] ? dy(e[1]) : e[0] + 0.5, d: e[1] ? fmtD(e[1]) : String(y), t: e[3], x: (evLink(e) ? `Connects ${evLink(e)[0][2]} and ${evLink(e)[1][2]}. ` : '') + (e[4] || ''), why: eventWhy(e), col: e[2] === 'unify' ? '#1c1b19' : '#9a8f80', ev: e });
     const opened = SEGS.filter(s => Math.floor(s.o) === y && segIn(s)), closed = SEGS.filter(s => s.close && Math.floor(s.c) === y && segIn(s));
-    const byFam = (arr, verb) => { const m = new Map(); for (const s of arr) { if (!m.has(s.fam)) m.set(s.fam, []); m.get(s.fam).push(s); } return [...m].map(([f, ss]) => ({ k: verb === 'Opened' ? ss[0].o : ss[0].c, d: fmtD(verb === 'Opened' ? ss[0].open : ss[0].close), t: `${verb}: ${f.name}`, x: (verb === 'Opened' ? ([...new Set(ss.map(segFromTo).filter(Boolean))].slice(0, 3).join('; ') + '. ' + (ss.map(segWhy).find(Boolean) || '')).replace(/^\. /, '') : ([...new Set(ss.map(segFromTo).filter(Boolean))].slice(0, 3).join('; ') + '. ' + (ss.map(closeWhy).find(Boolean) || '')).replace(/^\. /, '')) || '', col: segColor(ss[0], verb === 'Opened' ? ss[0].o + .01 : ss[0].c - .01) || '#888', fam: f, more: true })); };
+    const byFam = (arr, verb) => { const m = new Map(); for (const s of arr) { if (!m.has(s.fam)) m.set(s.fam, []); m.get(s.fam).push(s); } return [...m].map(([f, ss]) => ({ k: verb === 'Opened' ? ss[0].o : ss[0].c, d: fmtD(verb === 'Opened' ? ss[0].open : ss[0].close), t: `${verb}: ${f.name}`, x: (verb === 'Opened' ? ([...new Set(ss.map(segFromTo).filter(Boolean))].slice(0, 3).join('; ') + '. ' + (ss.map(segWhy).find(Boolean) || '')).replace(/^\. /, '') : ([...new Set(ss.map(segFromTo).filter(Boolean))].slice(0, 3).join('; ') + '. ' + (ss.map(closeWhy).find(Boolean) || '')).replace(/^\. /, '')) || '', why: verb === 'Opened' ? (Math.abs(ss[0].o - f.o) < 0.01 && whyOf(f.name) ? firstOf(whyOf(f.name).need, 190) : '') : (f.c && Math.abs(ss[0].c - f.c) < 1 && whyOf(f.name) && !ss.some(closeWhy) ? firstOf(whyOf(f.name).gone, 190) : ''), col: segColor(ss[0], verb === 'Opened' ? ss[0].o + .01 : ss[0].c - .01) || '#888', fam: f, more: true })); };
     items.push(...byFam(opened, 'Opened'), ...byFam(closed, 'Closed'));
     const ch = new Map(); const approx = new Set();
     for (const s of SEGS) s.ops.forEach(([d, o], i) => { if (i && Math.floor(dy(d)) === y && s.o < dy(d)) { const key = `${(OPS[s.ops[i - 1][1]] || [, s.ops[i - 1][1]])[1]} → ${(OPS[o] || [, o])[1]}`; if (!ch.has(key)) ch.set(key, { lines: new Set(), op: o }); ch.get(key).lines.add(s.fam.name); if (String(d)[0] === '~') approx.add(key); } });
@@ -1461,7 +1461,7 @@ void bldCalc(){
     const st = statsFor(ST.year), fare = fareAt(ST.year);
     let h = `<h3>${y}</h3><p style="color:var(--ink2)">${esc(eraOf(ST.year))}${fare ? ` · Subway fare ${fareTxt(fare)}` : ''}</p>`;
     if (!items.length) h += `<p class="empty">Nothing opened or closed this year. Press play or drag the timeline — tick marks show the years with events. The Companies tab shows who owned what in ${y}.</p>`;
-    else h += `<ul class="led">${items.map((it, i) => `<li data-i="${i}"><i class="bar" style="background:${it.col}"></i><div><div class="d">${esc(it.d)}</div><div class="t">${esc(it.t)}</div>${it.x ? `<div class="x">${esc(it.x)}</div>` : ''}${it.more ? '<div class="go">Open the full card ›</div>' : ''}</div></li>`).join('')}</ul>`;
+    else h += `<ul class="led">${items.map((it, i) => `<li data-i="${i}"><i class="bar" style="background:${it.col}"></i><div><div class="d">${esc(it.d)}</div><div class="t">${esc(it.t)}</div>${it.x ? `<div class="x">${esc(it.x)}</div>` : ''}${it.why ? `<div class="x why"><b>Why?</b> ${esc(it.why)}</div>` : ''}${it.more ? '<div class="go">Open the full card ›</div>' : ''}</div></li>`).join('')}</ul>`;
     if (y >= 1832) h += `<h5>Network this year</h5><p>${Math.round(st.el)} km elevated · ${Math.round(st.sub)} km underground · ${Math.round(st.surf)} km surface/embankment rapid transit · ${Math.round(st.rail)} km commuter rail shown</p>`;
     ledgerItems = items;
     return h;
@@ -1505,6 +1505,11 @@ void bldCalc(){
         ${sts.map(t => `<div class="x st ${isTrouble(t) ? 'bad' : ''}">${esc(t)}</div>`).join('')}<div class="go">Company card ›</div></li>`; }).join('')}</ul>`;
     return h;
   }
+  // why a line was built, who pushed for it, what it changed, and why it closed
+  const whyOf = name => (typeof WHY !== 'undefined' && WHY[name]) || null;
+  function whyBox(name) { const w = whyOf(name); if (!w) return ''; return `<div class="whybox"><h5>Why was it built?</h5><p>${esc(w.need)}</p>${w.push ? `<h6>Who wanted it</h6><p>${esc(w.push)}</p>` : ''}${w.after ? `<h6>What it changed</h6><p>${esc(w.after)}</p>` : ''}${w.gone ? `<h6 class="gone">Why it closed</h6><p>${esc(w.gone)}</p>` : ''}</div>`; }
+  const eventWhy = e => (typeof EVENT_WHY !== 'undefined' && EVENT_WHY[e[3]]) || '', pushWhy = id => (typeof PUSH_WHY !== 'undefined' && PUSH_WHY[id]) || {};
+  const firstOf = (t, n) => { if (!t) return ''; if (t.length <= n) return t; const S = t.match(/[^.!?]+[.!?]+/g) || [t]; let o = ''; for (const q of S) { if (o && (o + q).length > n) break; o += q; } return o.trim(); };
   function famCard(f) {
     const age = f.alive ? `Opened ${Math.floor(f.o)} — ${yrs(Math.floor(NOW - f.o))} ago` : `Ran ${Math.floor(f.o)}–${Math.floor(f.c)} (${yrs(Math.round(f.c - f.o))}); gone for ${yrs(Math.floor(NOW - f.c))}`;
     const evs = [];
@@ -1517,12 +1522,13 @@ void bldCalc(){
     const seen = new Set(); const uniq = evs.filter(e => { const k = e.d + e.t; if (seen.has(k)) return false; seen.add(k); return true; });
     const nSt = f.stations.length, nOpen = f.stations.filter(s => !s.close).length;
     return `<h3>${esc(f.name)}</h3><p><span class="chip">${esc(f.group)}</span> <span class="chip">${f.alive ? 'Still running' : 'Gone since ' + Math.floor(f.c)}</span></p>
+      ${whyBox(f.name)}
       <div class="facts">
         <div><span>Age</span><b>${esc(age)}</b></div>
         <div><span>Size</span><b>${f.kmMax.toFixed(1)} km (${mi(f.kmMax).toFixed(1)} mi) of route at its largest${f.kmYear ? ` (${f.kmYear})` : ''}${f.alive && Math.abs(f.kmToday - f.kmMax) > 0.2 ? `; ${f.kmToday.toFixed(1)} km today` : ''}${f.elShare > 0.05 ? ` · ${Math.round(f.elShare * 100)}% elevated` : ''}</b></div>
         ${nSt ? `<div><span>Stations</span><b>${nSt} on today's map${nOpen < nSt ? `, ${nOpen} still open` : ''}</b></div>` : ''}
         ${f.built ? `<div><span>Built by</span><b>${esc(f.built)}</b></div>` : ''}
-        ${f.idea ? `<div><span>The idea</span><b>${esc(f.idea)}</b></div>` : ''}
+        ${f.idea && !whyOf(f.name) ? `<div><span>The idea</span><b>${esc(f.idea)}</b></div>` : ''}
       </div>
       <div class="storybtns"><button class="btn" data-act="play" data-y="${f.o - 0.3}">Watch it from ${Math.floor(f.o)}</button><button class="btn" data-act="frame">Fly to it</button><button class="btn" data-act="clear">Clear highlight</button></div>
       ${f.facts.length ? `<h5>Did you know?</h5><ul class="fl">${f.facts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -1611,12 +1617,12 @@ void bldCalc(){
     }
     if (story.kind === 'event') {
       const e = story.e, mo = momentForEvent(e);
-      return bk + `<h3>${esc(e[3])}</h3><p class="kbd">${esc(e[1] ? fmtD(e[1]) : e[0])}</p>${evLink(e) ? `<div class="facts"><div><span>Connects</span><b>${esc(evLink(e)[0][2])} ↔ ${esc(evLink(e)[1][2])}</b></div>${evLink(e)[2] ? `<div><span>Carries today</span><b>${esc(evLink(e)[2])}</b></div>` : ''}</div>` : ''}<p>${esc(e[4] || '')}</p><div class="storybtns"><button class="btn" data-act="year" data-y="${e[0] + 0.95}">Go to ${e[0]}</button>${mo ? `<button class="btn" data-act="moment" data-id="${esc(mo.id)}">▶ Watch the moment</button>` : ''}</div>`;
+      return bk + `<h3>${esc(e[3])}</h3><p class="kbd">${esc(e[1] ? fmtD(e[1]) : e[0])}</p>${evLink(e) ? `<div class="facts"><div><span>Connects</span><b>${esc(evLink(e)[0][2])} ↔ ${esc(evLink(e)[1][2])}</b></div>${evLink(e)[2] ? `<div><span>Carries today</span><b>${esc(evLink(e)[2])}</b></div>` : ''}</div>` : ''}<p>${esc(e[4] || '')}</p>${eventWhy(e) ? `<div class="whybox"><h5>Why?</h5><p>${esc(eventWhy(e))}</p></div>` : ''}<div class="storybtns"><button class="btn" data-act="year" data-y="${e[0] + 0.95}">Go to ${e[0]}</button>${mo ? `<button class="btn" data-act="moment" data-id="${esc(mo.id)}">▶ Watch the moment</button>` : ''}</div>`;
     }
     if (story.kind === 'tour') return tourHTML();
     if (story.kind === 'spotlight') {
       const sp = spotById[story.id]; if (!sp) return bk;
-      return bk + `<h3><i class="dot" style="background:${sp.color}"></i> ${esc(sp.name)}</h3><p class="kbd">A big push, ${sp.years[0]}–${sp.years[1]}</p>${sp.body.map(p => `<p>${esc(p)}</p>`).join('')}
+      return bk + `<h3><i class="dot" style="background:${sp.color}"></i> ${esc(sp.name)}</h3><p class="kbd">A big push, ${sp.years[0]}–${sp.years[1]}</p>${pushWhy(sp.id).need ? `<div class="whybox"><h5>Why then?</h5><p>${esc(pushWhy(sp.id).need)}</p></div>` : ''}${sp.body.map(p => `<p>${esc(p)}</p>`).join('')}
         <div class="storybtns"><button class="btn" data-act="chapter" data-id="${sp.id}">▶ Play this chapter</button>${sp.spot && SPOTS[sp.spot] ? `<button class="btn" data-act="spotgo" data-id="${sp.spot}">The full story</button>` : ''}</div>
         ${sp.match ? '<p class="kbd">While it plays, the lines this push built (or closed) stay bright and the rest of the network fades back.</p>' : ''}`;
     }
@@ -1688,13 +1694,13 @@ void bldCalc(){
     ribbonU.uSpot.value = lit && ST.layers.lines ? lit.bit : 0;
     const key = list.map(q => q.id).join(',') + (ST.moments ? '' : '|off');
     spotShown = sp; if (key === spotKey) return; spotKey = key; mapDirty = true;
-    $('#spotChips').innerHTML = (ST.moments ? '' : '<button class="spotChip" data-off="1" style="--c:#b3261e"><i></i><span>Scenes are off</span><b>Turn them on</b></button>') + list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em></button>`).join('');
+    $('#spotChips').innerHTML = (ST.moments ? '' : '<button class="spotChip" data-off="1" style="--c:#b3261e"><i></i><span>Scenes are off</span><b>Turn them on</b></button>') + list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em>${pushWhy(q.id).chip ? `<small>Why: ${esc(pushWhy(q.id).chip)}</small>` : ''}</button>`).join('');
   }
   function playChapter(id) {
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { sept11: 'wtc', sandy: 'southferry', whales: 'whale', reef: 'reef', exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
+  const MOMENT_SPOT = { gctopen: 'gct', gctsaved: 'gct', whyels: 'els', lastel: 'sas', sept11: 'wtc', sandy: 'southferry', whales: 'whale', reef: 'reef', exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1848,20 +1854,23 @@ void bldCalc(){
     [1609.7, VIEWS[0][1], 'Before the city', 'Mannahatta, homeland of the Lenape. Henry Hudson sails up the river in 1609. Notice the hills — Brooklyn\'s long glacial ridge, the Palisades across the river, and Staten Island\'s Todt Hill.'],
     [1660, { ll: [-74.010, 40.706], dist: 3.2, elev: 40, azim: 190 }, 'The wall of Wall Street', 'New Amsterdam builds a timber wall across the island in 1653 (the dark line). Pearl Street is the shoreline. Everything east of it is still river.', 'wall'],
     [1812, { ll: [-73.98, 40.76], dist: 13, elev: 52, azim: 205 }, 'The grid', 'The 1811 plan draws 155 streets across farms and hills. Dotted streets are only planned; solid ones are built. Watch the grid fill in as you move forward.', 'grid'],
-    [1833, { ll: [-73.993, 40.725], dist: 4, elev: 45, azim: 200 }, 'The first streetcar', 'November 1832: horses pull cars on rails along the Bowery — the first street railway anywhere.'],
+    [1833, { ll: [-73.993, 40.725], dist: 4, elev: 45, azim: 200 }, 'The first streetcar', 'November 1832: horses pull cars on rails along the Bowery — the first street railway anywhere. Why rails? One horse can pull many more people on a smooth track.', null, 'horsecar'],
     [1858, { ll: [-73.966, 40.783], dist: 6, elev: 50, azim: 215 }, 'Central Park and Seneca Village', 'Seneca Village (hatched) is removed in 1857 to build the park.', 'cp'],
-    [1869, { ll: [-74.011, 40.715], dist: 3.6, elev: 38, azim: 200 }, 'The first el', 'July 1868: a cable-pulled elevated railway runs over Greenwich Street.'],
+    [1869, { ll: [-74.011, 40.715], dist: 3.6, elev: 38, azim: 200 }, 'The first el', 'July 1868: a cable-pulled elevated railway runs over Greenwich Street. Why up there? The streets are jammed with wagons and horsecars, and nobody will pay for a tunnel.', null, 'firstel'],
     [1884, { ll: [-73.995, 40.705], dist: 5, elev: 42, azim: 150 }, 'Brooklyn Bridge', 'The bridge opens in 1883. A railway soon runs across, and Brooklyn starts building its own els.', 'bbridge'],
-    [1895, { ll: [-73.975, 40.745], dist: 20, elev: 54, azim: 200 }, 'The elevated era', 'Four Manhattan els and five Brooklyn els carry the city. Steam engines drip cinders on the streets below.', 'els'],
-    [1905, { ll: [-73.975, 40.78], dist: 16, elev: 52, azim: 205 }, 'The subway!', 'October 27, 1904: the IRT opens from City Hall to 145th Street for a nickel.', 'cityhall'],
-    [1909, { ll: [-74.012, 40.72], dist: 7, elev: 45, azim: 120 }, 'Under the rivers', 'The Joralemon Street Tunnel reaches Brooklyn and the Hudson Tubes reach New Jersey (1908).', 'hudson'],
-    [1921, VIEWS[0][1], 'Dual Contracts', 'Between 1915 and 1920 the IRT and BRT open line after line into the Bronx, Brooklyn and Queens.'],
-    [1933, { ll: [-73.97, 40.76], dist: 18, elev: 52, azim: 200 }, 'The IND', 'The city opens its own subway under Eighth Avenue (1932), built to replace the els.'],
-    [1940.6, VIEWS[0][1], 'Unification', 'June 1940: the city buys the BMT and the IRT. Watch the Sixth, Ninth and Second Avenue els vanish.', 'unify'],
-    [1956, { ll: [-73.975, 40.76], dist: 16, elev: 52, azim: 200 }, 'Last els in Manhattan', 'The Third Avenue El closes in Manhattan in 1955. Only ghosts remain.'],
-    [1964, { ll: [-73.99, 40.75], dist: 3.5, elev: 45, azim: 210 }, 'Penn Station falls', 'Demolition begins in 1963; the outcry creates the Landmarks Preservation Commission.', 'penn'],
-    [1968.6, { ll: [-73.99, 40.715], dist: 6, elev: 45, azim: 200 }, 'Chrystie Street', 'New connections tie the IND and BMT together across the Manhattan Bridge.'],
-    [2017.3, { ll: [-73.955, 40.775], dist: 5, elev: 45, azim: 200 }, 'Second Avenue Subway', 'Promised since 1929, it opens on New Year\'s Day 2017.', 'sas'],
+    [1895, { ll: [-73.975, 40.745], dist: 20, elev: 54, azim: 200 }, 'The elevated era', 'Four Manhattan els and five Brooklyn els carry the city. Steam engines drip cinders on the streets below. Why so many at once? Private companies are racing each other, and the city can only grow in one direction.', 'els', 'whyels'],
+    [1905, { ll: [-73.975, 40.78], dist: 16, elev: 52, azim: 205 }, 'The subway!', 'October 27, 1904: the IRT opens from City Hall to 145th Street for a nickel. Why the zigzag at 42nd Street? Property owners on Broadway went to court and kept it off their street.', 'cityhall', 'whysub'],
+    [1909, { ll: [-74.012, 40.72], dist: 7, elev: 45, azim: 120 }, 'Under the rivers', 'The Joralemon Street Tunnel reaches Brooklyn and the Hudson Tubes reach New Jersey (1908). Why dig? Until now everyone had to take a ferry, and fog and ice could stop the boats.', 'hudson', 'whytubes'],
+    [1913.2, { ll: [-73.9764, 40.7533], dist: 3.2, elev: 42, azim: 124 }, 'Grand Central goes underground', 'February 2, 1913. Why bury a railroad? Because of smoke. After a deadly crash in a dark tunnel, steam engines are banned from Manhattan. Electric trains can run below the street, and the land on top can be rented.', 'gct', 'gctopen'],
+    [1921, VIEWS[0][1], 'Dual Contracts', 'Between 1915 and 1920 the IRT and BRT open line after line into the Bronx, Brooklyn and Queens. Why send trains to open land? To pull people out of the packed tenements downtown.', null, 'whydual'],
+    [1933, { ll: [-73.97, 40.76], dist: 18, elev: 52, azim: 200 }, 'The IND', 'The city opens its own subway under Eighth Avenue (1932), often one block from an older line. Why so close? The mayor wants the city to beat the private companies.', null, 'whyind'],
+    [1940.6, VIEWS[0][1], 'Unification', 'June 1940: the city buys the BMT and the IRT. Watch the Sixth, Ninth and Second Avenue els vanish. Why sell? The fare has been five cents since 1904, and both companies are broke.', 'unify', 'whyunify'],
+    [1956, { ll: [-73.975, 40.76], dist: 16, elev: 52, azim: 200 }, 'Last els in Manhattan', 'The Third Avenue El closes in Manhattan in 1955. Only ghosts remain. Why close it? Landlords want light and quiet. The subway that was promised in its place takes 62 more years.', null, 'lastel'],
+    [1964, { ll: [-73.99, 40.75], dist: 3.5, elev: 45, azim: 210 }, 'Penn Station falls', 'Demolition begins in 1963; the outcry creates the Landmarks Preservation Commission. Why tear it down? People drive and fly now. The railroad is losing money, and the space above its tracks is worth a fortune.', 'penn', 'pennfall'],
+    [1968.6, { ll: [-73.99, 40.715], dist: 6, elev: 45, azim: 200 }, 'Chrystie Street', 'New connections tie the IND and BMT together across the Manhattan Bridge. Why did it take so long? They were built by two rivals who never wanted to share passengers.'],
+    [1975.9, { ll: [-73.92, 40.76], dist: 20, elev: 50, azim: 203 }, 'The work stops', 'September 1975: the city is nearly bankrupt, and the mayor stops work on the Second Avenue subway. Half as many people ride as in 1946.', null, 'whystop'],
+    [1978.6, { ll: [-73.9764, 40.7533], dist: 3, elev: 40, azim: 150 }, 'Grand Central is saved', 'June 26, 1978: the owner wanted to stand a 55-story tower on the roof. The Supreme Court says the city may protect its landmarks.', 'gct', 'gctsaved'],
+    [2017.3, { ll: [-73.955, 40.775], dist: 5, elev: 45, azim: 200 }, 'Second Avenue Subway', 'Promised since 1929, it opens on New Year\'s Day 2017. Why here? When the old els came down, one line was left to do all the work.', 'sas', 'sas'],
     [2026, VIEWS[0][1], 'Today', 'About 472 stations and the network you ride today. Switch the color mode in Layers, or pick any line in the Lines tab to see its whole history.'],
   ];
   TOUR = CITY_TOUR;
@@ -2514,7 +2523,7 @@ void bldCalc(){
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
   life = initLife({ storyOff, storyYear: y => setYear(y, true), hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '16', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '17', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
