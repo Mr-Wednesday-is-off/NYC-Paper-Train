@@ -324,8 +324,34 @@ export function moreMiniatures2(H) {
 }
 
 export function moreScenes2(H) {
-  const { THREE, C, scene, VIG, vlabel, clamp01, smooth, look, card, base, mobile, DIORAMAS, ll } = H;
+  const { THREE, C, scene, VIG, vlabel, clamp01, smooth, look, card, base, mobile, DIORAMAS, ll, vmesh, ground, puffs } = H;
+  const ringG = new THREE.RingGeometry(0.9, 1, 72).rotateX(-Math.PI / 2), glowM = (color, op = 0.8) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), flatM = (color, op = 1) => new THREE.MeshBasicMaterial({ color, transparent: op < 1, opacity: op });
   return {
+    // "I feel lucky": pins in the map and a red thread from one stop to the next. m.stops, m.upto = how many stops the thread has reached, m.from/m.to = the years it runs through
+    async thread(m) {
+      const D = (m.dist || 8) * (innerHeight > innerWidth * 1.15 ? 0.8 : 1), S = m.stops.map(q => { const [x, y] = ll(...q.ll); return { ...q, x, y, h: ground(x, y) }; });
+      const string = (A, B, old) => { const sep = Math.hypot(A.x - B.x, A.y - B.y), hi = Math.max(D * 0.05, Math.min(D * 0.24, sep * 0.34)), a = new THREE.Vector3(A.x, A.h + D * 0.03, -A.y), b = new THREE.Vector3(B.x, B.h + D * 0.03, -B.y), c = a.clone().add(b).multiplyScalar(0.5); c.y += hi * 2; const cu = new THREE.QuadraticBezierCurve3(a, c, b), g = new THREE.TubeGeometry(cu, 72, D * (old ? 0.0021 : 0.003), 6), q = vmesh(g, flatM(old ? 0xb5493c : 0xd8402f)); q.frustumCulled = false; q.castShadow = true; q.userData.n = 72 * 36; return { q, cu }; };
+      for (let i = 1; i < m.upto - (m.all ? 0 : 1); i++) string(S[i - 1], S[i], !m.all);
+      const cur = !m.all && m.upto > 1 ? string(S[m.upto - 2], S[m.upto - 1], false) : null, bead = cur ? vmesh(new THREE.SphereGeometry(D * 0.0075, 14, 10), flatM(0xffcf5e)) : null;
+      const pinH = new THREE.CylinderGeometry(D * 0.0011, D * 0.0011, D * 0.03, 6), pinB = new THREE.SphereGeometry(D * 0.0062, 14, 10);
+      const P = S.map((s, i) => { const k = m.all || i < m.upto, p = vmesh(pinH, flatM(0x3a3632)), b = vmesh(pinB, flatM(k ? 0xffcf5e : 0xe9e2d2)); p.position.set(s.x, s.h + D * 0.015, -s.y); b.position.set(s.x, s.h + D * 0.03, -s.y); const l = vlabel('', 'stop' + (m.all || i === m.upto - 1 ? '' : ' old')), n = document.createElement('b'); n.textContent = i + 1; l.el.append(n, k ? s.name : '?'); l.x = s.x; l.y = s.y; l.h = s.h + D * (0.042 + 0.042 * S.slice(0, i).filter(o => Math.hypot(o.x - s.x, o.y - s.y) < D * 0.1).length); return { l, b }; });
+      return t => {
+        const u = clamp01((t - 0.9) / 2.7), e = u * u * (3 - 2 * u);
+        if (cur) { cur.q.geometry.setDrawRange(0, Math.ceil(72 * e) * 36); cur.cu.getPoint(e, bead.position); bead.visible = e > 0 && e < 1; if (C.storyYear && m.from != null && u > 0 && !m.done) { if (u >= 1) m.done = true; if (u >= 1 || t - (m.lastY || 0) > 0.09) { m.lastY = t; C.storyYear(m.from + (m.to - m.from) * e); } } }
+        P.forEach((p, i) => { p.l.show = m.all ? t > 0.6 + i * 0.35 : i < m.upto - 1 ? t > 0.4 : i === m.upto - 1 && m.upto > 0 ? (cur ? u >= 1 : t > 0.5) : m.upto === 0 && t > 0.8 + i * 0.3; });
+      };
+    },
+    // a short stop: rings, a name and, if there was a fire, smoke
+    async place(m) {
+      const [x, y] = ll(...m.ll), h = ground(x, y), D = m.dist || 2, R = [0, 1, 2].map(() => { const r = vmesh(ringG, glowM(m.fire ? 0xff7a3a : 0xffc861)); r.position.set(x, h + D * 0.012, -y); r.frustumCulled = false; r.renderOrder = 6; return r; });
+      const pole = vmesh(new THREE.CylinderGeometry(D * 0.0016, D * 0.0016, D * 0.11, 6), flatM(0x3a3632)), l = vlabel(m.place || m.title, 'end'); pole.position.set(x, h + D * 0.055, -y); l.x = x; l.y = y; l.h = h + D * 0.115;
+      let sm = null, last = 0, acc = 0; if (m.fire) { const g = new THREE.Group(); g.position.set(x, h, -y); scene.add(g); VIG.objs.push(g); sm = puffs(g, 130, D * 0.085); }
+      return t => {
+        const dt = Math.min(0.05, Math.max(0, t - last)); last = t; l.show = t > 1.2;
+        R.forEach((r, i) => { const q = (t * 0.32 + i / 3) % 1; r.scale.setScalar(t > 1 ? D * (0.02 + q * 0.11) : 1e-4); r.material.opacity = 0.75 * (1 - q); });
+        if (sm) { if (t > 1) acc += dt * 24; while (acc > 1) { acc--; const a = Math.random() * 6.283, r = D * 0.03 * Math.sqrt(Math.random()), f = Math.random() < 0.45; sm.emit(r * Math.cos(a), r * Math.sin(a), D * 0.008, D * 0.008, D * 0.004, D * (f ? 0.018 : 0.034), f ? 1.6 : 5, f ? [3.6, 1.6, 0.5, 0.9] : [0.42, 0.38, 0.38, 0.5]); } sm.step(dt); }
+      };
+    },
     // a miniature that runs through the years by itself, with the year in big figures: m.clock = [[seconds, year], …]
     async clocked(m, vs) {
       if (m.tall && innerHeight > innerWidth * 1.15) m = { ...m, path: m.path.map(k => m.tall[k[0]] || k) };   // upright phones: another framing

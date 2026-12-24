@@ -1685,7 +1685,43 @@ void bldCalc(){
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
   function watchMoment(id) { if (!life) return; const m = life.momentById[id]; if (!m) return; stopTour(); setPlaying(false); setYear(m.t + 0.002); if (sheetMode()) closePanel(); life.startMoment(m, { manual: true }); }
-  function momentEnded(m, manual) { wallMesh.visible = ST.year >= 1653 && ST.year < 1699; FOL.force = true; FOL.pausedUntil = 0; FOL.shot = null; if (!manual && ST.playing) setYear(Math.max(m.t + 0.003, m.after || 0), true); else if (m.after && ST.year < m.after) setYear(m.after); if (m.after) { drawMap(ST.year); lastMapY = Math.floor(ST.year); mapDirty = false; } }
+  // ---------- I feel lucky: a new story every time (the stops and the sentences are in lucky.js) ----------
+  const LS = { on: false, items: [], i: 0, story: null, boros: [], idea: null };
+  const stopById = id => (life && life.momentById[id]) || LUCKY_PLACES.find(p => p.id === id);
+  const seenStops = () => { try { return JSON.parse(localStorage.getItem('npt-lucky') || '[]'); } catch (e) { return []; } };
+  function tellStory(st) {
+    if (!life) return; st = st || luckyStory({ idea: LS.idea, boros: LS.boros, seen: seenStops(), byId: stopById }); if (!st || st.stops.length < 2) return;
+    try { localStorage.setItem('npt-lucky', JSON.stringify([...st.stops, ...seenStops()].slice(0, 22))); } catch (e) { }
+    stopTour(); setPlaying(false); if (ST.exhibit) setExhibit(false); if (ST.flat) setFlat(false); if (ST.boro) setBoro(null, false); if (ST.view !== 'paper') setView('paper'); closePanel();
+    const I = LUCKY_IDEAS[st.idea], M = st.stops.map(stopById), N = M.length, tall = innerHeight > innerWidth * 1.15, S = M.map(m => ({ ll: m.ll, name: m.place || m.title }));
+    const who = st.boros ? st.boros.map(b => BOROUGHS[b].name.replace(/^The /, '')).join(' + ') : 'All five boroughs', head = 'I feel lucky · ';
+    const frame = L => { const P = L.map(m => ll(...m.ll)), X = P.map(p => p[0]), Y = P.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), d = Math.max(3.2, Math.max((x1 - x0) * (tall ? 3.2 : 1.5), (y1 - y0) * 2.2) + 1.8); return { xy: [(x0 + x1) / 2 - (tall ? 0 : d * 0.05), (y0 + y1) / 2 - (tall ? 0 : d * 0.045)], dist: Math.min(62, d), elev: 44, azim: 196 }; };
+    const gap = (a, b) => { const n = Math.floor(b.t) - Math.floor(a.t); return n > 1 ? n + ' years later' : n === 1 ? 'One year later' : b.t - a.t > 0.02 ? 'A few months later' : 'That same week'; };
+    const line = i => (i && LUCKY_PAIRS[st.stops[i - 1] + '>' + st.stops[i]]) || LUCKY_STOPS[st.stops[i]][1][st.idea] || '';
+    const items = [{ id: 'lk0', story: true, vig: 'thread', stops: S, upto: 0, t: M[0].t, title: I.name, text: `${N} stops, ${Math.floor(M[0].t)} to ${Math.floor(M[N - 1].t)}. ${I.intro}`, eyebrow: head + who, light: 'day', quiet: true, orbit: 0.02, hold: 7.5, ...frame(M) }];
+    M.forEach((m, i) => {
+      items.push(i ? { id: 'lk' + i, story: true, link: true, vig: 'thread', stops: S, upto: i + 1, t: M[i - 1].t, from: M[i - 1].t, to: m.t, title: gap(M[i - 1], m), text: line(i), eyebrow: head + I.name, light: 'day', quiet: true, orbit: 0.01, hold: 5.6, ...frame([M[i - 1], m]) }
+        : { id: 'lkf', story: true, vig: 'thread', stops: S, upto: 1, t: m.t, title: String(Math.floor(m.t)), text: line(0), eyebrow: head + I.name, light: 'day', quiet: true, orbit: 0.01, hold: 4.6, xy: ll(...m.ll), dist: 6, elev: 40, azim: 196 });
+      items.push({ ...m, story: true, vig: m.vig || 'place', orbit: m.vig ? m.orbit : 0.03, quiet: true, hold: m.vig ? m.hold : Math.max(15, m.text.length * 0.052), eyebrow: `${I.name} · ${i + 1} of ${N} · ${m.date || fmtYear(m.t)}` });
+    });
+    items.push({ id: 'lkz', story: true, last: true, vig: 'thread', all: true, stops: S, upto: N, t: M[N - 1].t, title: `${N} stops, ${Math.floor(M[N - 1].t) - Math.floor(M[0].t)} years, one city`, text: I.end, eyebrow: head + I.name, light: 'day', quiet: true, orbit: 0.02, hold: 45, ...frame(M) });
+    Object.assign(LS, { on: true, items, i: -1, story: st }); document.body.classList.add('lucky'); storyNext();
+  }
+  function storyNext() {
+    const m = LS.items[++LS.i]; if (!LS.on || !m) { storyOff(); return; }
+    if (!m.link) setYear(m.t + 0.002); const q = $('#moment'), b = k => q.querySelector(`[data-lk="${k}"]`); b('again').hidden = b('share').hidden = !m.last; b('end').hidden = !!m.last; b('share').textContent = 'Share this one'; q.querySelector('.mnext').hidden = !!m.last;
+    life.startMoment(m, { manual: true });
+  }
+  function storyOff() { if (!LS.on && !document.body.classList.contains('lucky')) return; LS.on = false; document.body.classList.remove('lucky'); const n = document.querySelector('#moment .mnext'); if (n) n.hidden = false; }
+  function endStory() { if (!LS.on) return; storyOff(); if (life.momentActive()) life.endMoment(); }
+  async function shareStory(btn) {
+    const home = /^(localhost|127\.|nyc-paper-train\.)/.test(location.hostname) ? location.origin + location.pathname : 'https://nyc-paper-train.shaheim.workers.dev/', url = home + '?story=' + luckyCode(LS.story);
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: 'NYC Paper Train: ' + LUCKY_IDEAS[LS.story.idea].name, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); btn.textContent = 'Link copied'; } catch (e) { const p = document.querySelector('#moment p'); p.textContent = url; p.style.userSelect = 'text'; }
+  }
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-lk]'); if (!b) return; if (b.dataset.lk === 'end') endStory(); else if (b.dataset.lk === 'again') { storyOff(); tellStory(); } else shareStory(b); });
+  document.addEventListener('click', ev => { if (LS.on && ev.target.closest('[data-v],[data-boro],#viewSeg [data-view],#tourBtn,#exBtn,[data-ex],#play,[data-act]')) endStory(); }, true);
+  function momentEnded(m, manual) { if (LS.on && LS.items[LS.i] === m) { storyNext(); return; } wallMesh.visible = ST.year >= 1653 && ST.year < 1699; FOL.force = true; FOL.pausedUntil = 0; FOL.shot = null; if (!manual && ST.playing) setYear(Math.max(m.t + 0.003, m.after || 0), true); else if (m.after && ST.year < m.after) setYear(m.after); if (m.after) { drawMap(ST.year); lastMapY = Math.floor(ST.year); mapDirty = false; } }
   function fmtYear(t) { const y = Math.floor(t), mo = Math.min(11, Math.floor((t - y) * 12)); return t - y < 0.01 ? String(y) : `${MONTHS[mo]} ${y}`; }
   function builtAt(x, y) {
     if (!builtVals) return undefined;
@@ -1883,11 +1919,23 @@ void bldCalc(){
   popV.addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (b) { const v = ST.boro && +b.dataset.v === 0 ? boroView(ST.boro) : VIEWS[+b.dataset.v][1]; if (v.year && (ST.year < v.year[0] || ST.year >= v.year[1])) setYear(v.year[2]); FOL.pausedUntil = performance.now() + 15000; flyTo(v); popV.hidden = true; } });
   const popB = $('#popBoro');
   function renderBoros() { popB.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>Which map?</h4><div class="blist">${[[null, 'All five boroughs', 'The whole city, 1609 to today'], ...BKEYS.map(k => [k, BOROUGHS[k].name, BOROUGHS[k].line])].map(([k, n, d]) => `<button data-boro="${k || ''}" class="${(ST.boro || null) === k ? 'on' : ''}"><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join('')}</div><p class="kbd">A borough map keeps the camera, the timeline, the big moments and the stories to that borough. Its link works on its own, so you can share it or install it as its own app.</p>`; }
-  $('#boroBtn').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popK.hidden = true; popB.hidden = !popB.hidden; if (!popB.hidden) { renderBoros(); placePop(popB, $('#boroBtn')); } };
+  $('#boroBtn').onclick = ev => { ev.stopPropagation(); popU.hidden = popL.hidden = popV.hidden = popK.hidden = true; popB.hidden = !popB.hidden; if (!popB.hidden) { renderBoros(); placePop(popB, $('#boroBtn')); } };
   popB.addEventListener('click', ev => { if (ev.target.closest('.popx')) { popB.hidden = true; return; } const b = ev.target.closest('[data-boro]'); if (b) { popB.hidden = true; if (b.dataset.boro && ST.view !== 'paper') setView('paper'); setBoro(b.dataset.boro || null); } });
-  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) popB.hidden = true; });
-  $('#layerBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popV.hidden = popK.hidden = true; popL.hidden = !popL.hidden; if (!popL.hidden) { renderLayers(); placePop(popL, $('#layerBtn')); } };
-  $('#viewBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popL.hidden = popK.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
+  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) popB.hidden = popU.hidden = true; });
+  const popU = $('#popLucky');
+  function renderLucky() {
+    const by = stopById, ok = k => luckyPool(k, LS.boros, by).length >= 2;
+    if (LS.idea && !ok(LS.idea)) LS.idea = null;
+    popU.innerHTML = `<button class="popx" aria-label="Close">×</button><h4>I feel lucky</h4><p>A new story every time: a few places, one idea, and a thread between them.</p><button class="btn go" data-lucky="go">✦ Surprise me</button><h5>Only these boroughs</h5><div class="chips">${BKEYS.map(k => `<button data-lb="${k}" class="${LS.boros.includes(k) ? 'on' : ''}" aria-pressed="${LS.boros.includes(k)}">${esc(BOROUGHS[k].name.replace(/^The /, ''))}</button>`).join('')}</div><h5>Only this idea</h5><div class="chips">${Object.keys(LUCKY_IDEAS).filter(ok).map(k => `<button data-li="${k}" class="${LS.idea === k ? 'on' : ''}" aria-pressed="${LS.idea === k}">${esc(LUCKY_IDEAS[k].name)}</button>`).join('')}</div>`;
+  }
+  $('#luckyBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popL.hidden = popV.hidden = popK.hidden = true; popU.hidden = !popU.hidden; if (!popU.hidden) { renderLucky(); placePop(popU, $('#luckyBtn')); } };
+  popU.addEventListener('click', ev => {
+    if (ev.target.closest('.popx')) { popU.hidden = true; return; }
+    const b = ev.target.closest('[data-lb]'), i = ev.target.closest('[data-li]');
+    if (b) { const k = b.dataset.lb; LS.boros = LS.boros.includes(k) ? LS.boros.filter(x => x !== k) : [...LS.boros, k]; renderLucky(); } else if (i) { LS.idea = LS.idea === i.dataset.li ? null : i.dataset.li; renderLucky(); } else if (ev.target.closest('[data-lucky]')) { popU.hidden = true; storyOff(); tellStory(); }
+  });
+  $('#layerBtn').onclick = ev => { ev.stopPropagation(); popU.hidden = popB.hidden = popV.hidden = popK.hidden = true; popL.hidden = !popL.hidden; if (!popL.hidden) { renderLayers(); placePop(popL, $('#layerBtn')); } };
+  $('#viewBtn').onclick = ev => { ev.stopPropagation(); popU.hidden = popB.hidden = popL.hidden = popK.hidden = true; popV.hidden = !popV.hidden; if (!popV.hidden) placePop(popV, $('#viewBtn')); };
   document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.pop') && !ev.target.closest('#tools')) { popL.hidden = true; popV.hidden = true; popK.hidden = true; } });
   for (const p of [popL, popV]) p.addEventListener('click', ev => { if (ev.target.closest('.popx')) p.hidden = true; });
 
@@ -1915,7 +1963,7 @@ void bldCalc(){
     const b = ev.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k, v = b.dataset.v;
     LK[k] = k === 'clouds' ? v === '1' : v; saveLook(); applyLook(); renderLook();
   });
-  $('#lookBtn').onclick = ev => { ev.stopPropagation(); popB.hidden = popL.hidden = popV.hidden = popS.hidden = true; popK.hidden = !popK.hidden; if (!popK.hidden) { renderLook(); placePop(popK, $('#lookBtn')); } };
+  $('#lookBtn').onclick = ev => { ev.stopPropagation(); popU.hidden = popB.hidden = popL.hidden = popV.hidden = popS.hidden = true; popK.hidden = !popK.hidden; if (!popK.hidden) { renderLook(); placePop(popK, $('#lookBtn')); } };
   addEventListener('keydown', ev => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target.closest && ev.target.closest('input,textarea'))) return;
     const k = ev.key.toLowerCase(); if (k !== 'l' && k !== 's') return;
@@ -1989,7 +2037,7 @@ void bldCalc(){
       <h4>Captions</h4>
       <label class="sl"><span>Caption hold</span><input type="range" min="1" max="8" step="0.5" value="${ST.hold}" data-r="hold"><b>${ST.hold} s</b></label>
       <p class="kbd">How long a caption stays on the map after its year has passed.</p>
-      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · L light · S weather</p>`;
+      <p class="kbd">Keys: Space play · ← → step a year · F follow · C cinematic · B blur · X exhibition mode (Esc leaves) · M music · R a random story · L light · S weather</p>`;
   }
   $('#speed').onclick = ev => { ev.stopPropagation(); popL.hidden = popV.hidden = popK.hidden = true; popS.hidden = !popS.hidden; if (!popS.hidden) renderSpeed(); };
   popS.addEventListener('click', ev => {
@@ -2017,6 +2065,7 @@ void bldCalc(){
     if (ev.key === 'b' || ev.key === 'B') { ST.blur = !ST.blur; return note('Look', ST.blur ? 'Miniature blur' : 'Sharp everywhere'); }
     if (ev.key === 'x' || ev.key === 'X') { setExhibit(!ST.exhibit); return; }
     if (ev.key === 'm' || ev.key === 'M') { toggleMusic(); return; }
+    if (ev.key === 'r' || ev.key === 'R') { storyOff(); tellStory(); return; }
     if (ev.code === 'Space') { ev.preventDefault(); $('#play').click(); }
     if (ev.key === 'ArrowRight') { ev.preventDefault(); stepYear(1); }
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepYear(-1); }
@@ -2449,8 +2498,8 @@ void bldCalc(){
   }
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
-  life = initLife({ hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '13', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  life = initLife({ storyOff, storyYear: y => setYear(y, true), hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '14', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
@@ -2527,6 +2576,7 @@ void bldCalc(){
   const toggleMusic = () => { let on = false; try { if (!music.on) music.hold(false); on = music.toggle(); } catch (e) { console.warn('music', e); } if (musicBtn) { musicBtn.classList.toggle('on', on); musicBtn.setAttribute('aria-pressed', on); } const mc = document.getElementById('musicChk'); if (mc) mc.checked = on; };
   if (musicBtn) musicBtn.onclick = toggleMusic;
   $('#exhibit .exit').onclick = () => setExhibit(false);
-  window.__npt = { cam: camera, ctl: controls, look, LK, applyLook,  HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
+  { const st = luckyParse(new URLSearchParams(location.search).get('story'), stopById); if (st) setTimeout(() => tellStory(st), 1400); }   // a shared story
+  window.__npt = { tellStory, LS, cam: camera, ctl: controls, look, LK, applyLook,  HG: (x, y) => HG(x, y), setExhibit, life: () => life, playChapter, watchMoment, openMapView, simCam: (secs, dt = 1 / 30) => { const out = []; let now = performance.now(); ST.playing = true; if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); fly = null; } FOL.shot = null; FOL.move = null; FOL.holdUntil = 0; for (let t = 0; t < secs; t += dt) { now += dt * 1000; setYear(ST.year + dt * paceRate(ST.year) * ST.speed, true); followCamera(now, dt); out.push([t, ST.year, camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z]); } ST.playing = false; return out; }, camState: () => [camera.position.distanceTo(controls.target), controls.target.x, -controls.target.z], paceRate, ACTS, followState: () => FOL, savePicture, setFlat, callouts: () => callouts.map(c => ({ key: c.key, x: c.x, y: c.y, yr: c.yr, disp: c.el.style.display })), setView, BLD, LMS, scanInfo: () => scanInfo, openLm, setYear, flyTo, ST, startTour, renderPanel, setTab, highlight, SEGS, FAMS, openStn, openFam, openCo, openStory, CR };
 }
 }

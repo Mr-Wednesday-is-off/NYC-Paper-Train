@@ -1946,7 +1946,7 @@ export function initLife(C) {
 
   // ---------------- moments ----------------
   const card = document.createElement('div'); card.id = 'moment'; card.hidden = true;
-  card.innerHTML = `<span class="mk"></span><h2></h2><p></p><div class="mbtns"><button class="btn mnext">Continue ▸</button><button class="btn ghost mmore">Read more</button><label class="moff"><input type="checkbox"> Don't stop for moments</label></div><i class="mbar"><b></b></i>`;
+  card.innerHTML = `<span class="mk"></span><h2></h2><p></p><div class="mbtns"><button class="btn mnext">Continue ▸</button><button class="btn ghost mmore">Read more</button><span class="mstory"><button class="btn ghost" data-lk="again">Another story</button><button class="btn ghost" data-lk="share">Share this one</button><button class="btn ghost" data-lk="end">End story</button></span><label class="moff"><input type="checkbox"> Don't stop for moments</label></div><i class="mbar"><b></b></i>`;
   document.body.appendChild(card);
   card.querySelector('.mnext').onclick = () => endMoment();
   card.querySelector('.mmore').onclick = () => { const m = VIG.m; if (m) C.momentMore(m); };
@@ -1957,7 +1957,7 @@ export function initLife(C) {
 
   Object.assign(VIGNETTES, moreScenes({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE, DIORAMAS, camPath }));
   Object.assign(DIO_FX, moreMiniatures({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
-  Object.assign(VIGNETTES, moreScenes2({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE, DIORAMAS, camPath }));
+  Object.assign(VIGNETTES, moreScenes2({ THREE, C, scene, VIG, vlabel, vmesh, crowd, setInst, flush, ground, ll, rng, clamp01, smooth, SEGS, trackY, makePath, BR, bs, look, walkers, CLOTHES, HG, card, base: VIGNETTES, mobile: C.MOBILE, DIORAMAS, camPath, puffs }));
   Object.assign(DIO_FX, moreMiniatures2({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, mobile: C.MOBILE }));
   const tallMoments = [];
   { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: `${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record}. ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? ` — it beats ${/^(\d|One )/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
@@ -1966,6 +1966,7 @@ export function initLife(C) {
 
   function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t && (!C.momentIn || C.momentIn(m))) return m; return null; }
   async function startMoment(m, opts = {}) {
+    if (!m.story && C.storyOff) C.storyOff();   // a scene picked by hand ends a running story
     if (VIG.m) clearVig();
     look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, blue: m.blue, dur: 2.6 } : null);
     VIG.m = m; VIG.t = 0; VIG.wait = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
@@ -1978,7 +1979,7 @@ export function initLife(C) {
     c.hop = Math.min(Math.log(1.6), Math.max(0, Math.log(Math.hypot(tx - c.x0, ty - c.y0) * 1.1 / (1.3 * Math.max(d0, m.dist || 2)))) * 0.8);
     C.cancelFly();
     const dateTxt = m.date || C.fmtYear(m.t);
-    card.querySelector('.mk').textContent = (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;
+    card.querySelector('.mk').textContent = m.eyebrow || (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;
     card.querySelector('h2').textContent = m.title; card.querySelector('p').textContent = m.text;
     if (m.words) { const p = card.querySelector('p'), i0 = m.text.lastIndexOf(m.words[0]); let rest = m.text.slice(i0), h = []; p.textContent = m.text.slice(0, i0); for (const w of m.words) { const k = rest.indexOf(w); p.append(rest.slice(0, k)); const e = document.createElement('b'); e.className = 'w'; e.textContent = w; p.append(e); rest = rest.slice(k + w.length); } p.append(rest); }
     card.querySelector('.moff input').checked = !ST.moments; card.querySelector('.mmore').hidden = !C.momentHasMore(m);
@@ -1986,7 +1987,13 @@ export function initLife(C) {
     card.classList.remove('full'); document.body.classList.add('inmoment');
     card.hidden = false; requestAnimationFrame(() => card.classList.add('on'));
     const vs = Math.max(3.4, Math.min(10, (m.dist || 2) * 4.6));
-    try { const f = VIGNETTES[m.vig]; if (f) { const id = m; const u = await f(m, vs); if (VIG.m === id) VIG.upd = u; else clearVigObjs(); } } catch (e) { console.warn('vignette', m.vig, e); }
+    // one scene at a time: if the last one was still loading when it was skipped, let it finish and clean up first
+    const prev = VIG.pend; let done; VIG.pend = new Promise(r => { done = r; });
+    try {
+      if (prev) await prev; const f = VIGNETTES[m.vig];
+      if (f && VIG.m === m) { const u = await f(m, vs); if (VIG.m === m) VIG.upd = u; else { clearVigObjs(); VIG.ride = null; if (VIG.onClear) { try { VIG.onClear(); } catch (e) { } VIG.onClear = null; } } }
+    } catch (e) { console.warn('vignette', m.vig, e); }
+    done();
   }
   function clearVigObjs() { for (const o of VIG.objs) { scene.remove(o); } VIG.objs = []; for (const L of VIG.labels) L.el.remove(); VIG.labels = []; }
   function clearVig() {
