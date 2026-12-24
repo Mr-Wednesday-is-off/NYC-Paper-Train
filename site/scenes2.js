@@ -80,6 +80,70 @@ export function moreMiniatures2(H) {
         trim(I, used, ['gull', 'sloop', 'auto']);
       },
     },
+    gwb: {
+      need: [['flivver', 26], ['auto', 44], ['tug', 1], ['sloop', 2], ['gull', 7]], year: own('gwb'),
+      update(d, T, y, I, used) {
+        const LO = -130, HI = 118, car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? CARS_OLD : CARS_NEW, n = y < 1946 ? 3 : 4;
+        const lane = (yy, z, dir, sp, L) => { for (let i = 0; i < n; i++) { const u = (((T * sp + i * 248 / n + L * 23) % 248) + 248) % 248, x = dir > 0 ? LO + u : HI - u, k = fade(x, LO, HI, 5), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, z, yy, dir > 0 ? 0 : Math.PI, k, k, CC[(i * 3 + L) % CC.length]); } };
+        if (y >= 1931.8) [[-13, 1], [-9, 1], [-5, 1], [5, -1], [9, -1], [13, -1]].forEach(([o, dir], L) => lane(26 + o, 65.05, dir, 15 + L % 3 * 2, L));
+        if (y >= 1962.65) [[-10, 1], [-5, 1], [5, -1], [10, -1]].forEach(([o, dir], L) => lane(26 + o, 55.5, dir, 14 + L % 2 * 3, L + 7));
+        { const u = (T * 2.4) % 150; const yy = -56 + u, k = fade(yy, -46, 60, 9); if (k > 0) setInst(I.tug, next(used, 'tug'), -74, -2.4, yy, Math.PI / 2, 0.8 * k, 0.8 * k, '#8c2f28'); }
+        [[-96, 8, 16, 34, 0.03, 0.55, 0], [-44, -14, 9, 24, -0.03, 0.4, 2]].forEach(([cx, cy, rx, ry, w, s, p]) => { const a = T * w * 2 + p, q = Math.sign(w); setInstRoll(I.sloop, next(used, 'sloop'), cx + rx * Math.cos(a), -2.2, cy + ry * Math.sin(a), Math.atan2(q * ry * Math.cos(a), -q * rx * Math.sin(a)), 0.08 * Math.sin(T + p), s, null); });
+        for (let i = 0; i < 7; i++) { const s = i % 2 ? 1 : -1, a = s * T * (0.3 + i * 0.03) + i, rx = 8 + i * 4, ry = 6 + i * 3, x = -13 + rx * Math.cos(a), yy = -18 + ry * Math.sin(a); setInstRoll(I.gull, next(used, 'gull'), x, 12 + i * 3 + Math.sin(T + i) * 1.5, yy, Math.atan2(s * ry * Math.cos(a), -s * rx * Math.sin(a)), s * 0.3 + 0.2 * Math.sin(T * 6 + i), 1.5, '#ffffff'); }
+        for (const o of d.parts || []) if (o.name.startsWith('u_flag')) o.visible = y >= 1948 && (y % 1 > 0.48 && y % 1 < 0.54 || CLOCK.gwb != null);
+        trim(I, used, ['flivver', 'auto', 'tug', 'sloop', 'gull']);
+      },
+    },
+    lake: {
+      need: [['rowboat', 9], ['person', 46], ['carriage', 4], ['gull', 5]], year: own('lake'),
+      update(d, T, y, I, used) {
+        const ice = look.L.snow > 0.15 && y < 1951;           // the Lake froze hard enough to skate on, most winters
+        for (const o of d.parts || []) if (o.name.startsWith('ice_')) o.visible = ice;
+        if (!ice && look.L.snow < 0.15) for (let i = 0; i < (y < 1870 ? 4 : 9); i++) { const s = i % 2 ? 1 : -1, w = (0.012 + (i % 4) * 0.004) * s, a = T * w * 4 + i * 1.9, cx = [-60, 34, -14, 66, -84, 10, 48, -36, 88][i], cy = [-46, -54, -34, -38, -58, -60, -26, -60, -58][i], rx = 15 + (i % 3) * 6, ry = 6 + (i % 2) * 3, x = cx + rx * Math.cos(a), yy = cy + ry * Math.sin(a), pull = Math.sin(T * 1.6 + i); setInstRoll(I.rowboat, next(used, 'rowboat'), Math.max(-108, Math.min(108, x)), -1.38 + 0.03 * Math.sin(T * 1.3 + i), yy, Math.atan2(s * ry * Math.cos(a), -s * rx * Math.sin(a)) + 0.04 * pull, 0.03 * Math.sin(T * 1.1 + i), 1.15, ['#6a4a9a', '#4f8fc4', '#b8452f', '#e3c04a', '#3f7a55', '#d8708f'][i % 6]); }
+        if (ice) for (let i = 0; i < 46; i++) { const s = i % 3 ? 1 : -1, w = (0.1 + (i % 7) * 0.02) * s, a = T * w + i * 2.4, cx = -78 + (i * 37) % 156, cy = -46 + (i * 13) % 22, rx = 9 + (i % 5) * 5, ry = 5 + (i % 4) * 2.4; setInstRoll(I.person, next(used, 'person'), Math.max(-108, Math.min(108, cx + rx * Math.cos(a))), -1.22, cy + ry * Math.sin(a), Math.atan2(s * ry * Math.cos(a), -s * rx * Math.sin(a)), s * 0.14 + 0.1 * Math.sin(T * 2.6 + i), 1, ['#7a2f2a', '#2f3f5a', '#3f5a3f', '#5a4632', '#8a8578', '#c8b28c'][i % 6]); }
+        if (y < 1912 || y > 1965) for (let i = 0; i < 3; i++) { const u = (T * 2.2 + i * 90) % 236, x = i % 2 ? 118 - u : -118 + u, k = fade(x, -110, 110); if (k > 0) setInst(I.carriage, next(used, 'carriage'), x, 6.5, i % 2 ? 52 : 49.4, i % 2 ? Math.PI : 0, k, k, ['#2f2a26', '#7a2f2a', '#e8e2d2'][i]); }
+        for (let i = 0; i < 5; i++) { const a = T * (0.03 + i * 0.006) + i * 1.3, x = 44 + i * 9 + 5 * Math.cos(a), yy = -24 + 3 * Math.sin(a); if (!ice) setInst(I.gull, next(used, 'gull'), x, -1.2, yy, Math.atan2(3 * Math.cos(a), -5 * Math.sin(a)), 0.55, 0.9, i % 2 ? '#6b5a44' : '#3f6a4a'); }
+        trim(I, used, ['rowboat', 'person', 'carriage', 'gull']);
+      },
+    },
+    pond: {
+      need: [['carriage', 5], ['flivver', 9], ['auto', 9], ['gull', 7]], year: own('pond'),
+      init(d, root) { d.fog = puffs(root, 90, 0.085); d.e = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        d.e += dt * (look.L.fog > 0.3 ? 9 : 0); while (d.e > 1) { d.e--; d.fog.emit(-112 + Math.random() * 224, 58 + Math.random() * 16, 62 + Math.random() * 66, 2.2, 0, -0.2, 9, [0.83, 0.84, 0.86, 0.62]); }   // low cloud that swallows the tops of the towers
+        d.fog.step(dt);
+        const LO = -112, HI = 112;
+        if (y < 1912) for (let i = 0; i < 5; i++) { const u = (T * 2.6 + i * 47) % 236, dir = i % 2 ? -1 : 1, x = dir > 0 ? -118 + u : 118 - u, k = fade(x, LO, HI); if (k > 0) setInst(I.carriage, next(used, 'carriage'), x, 3.65, dir > 0 ? 58.6 : 63, dir > 0 ? 0 : Math.PI, k, k, ['#2f2a26', '#7a2f2a', '#3a4a5a'][i % 3]); }
+        else { const car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? CARS_OLD : ['#e8b923', '#2a2a2e', '#e8b923', '#dcd6c8', '#e8b923']; for (let i = 0; i < 9; i++) { const u = (T * (6 + i % 3) + i * 25) % 232, dir = i % 2 ? -1 : 1, x = dir > 0 ? LO + u : HI - u, k = fade(x, LO, HI), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, 3.66, dir > 0 ? 58.6 : 63, dir > 0 ? 0 : Math.PI, k, k, CC[i % CC.length]); } }
+        for (let i = 0; i < 7; i++) { const a = T * (0.03 + i * 0.005) + i, x = (i < 4 ? 26 : -30) + i * 4 + 6 * Math.cos(a), yy = (i < 4 ? -30 : -50) + 4 * Math.sin(a); setInst(I.gull, next(used, 'gull'), x, -1.1, yy, Math.atan2(4 * Math.cos(a), -6 * Math.sin(a)), 0.5, 0.9, i % 2 ? '#6b5a44' : '#3f6a4a'); }   // ducks
+        trim(I, used, ['carriage', 'flivver', 'auto', 'gull']);
+      },
+    },
+    columbus: {
+      need: [['car_sub', 30], ['car_modern', 34], ['carriage', 6], ['flivver', 10], ['auto', 12]], year: own('columbus'),
+      update(d, T, y, I, used) {
+        const LO = -122, HI = 122, run = (dir, yy, h, C, off, stop, gap = 30) => { const t = (T + off) % gap, head = t < 8 ? stop - 300 * (1 - t / 8) ** 2 : t < 14 ? stop : t < 25 ? stop + 420 * ((t - 14) / 11) ** 2 : null; if (head != null) runTrain(I, used, head, dir, yy, h, C, LO, HI); };
+        if (y >= 1904.82) { const C = y < 1970 ? consist(Math.max(y, 1904) < 1949 ? 1955 : y, 7) : consist(y, 7); run(1, -18.4, -6.95, C, 0, 60); run(-1, -22.6, -6.95, C, 16, 60); }   // the IRT: today's 1 train
+        if (y >= 1932.7) { const nm = y < 1968 ? 'car_sub' : 'car_modern', a = y < 1968 ? '#4a4f49' : '#2b62c8', c = y < 1968 ? '#4a4f49' : '#ff7a1a'; run(1, -18.4, -15.75, Array(7).fill([nm, 16.6, a]), 9, 60); run(-1, -22.6, -15.75, Array(7).fill([nm, 16.6, c]), 24, 60); }   // the city's own line: A and C, B and D
+        const car = y < 1910 ? 'carriage' : y < 1946 ? 'flivver' : 'auto', n = I[car].count, CC = y < 1910 ? ['#2f2a26', '#7a2f2a'] : y < 1946 ? CARS_OLD : ['#e8b923', '#2a2a2e', '#dcd6c8', '#e8b923', '#b03a2e'];
+        for (let i = 0; i < n; i++) { const R = i % 2 ? 18.4 : 22.6, a = T * (y < 1910 ? 0.13 : 0.3) * (i % 2 ? 1 : 0.86) + i * 6.283 / n * 1.7; setInst(I[car], next(used, car), R * Math.cos(a), 0.05, 16 + R * Math.sin(a), a + Math.PI / 2, 1, 1, CC[i % CC.length]); }   // counterclockwise since 1905
+        trim(I, used, ['car_sub', 'car_modern', 'carriage', 'flivver', 'auto']);
+      },
+    },
+    harlem: {
+      need: [['car_sub', 10], ['car_modern', 10], ['streetcar', 2], ['flivver', 9], ['auto', 9], ['dancer_a', 28], ['dancer_b', 28]], year: own('harlem'),
+      update(d, T, y, I, used) {
+        const LO = -124, HI = 124, nm = y < 1968 ? 'car_sub' : 'car_modern', C = Array(8).fill([nm, 16.6, y < 1968 ? '#4a5049' : '#2b62c8']);
+        { const t = (T + 3) % 27, head = t < 8 ? 64 - 320 * (1 - t / 8) ** 2 : t < 14 ? 64 : t < 25 ? 64 + 420 * ((t - 14) / 11) ** 2 : null; if (head != null) runTrain(I, used, head, 1, -19.4, -8.4, C, LO, HI); }   // the A train
+        if (y < 1947.4) for (const dir of [1, -1]) { const u = (T * 5 + (dir > 0 ? 0 : 120)) % 260, x = dir > 0 ? LO + u : HI - u, k = fade(x, LO, HI); if (k > 0) setInst(I.streetcar, next(used, 'streetcar'), x, 0.08, dir > 0 ? -5.6 : -2.4, dir > 0 ? 0 : Math.PI, k, k, '#a6322a'); }
+        traffic(I, used, T, y, [[-10.4, 1, 8, 0], [2.6, -1, 7, 60]], LO, HI, 3);
+        if (y < 1958.55) for (let i = 0; i < 28; i++) {      // the Lindy Hop: couples swing out, turn, and come back together
+          const cx = 20 + (i % 10) * 5.6 + (Math.floor(i / 10) % 2) * 2.4, cy = 15 + Math.floor(i / 10) * 5.4 + (i % 3) * 0.8, b = T * 3.1, ph = i * 0.7, open = 0.55 + 0.6 * Math.max(0, Math.sin(b * 0.5 + ph)), a = b * 0.5 + ph + 0.9 * Math.sin(b * 0.25 + ph), hop = Math.abs(Math.sin(b + ph)) * 0.22;
+          for (const s of [-1, 1]) setInstRoll(I[s > 0 ? 'dancer_a' : 'dancer_b'], next(used, s > 0 ? 'dancer_a' : 'dancer_b'), cx + s * open * Math.cos(a), 5.72 + hop * (s > 0 ? 1 : 0.7), cy + s * open * Math.sin(a), a + (s > 0 ? Math.PI : 0), 0.16 * Math.sin(b + ph + s), 0.98, s > 0 ? ['#c8352b', '#f2c230', '#e58aa5', '#2f7d4f', '#f7f5ee', '#6b4a9a', '#2f6fb0'][i % 7] : ['#2a2a2e', '#5a4632', '#34435a', '#7a7466'][i % 4]);
+        }
+        trim(I, used, ['car_sub', 'car_modern', 'streetcar', 'flivver', 'auto', 'dancer_a', 'dancer_b']);
+      },
+    },
   };
 }
 
@@ -89,10 +153,10 @@ export function moreScenes2(H) {
     // a miniature that runs through the years by itself, with the year in big figures: m.clock = [[seconds, year], …]
     async clocked(m, vs) {
       const f = await base.mini(m, vs), d = DIORAMAS.find(q => q.id === m.dio), K = m.clock, yr = document.getElementById('yr'), ex = document.querySelector('#exhibit b');
-      let last = '';
-      VIG.onClear = () => { CLOCK[m.dio] = null; document.body.classList.remove('clocked'); if (last) { const s = String(Math.floor(C.ST.year)); if (yr.textContent === last) yr.textContent = s; if (ex && ex.textContent === last) ex.textContent = s; } };
+      let last = ''; const quiet = VIG.onClear;
+      VIG.onClear = () => { if (quiet) quiet(); C.skyYear(null); CLOCK[m.dio] = null; document.body.classList.remove('clocked'); if (last) { const s = String(Math.floor(C.ST.year)); if (yr.textContent === last) yr.textContent = s; if (ex && ex.textContent === last) ex.textContent = s; } };
       return t => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const u = clamp01((t - K[i][0]) / (K[i + 1][0] - K[i][0])), y = K[i][1] + (K[i + 1][1] - K[i][1]) * u; CLOCK[m.dio] = y;
-        const s = String(Math.floor(y)); if (s !== last && d && d.rise > 0.9) { last = s; yr.textContent = s; if (ex) ex.textContent = s; document.body.classList.add('clocked'); } f(t); };
+        const s = String(Math.floor(y)); if (s !== last && d && d.rise > 0.9) { last = s; yr.textContent = s; if (ex) ex.textContent = s; document.body.classList.add('clocked'); } if (d && d.rise > 0.5) C.skyYear(y); if (m.fogAt) { let v = m.fogAt[0][1]; for (const [ft, fv] of m.fogAt) if (t >= ft) v = fv; look.setFog(v); } f(t); };
     },
   };
 }

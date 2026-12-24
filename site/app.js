@@ -952,7 +952,7 @@ void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=
   const underDiorama = l => { const m = DMASK.m; if (!m || l.clipOK) return false; const dx = l.x - m.cx, dy = l.y - m.cy, c = Math.cos(m.rot), s2 = Math.sin(m.rot);
     return Math.abs(dx * c + dy * s2) < m.hx + 0.02 && Math.abs(-dx * s2 + dy * c) < m.hy + 0.02; };
   function updateLandmarks(force) {
-    const y = ST.year, on = ST.layers.landmarks, ex = ST.exag / 1000, bs = bScale() / 1000;
+    const y = ST.skyYear ?? ST.year, on = ST.layers.landmarks, ex = ST.exag / 1000, bs = bScale() / 1000;
     const key = [on, Math.round(y * 50), ST.exag, ST.layers.ghosts].join('|');
     if (!force && key === lmKey) return; lmKey = key;
     for (const l of LMS) {
@@ -1680,7 +1680,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
+  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1743,6 +1743,11 @@ void bldCalc(){
     ['Close-up: City Island and its monorail, 1910 (miniature)', { ll: [-73.7928, 40.8562], dist: 0.62, elev: 17, azim: 218, year: [1910.6, 2027, 1911.5] }],
     ['Close-up: The Bronx Zoo (miniature)', { ll: [-73.8777, 40.8533], dist: 0.66, elev: 24, azim: 208, year: [1907, 2027, 1950.5] }],
     ['Close-up: The Botanical Garden and its train show (miniature)', { ll: [-73.8809, 40.8659], dist: 0.66, elev: 22, azim: 150, year: [1902.5, 2027, 1993.5] }],
+    ['Close-up: The great gray bridge and the little red lighthouse (miniature)', { ll: [-73.9465, 40.8503], dist: 0.95, elev: 12, azim: 212, year: [1921.6, 2027, 1952.5] }],
+    ['Close-up: Harlem, 125th Street (miniature, cut open)', { ll: [-73.9500, 40.8099], dist: 0.58, elev: 13, azim: 209, year: [1934.1, 2027, 1938.5] }],
+    ['Close-up: The Lake and Bethesda Terrace (miniature)', { ll: [-73.9710, 40.7746], dist: 0.5, elev: 9, azim: 16, year: [1863.6, 2027, 2021.8] }],
+    ['Close-up: The Pond from Gapstow Bridge (miniature)', { ll: [-73.9737, 40.7664], dist: 0.48, elev: 9, azim: 342, year: [1896.6, 2027, 2023.33] }],
+    ['Close-up: Columbus Circle and its two subways (miniature, cut open)', { ll: [-73.9816, 40.7681], dist: 0.62, elev: 15, azim: 119, year: [1892.9, 2027, 2010.5] }],
     ['Close-up: The 4 train over Jerome Avenue (miniature)', { ll: [-73.9037, 40.8582], dist: 0.6, elev: 14, azim: 120, year: [1968, 2027, 2010.5] }],
     ['Close-up: The Kingsbridge Armory (miniature)', { ll: [-73.8985, 40.8686], dist: 0.62, elev: 22, azim: 206, year: [1917.5, 2027, 1950.5] }],
     ['Close-up: Edgar Allan Poe\'s cottage (miniature)', { ll: [-73.8944, 40.8653], dist: 0.42, elev: 14, azim: 208, year: [1844, 2027, 1847.5] }],
@@ -2435,8 +2440,9 @@ void bldCalc(){
     try { look.setStreets(WD.gridlines, (x, y) => gy(x, y)); look.setTraffic(lines, (x, y) => gy(x, y)); } catch (e) { console.warn('traffic', e); }
   }
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
-  life = initLife({ setExag, exFor, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s) => { try { return ST.sfx ? music.beat(bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '10', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
+  life = initLife({ setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '11', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole

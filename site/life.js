@@ -551,7 +551,7 @@ export function initLife(C) {
       const want = on && y >= br.start - 1.5 && y < br.until;
       if (want && !br.loading) loadBridge(br);
       if (!br.g || br.lm) continue;
-      const vis = on && y >= br.start && y < br.until;
+      const vis = on && y >= br.start && y < br.until && !DIORAMAS.some(d => d.hide === br.model && d.rise > 0.15);   // a miniature of the bridge itself takes its place
       br.g.visible = vis; if (!vis) continue;
       const key = Math.round(y * 40) + '|' + ST.exag;
       if (key === br.key) continue; br.key = key;
@@ -1228,6 +1228,7 @@ export function initLife(C) {
       const dd = Math.hypot(tx - d.c[0], ty - d.c[1]);
       if (y >= d.years[0] && y < d.years[1] && dd < Math.max(1.8, dist * 0.9) && dd < bestD) { best = d; bestD = dd; }
     }
+    if (VIG.m && VIG.m.dio) { const q = DIORAMAS.find(d => d.id === VIG.m.dio); if (q && ST.layers.landmarks && y >= q.years[0] && y < q.years[1]) best = q; }   // a scene always gets its own miniature
     for (const d of DIORAMAS) {
       const [cx, cy] = d.c;
       d.want = d === best;
@@ -1239,9 +1240,9 @@ export function initLife(C) {
       if (!vis) continue;
       const t = d.rise, back = d.want ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : t * t;   // springs up, sinks quietly
       d.g.scale.y = Math.max(0.0001, back);
-      const fr = (d.front || 0) / 2, ra = d.rot * Math.PI / 180;   // clear a little more ground on the open side, so nothing stands in front
+      const bk = (d.back || 0) / 2, fr = (d.front || 0) / 2 - bk, ra = d.rot * Math.PI / 180;   // clear a little more ground on the open side, so nothing stands in front
       const wd = d.wide || [0, 0], we = (wd[0] - wd[1]) / 2, wh = (wd[0] + wd[1]) / 2;
-      mask = { cx: cx + Math.sin(ra) * fr - Math.cos(ra) * we, cy: cy - Math.cos(ra) * fr - Math.sin(ra) * we, rot: ra, hx: d.half[0] * (d.clear || 1.04) + wh, hy: d.half[1] * (d.clear || 1.04) + fr };
+      mask = { cx: cx + Math.sin(ra) * fr - Math.cos(ra) * we, cy: cy - Math.cos(ra) * fr - Math.sin(ra) * we, rot: ra, hx: d.half[0] * (d.clear || 1.04) + wh, hy: d.half[1] * (d.clear || 1.04) + fr + 2 * bk };
       const ye = d.fx.year ? d.fx.year(y) : y;   // a moment can run a miniature's own clock ahead
       for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = ye >= ph[1] && ye < ph[2]; }
       // people: walking along their lanes (wrapping at the lane's ends), or standing still

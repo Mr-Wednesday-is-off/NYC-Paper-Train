@@ -4,7 +4,7 @@ Metres; X runs along the model, the front edge faces -Y, the street is at z = 0.
 DIO12 = {'d_nsteel': '#5b6f62', 'd_nsteel2': '#465a4e', 'd_nsteel3': '#77897c', 'd_narm': '#a5533a', 'd_narm2': '#8d432e', 'd_nstone': '#e3d8c2', 'd_ncopper': '#7fae9c', 'd_nglass': '#a9c4c9', 'd_nmetal': '#8f979b', 'd_nroof': '#6f7478',
          'd_nyel': '#f2c230', 'd_nora': '#e6792b', 'd_nred': '#c8352b', 'd_ngrn': '#2f7d4f', 'd_nblu': '#2f6fb0', 'd_npur': '#6b4a9a', 'd_npnk': '#e58aa5', 'd_nwht': '#f7f5ee', 'd_nblk': '#26272a', 'd_ntan': '#d6bd96', 'd_ncrm': '#efe3c8',
          'd_nshin': '#cfc6b4', 'd_npick': '#fbfaf6', 'd_nslat': '#4c5358', 'd_nbrk1': '#b5674a', 'd_nbrk2': '#c98a5e', 'd_nbrk3': '#8e5443', 'd_nbrk4': '#d2b48c', 'd_nbread': '#d59a4c', 'd_nham': '#b5483d', 'd_nchee': '#eec95e', 'd_nice': '#dfeaf0',
-         'd_npool': '#3d86c6', 'd_nrock': '#8d8578', 'd_nrock2': '#a59c8d', 'd_nasp': '#6d6a66', 'd_nwalk': '#cfc7b8', 'd_nfield': '#a7b36f', 'd_nblos': '#f3d9df', 'd_nflag1': '#2f8a4a', 'd_nflag2': '#f6f2e6', 'd_nflag3': '#c4362c'}
+         'd_npool': '#3d86c6', 'd_nrock': '#8d8578', 'd_nrock2': '#a59c8d', 'd_nasp': '#6d6a66', 'd_nwalk': '#cfc7b8', 'd_nfield': '#a7b36f', 'd_nblos': '#f3d9df', 'd_nflag1': '#2f8a4a', 'd_nflag2': '#f6f2e6', 'd_nflag3': '#c4362c', 'd_nskin1': '#e2b993', 'd_nskin2': '#c08a5f', 'd_nskin3': '#875638', 'd_nskin4': '#5b3a28', 'd_wat_park': '#6f8f74', 'd_npond': '#77806a', 'd_nmaple': '#7a2f38', 'd_nterr': '#efe9dc', 'd_nglas2': '#7f9aa8', 'd_nglas3': '#5f7787', 'd_nstoop': '#8a5a45', 'd_nstoop2': '#7a4c3c', 'd_nstoop3': '#9a6a50', 'd_nfloor': '#c98f4e'}
 PALETTE.update({k: _lin(v) for k, v in DIO12.items()})
 import random as _random
 
@@ -165,8 +165,7 @@ def store_row(b, x0, x1, y, z, h, n, r, signs=(), aw=0.5, face=None):
         if r.random() < aw:
             m = r.choice(('d_aw1', 'd_aw2', 'd_aw3', 'd_aw4', 'd_aw5'))
             q = [(a + 0.3, y - 0.3, z + h - 1.0), (a + w - 0.3, y - 0.3, z + h - 1.0), (a + w - 0.3, y - 1.9, z + h - 1.75), (a + 0.3, y - 1.9, z + h - 1.75)]
-            quad(b, m, q)
-            quad(b, m, q[::-1])
+            sheet(b, m, q)
         elif r.random() < 0.6:                               # fruit stands and racks on the pavement
             for k in range(4):
                 b.box(('d_good1', 'd_good2', 'd_good3', 'd_good4', 'd_nblu', 'd_npnk')[r.randrange(6)], a + 0.9 + k * (w - 1.6) / 4, y - 0.75, z + 0.65, (w - 1.8) / 4.4, 0.8, 0.35)
@@ -188,6 +187,17 @@ def slab(b, X0, X1, Y0, Y1, BOT, top='d_lot2', soil='d_soil', rock='d_schist', z
     b.boxz(top, X0, X1, Y0, Y1, -0.32, -0.02)
 
 
+def sheet(b, m, pts, d=0.05):
+    """A thin flat panel seen from both sides (cloth, wings): the outline and a copy just behind it."""
+    a, c, e = Vector(pts[0]), Vector(pts[1]), Vector(pts[2])
+    n = (c - a).cross(e - a).normalized() * d
+    i = b._mi(m)
+    A, C = [b.bm.verts.new(Vector(p) + n) for p in pts], [b.bm.verts.new(Vector(p) - n) for p in pts]
+    fs = [b.bm.faces.new(A), b.bm.faces.new(C[::-1])] + [b.bm.faces.new([A[k], C[k], C[(k + 1) % len(pts)], A[(k + 1) % len(pts)]]) for k in range(len(pts))]
+    for f in fs:
+        f.material_index = i
+
+
 def lamp(b, x, y, h=6.0, m='d_nblk'):
     b.cyl(m, (x, y, 0), (x, y, h), 0.13, 0.08, 6)
     b.sphere('d_lamp', (x, y, h + 0.3), 0.42, 8, 6)
@@ -203,9 +213,12 @@ def flagpole(b, x, y, z, h, cols=('d_nred', 'd_nwht', 'd_nblu')):
         b.boxz(c, x + 0.05, x + 2.6, y - 0.03, y + 0.03, z + h - 0.6 - i * 0.55, z + h - 0.05 - i * 0.55)
 
 
-def person_at(b, x, y, z, m, s=1.0):
+SKIN = ('d_nskin1', 'd_nskin2', 'd_nskin3', 'd_nskin4')
+
+
+def person_at(b, x, y, z, m, s=1.0, skin=None):
     b.cyl(m, (x, y, z), (x, y, z + 1.25 * s), 0.3 * s, 0.2 * s, 6)
-    b.sphere('d_ntan', (x, y, z + 1.52 * s), 0.19 * s, 6, 5)
+    b.sphere(skin or SKIN[int(abs(x * 7.3 + y * 3.1)) % 4], (x, y, z + 1.52 * s), 0.19 * s, 6, 5)
 
 
 # ---------------- Kingsbridge: the armory ----------------
@@ -950,8 +963,7 @@ def m_dio_belden():
     for i in range(8):
         s.boxz('d_nglass', a + 1.2 + i * 4.6, a + 4.6 + i * 4.6, -4.12, -3.95, 1.0, 4.4)
         q = [(a + 0.9 + i * 4.6, -4.1, 5.0), (a + 4.9 + i * 4.6, -4.1, 5.0), (a + 4.9 + i * 4.6, -5.6, 4.2), (a + 0.9 + i * 4.6, -5.6, 4.2)]
-        quad(s, ('d_nred', 'd_nwht')[i % 2], q)
-        quad(s, ('d_nred', 'd_nwht')[i % 2], q[::-1])
+        sheet(s, ('d_nred', 'd_nwht')[i % 2], q)
     s.sphere('d_nred', (-37, 3, 9.6), 1.0, 12, 8, 3.4, 0.5, 1.25)   # a big red snapper
     s.prism('d_nred', [(-40.0, 9.6), (-42.4, 11.2), (-41.8, 9.6), (-42.4, 8.0)], 2.75, 3.25, axes='xzy')
     s.prism('d_nora', [(-38.4, 10.6), (-36.4, 12.0), (-35.4, 10.7)], 2.85, 3.15, axes='xzy')
@@ -1004,3 +1016,949 @@ def m_gull():   # a seagull on the wing, 1.4 m across (the tint makes it a raven
             quad(b, c, a); quad(b, c, a[::-1])
     quad(b, 'tint', [(-0.3, -0.05, 0), (-0.3, 0.05, 0), (-0.56, 0.12, 0.02), (-0.56, -0.12, 0.02)])
     b.done()
+
+
+def relief(b, X0, X1, Y0, Y1, nx, ny, f, mat, BOT, side='d_soil', lo=None):
+    """Ground that rises and falls: f(x, y) is its height, mat(x, y, z) its material. Skirts run down to BOT."""
+    P = [[(X0 + (X1 - X0) * i / nx, Y0 + (Y1 - Y0) * j / ny) for j in range(ny + 1)] for i in range(nx + 1)]
+    Z = [[f(*P[i][j]) for j in range(ny + 1)] for i in range(nx + 1)]
+    V3 = lambda i, j: (P[i][j][0], P[i][j][1], Z[i][j])
+    for i in range(nx):
+        for j in range(ny):
+            zs = (Z[i][j], Z[i + 1][j], Z[i + 1][j + 1], Z[i][j + 1])
+            if lo is not None and max(zs) < lo:
+                continue
+            cx, cy = (P[i][j][0] + P[i + 1][j][0]) / 2, (P[i][j][1] + P[i][j + 1][1]) / 2
+            quad(b, mat(cx, cy, sum(zs) / 4), [V3(i, j), V3(i + 1, j), V3(i + 1, j + 1), V3(i, j + 1)])
+    for i in range(nx):
+        for j, fl in ((0, 1), (ny, -1)):
+            q = [(P[i][j][0], P[i][j][1], BOT), (P[i + 1][j][0], P[i + 1][j][1], BOT), V3(i + 1, j), V3(i, j)]
+            quad(b, side, q if fl > 0 else q[::-1])
+    for j in range(ny):
+        for i, fl in ((0, -1), (nx, 1)):
+            q = [(P[i][j][0], P[i][j][1], BOT), (P[i][j + 1][0], P[i][j + 1][1], BOT), V3(i, j + 1), V3(i, j)]
+            quad(b, side, q if fl > 0 else q[::-1])
+
+
+def bldg(b, x0, x1, y0, y1, h, wall, win='d_win', fh=4.0, bay=4.0, wf=0.5, hf=0.55, z0=0.0, roof='d_nroof', faces='sew'):
+    """A plain tall building with window grids on the faces you can see (s = front, e/w = sides)."""
+    b.boxz(wall, x0, x1, y0, y1, z0, h)
+    b.boxz(roof, x0 + 0.5, x1 - 0.5, y0 + 0.5, y1 - 0.5, h, h + 0.15)
+    nf = max(1, int((h - z0 - 2) / fh))
+    for k in range(nf):
+        z = z0 + 2.0 + k * fh
+        if 's' in faces:
+            n = max(1, int((x1 - x0 - 1) / bay))
+            for i in range(n):
+                cx = x0 + (i + 0.5) * (x1 - x0) / n
+                q = bay * wf / 2
+                quad(b, win, [(cx - q, y0 - 0.06, z), (cx + q, y0 - 0.06, z), (cx + q, y0 - 0.06, z + fh * hf), (cx - q, y0 - 0.06, z + fh * hf)])
+        for s, x in (('w', x0 - 0.06), ('e', x1 + 0.06)):
+            if s in faces:
+                n = max(1, int((y1 - y0 - 1) / bay))
+                for i in range(n):
+                    cy = y0 + (i + 0.5) * (y1 - y0) / n
+                    q = bay * wf / 2
+                    p = [(x, cy + q, z), (x, cy - q, z), (x, cy - q, z + fh * hf), (x, cy + q, z + fh * hf)]
+                    quad(b, win, p if s == 'w' else p[::-1])
+
+
+@model('dancer_a')
+def m_dancer_a():   # a dancer in a full skirt, arms out (the dress takes the tint)
+    b = B('dancer_a')
+    b.lathe('tint', [(0.05, 0.42), (0.46, 0.5), (0.2, 0.98), (0.19, 1.3), (0.08, 1.4)], 9)
+    for s in (-1, 1):
+        b.bar('d_nskin3', (s * 0.09, 0, 0), (s * 0.09, 0, 0.5), 0.1)
+        b.bar('d_nskin3', (s * 0.18, 0, 1.3), (s * 0.34 + 0.1, 0.05, 1.05), 0.08)
+        b.bar('d_nskin3', (s * 0.34 + 0.1, 0.05, 1.05), (0.42, s * 0.12, 1.12), 0.07)
+    b.sphere('d_nskin3', (0, 0, 1.56), 0.14, 8, 6)
+    b.sphere('d_nblk', (-0.04, 0, 1.63), 0.15, 8, 6, 1, 1, 0.8)
+    b.done()
+
+
+@model('dancer_b')
+def m_dancer_b():   # a dancer in a suit (the suit takes the tint)
+    b = B('dancer_b')
+    for s in (-1, 1):
+        b.bar('tint', (s * 0.12, 0, 0), (s * 0.1, 0, 0.85), 0.17)
+        b.bar('tint', (s * 0.24, 0, 1.36), (s * 0.4 + 0.08, 0.04, 1.08), 0.12)
+        b.bar('d_nskin4', (s * 0.4 + 0.08, 0.04, 1.08), (0.44, s * 0.14, 1.14), 0.09)
+    b.cyl('tint', (0, 0, 0.8), (0, 0, 1.45), 0.2, 0.24, 8)
+    b.box('d_nwht', 0.2, 0, 1.25, 0.06, 0.12, 0.3)
+    b.sphere('d_nskin4', (0, 0, 1.64), 0.145, 8, 6)
+    b.sphere('d_nblk', (-0.03, 0, 1.71), 0.15, 8, 6, 1, 1, 0.75)
+    b.done()
+
+
+@model('rowboat')
+def m_rowboat():   # one of the green rowboats on the Lake, about 4.6 m, with two people and a pair of oars
+    b = B('rowboat')
+    n = 10
+    S = []
+    for i in range(n + 1):
+        u = -1 + 2 * i / n
+        w = 0.72 * max(0.5 if u < 0 else 0.03, 1 - abs(u) ** 2.6)
+        S.append([(u * 2.3, -w, 0.55 + 0.12 * u * u), (u * 2.15, -w * 0.62, 0.02), (u * 2.15, w * 0.62, 0.02), (u * 2.3, w, 0.55 + 0.12 * u * u)])
+    for i in range(n):
+        for j in range(3):
+            quad(b, 'd_nsteel2', [S[i][j], S[i + 1][j], S[i + 1][j + 1], S[i][j + 1]])
+            quad(b, 'd_ntan', [S[i][j + 1], S[i + 1][j + 1], S[i + 1][j], S[i][j]])
+        for j in (0, 3):
+            b.bar('d_ntan', S[i][j], S[i + 1][j], 0.07)
+    quad(b, 'd_nsteel2', [S[0][k] for k in range(4)])
+    for x in (-1.1, 0.4):
+        b.boxz('d_ntan', x - 0.18, x + 0.18, -0.6, 0.6, 0.34, 0.4)
+    for x, m, m2 in ((0.4, 'tint', 'd_ntan'), (-1.1, 'd_nblu', 'd_ntan')):
+        b.cyl(m, (x, 0, 0.4), (x, 0, 1.05), 0.24, 0.18, 7)
+        b.sphere(m2, (x, 0, 1.27), 0.15, 7, 5)
+        b.sphere('d_nblk', (x + (0.03 if x < 0 else -0.03), 0, 1.34), 0.15, 7, 5, 1, 1, 0.7)
+        b.box('d_nblk', x + (0.35 if x < 0 else -0.35), 0, 0.45, 0.6, 0.34, 0.16)
+    for s in (-1, 1):
+        b.bar('tint', (0.35, s * 0.2, 0.9), (-0.05, s * 0.42, 0.72), 0.09)
+        b.bar('d_ntan', (0.0, s * 0.3, 0.76), (-0.75, s * 1.9, 0.1), 0.05)
+        b.box('d_ntan', -0.86, s * 2.1, 0.03, 0.12, 0.6, 0.04, -s * 0.42)
+    b.done()
+
+
+# ---------------- the great gray bridge and the little red lighthouse ----------------
+@model('dio_gwb')
+def m_dio_gwb():
+    """The Manhattan tower of the George Washington Bridge with the lighthouse at its foot. X runs from the river (west) to Washington Heights (east).
+    t_ tower (1929), c_ cables (1930), d_ roadway (1931), m_ lower deck (1962), l1_/l2_ the lamp when it is lit, u_ the big flag."""
+    r = _random.Random(1931)
+    X0, X1, Y0, Y1, WL, BOT = -130.0, 118.0, -48.0, 62.0, -2.0, -10.0
+    BY = 26.0                                                # the middle of the bridge
+    ss = lambda a, c, t: (lambda q: q * q * (3 - 2 * q))(max(0.0, min(1.0, (t - a) / (c - a))))
+    shore = lambda y: -14 + 9 * math.sin(y * 0.05) - 0.12 * y
+
+    def g(x, y):
+        s = x - shore(y)
+        h = -6.0 + 6.6 * ss(-7, 4, s)
+        h += 9 * ss(34, 62, x) + 34 * ss(62, 112, x + 0.12 * (y - 20)) + 1.2 * math.sin(x * 0.13) * math.sin(y * 0.17) * ss(30, 60, x)
+        return h
+    b = B('base')
+    b.boxz('d_bmud', X0, X1, Y0, Y1, BOT, -8.0)
+    b.boxz('d_water2', X0, 4, Y0, Y1, -8.0, WL - 0.25)
+    b.boxz('d_water', X0, 4, Y0, Y1, WL - 0.25, WL)
+
+    def mat(x, y, z):
+        s = x - shore(y)
+        if s < 4:
+            return 'd_nrock'
+        if 47 < x < 57:
+            return 'd_nasp'
+        return ('d_nrock2' if 74 < x < 100 and (int(x * 0.7) + int(y * 0.5)) % 5 == 0 else 'd_lawn' if (int(x * 0.31) + int(y * 0.23)) % 3 else 'd_grass2')
+    relief(b, -34, X1, Y0, Y1, 76, 44, g, mat, BOT, 'd_schist', -5.4)
+    for i in range(70):
+        y = r.uniform(Y0 + 1, Y1 - 1)
+        x = shore(y) + r.uniform(-4.5, 2)
+        b.ico(('d_nrock', 'd_nrock2')[i % 2], (x, y, max(WL - 0.3, g(x, y)) + r.uniform(-0.2, 0.4)), r.uniform(0.6, 1.5), 1, 1, 1, 0.7)
+    b.done()
+
+    lh = B('lighthouse')                                    # 40 feet of red iron with a white cap
+    lx, ly = -13.0, -16.0
+    lh.cyl('d_nstone', (lx, ly, -3.4), (lx, ly, 1.3), 4.6, 4.3, 24)
+    lh.cyl('d_nstone', (lx, ly, 1.3), (lx, ly, 1.6), 4.7, None, 24)
+    lh.cyl('d_nred', (lx, ly, 1.6), (lx, ly, 9.6), 2.35, 1.55, 24)
+    for z in (4.1, 6.7):
+        lh.cyl('d_nbrk3', (lx, ly, z), (lx, ly, z + 0.16), 2.36 - (z - 1.6) * 0.1 + 0.05, None, 24)
+    lh.cyl('d_nwht', (lx, ly, 9.6), (lx, ly, 9.95), 2.3, None, 24)
+    lh.cyl('d_nglass', (lx, ly, 9.95), (lx, ly, 11.9), 1.0, None, 12)
+    for k in range(8):
+        an = k * math.pi / 4
+        lh.bar('d_nwht', (lx + 1.0 * math.cos(an), ly + 1.0 * math.sin(an), 9.95), (lx + 1.0 * math.cos(an), ly + 1.0 * math.sin(an), 11.9), 0.1)
+    lh.cyl('d_nwht', (lx, ly, 11.9), (lx, ly, 13.0), 1.4, 0.14, 12)
+    lh.sphere('d_nwht', (lx, ly, 13.2), 0.24, 8, 6)
+    for k in range(16):
+        an = k * math.pi / 8
+        for rr, z0, z1, m in ((2.15, 9.95, 10.9, 'd_nwht'), (4.5, 1.6, 2.6, 'd_nblk')):
+            lh.bar(m, (lx + rr * math.cos(an), ly + rr * math.sin(an), z0), (lx + rr * math.cos(an), ly + rr * math.sin(an), z1), 0.08)
+            a2 = an + math.pi / 8
+            lh.bar(m, (lx + rr * math.cos(an), ly + rr * math.sin(an), z1), (lx + rr * math.cos(a2), ly + rr * math.sin(a2), z1), 0.08)
+    lh.box('d_nwht', lx, ly - 2.25, 2.9, 1.1, 0.4, 2.3)
+    lh.box('d_nblk', lx, ly - 2.4, 2.8, 0.8, 0.3, 1.9)
+    for z in (5.4, 8.0):
+        lh.box('d_nwht', lx, ly - 2.3 + (z - 1.6) * 0.1, z, 0.8, 0.3, 1.1)
+        lh.box('d_win', lx, ly - 2.38 + (z - 1.6) * 0.1, z, 0.5, 0.3, 0.8)
+    lh.boxz('d_nstone', lx + 3.8, lx + 11, ly - 1.0, ly + 1.0, 0.6, 1.5)
+    lh.done()
+    for nm in ('l1_lamp', 'l2_lamp'):
+        q = B(nm)
+        q.sphere('d_bulb', (lx, ly, 10.9), 0.55, 10, 8)
+        q.done()
+
+    tr = B('trees')
+    for i in range(90):
+        x, y = r.uniform(2, X1 - 3), r.uniform(Y0 + 2, Y1 - 2)
+        if abs(y - BY) < 24 and x < 20 or 44 < x < 60 or math.hypot(x - lx, y - ly) < 14:
+            continue
+        tree(tr, x, y, g(x, y) - 0.2, r.uniform(7, 12), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2.2, 3.6))
+    for y in range(-44, 60, 13):
+        lamp(tr, 45.6, y, g(45.6, y) + 6)
+    tr.done()
+
+    B.open_bars = True
+    t = B('t_tower')
+    TX, H, DZ = 0.0, 184.0, 65.0
+    for s in (-1, 1):
+        t.boxz('d_nstone', TX - 11.5, TX + 11.5, *sorted((BY + s * 9.0, BY + s * 25.0)), -8, 4.5)
+    hw = lambda z: 8.4 - 2.4 * z / H
+    lvls = [4.5 + (H - 4.5) * k / 20 for k in range(21)]
+    for s in (-1, 1):                                        # two legs of open steelwork
+        ya, yb = BY + s * 11.5, BY + s * 22.5
+        col = lambda z: [(TX - hw(z), ya), (TX, ya), (TX + hw(z), ya), (TX + hw(z), yb), (TX, yb), (TX - hw(z), yb)]
+        for z0, z1 in zip(lvls, lvls[1:]):
+            A, C = col(z0), col(z1)
+            for k in range(6):
+                t.bar('d_nmetal', (*A[k], z0), (*C[k], z1), 1.5)
+            for p, q in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)):
+                t.bar('d_nmetal', (*C[p], z1), (*C[q], z1), 0.8)
+                t.bar('d_nmetal', (*A[p], z0), (*C[q], z1), 0.55)
+                t.bar('d_nmetal', (*A[q], z0), (*C[p], z1), 0.55)
+    inn = 11.5                                               # the arches between the legs: one over the roadway, one under it
+    for z0, z1, zc in ((70.0, 170.0, 146.0), (8.0, 60.0, 42.0)):
+        for x in (TX - 6.0, TX + 6.0):
+            n = 14
+            pt = [(BY - inn * math.cos(math.pi * k / n), zc + (z1 - 9 - zc) * math.sin(math.pi * k / n)) for k in range(n + 1)]
+            for (y0, a), (y1, c) in zip(pt, pt[1:]):
+                t.bar('d_nmetal', (x, y0, a), (x, y1, c), 1.1)
+            for k in range(1, n):
+                t.bar('d_nmetal', (x, pt[k][0], pt[k][1]), (x, pt[k][0], z1), 0.5)
+                t.bar('d_nmetal', (x, pt[k][0], z1), (x, pt[k + 1][0] if k < n / 2 else pt[k - 1][0], pt[k + 1][1] if k < n / 2 else pt[k - 1][1]), 0.42)
+            t.bar('d_nmetal', (x, BY - inn, z1), (x, BY + inn, z1), 1.2)
+            if z1 > 100:
+                t.bar('d_nmetal', (x, BY - inn, H), (x, BY + inn, H), 1.3)
+                for k in range(7):
+                    y = BY - inn + k * inn / 3
+                    t.bar('d_nmetal', (x, y, z1), (x, y, H), 0.6)
+                    if k < 6:
+                        t.bar('d_nmetal', (x, y, z1), (x, y + inn / 3, H), 0.42)
+                        t.bar('d_nmetal', (x, y + inn / 3, z1), (x, y, H), 0.42)
+    for s in (-1, 1):
+        for d in (13.6, 16.4) if False else (14.6, 19.4):
+            t.boxz('d_nmetal', TX - 4.5, TX + 4.5, BY + s * d - 1.4, BY + s * d + 1.4, H, H + 3.4)
+        t.sphere('d_nred', (TX, BY + s * 17, H + 5.4), 0.9, 8, 6)
+        t.cyl('d_nmetal', (TX, BY + s * 17, H), (TX, BY + s * 17, H + 4.8), 0.3, None, 6)
+    t.done()
+
+    def cz(x):                                               # height of the main cables
+        return 80 + 107 * ((533 + x) / 533) ** 2 if x < 0 else 187 - 113 * x / 198
+    c = B('c_cables')
+    for s in (-1, 1):
+        for d in (14.6, 19.4):
+            P = [(x, BY + s * d, cz(x)) for x in [X0 + (0 - X0) * k / 16 for k in range(17)] + [X1 * k / 10 for k in range(1, 11)]]
+            for a, q in zip(P, P[1:]):
+                c.cyl('d_nsteel3', a, q, 0.72, None, 7)
+    c.done()
+    d_ = B('d_deck')
+    ZD = DZ
+    d_.boxz('d_nasp', X0, X1, BY - 17.0, BY + 17.0, ZD - 0.5, ZD)
+    d_.boxz('d_nmetal', X0, X1, BY - 1.0, BY + 1.0, ZD, ZD + 0.7)
+    for s in (-1, 1):
+        d_.boxz('d_nmetal', X0, X1, BY + s * 17.4 - 0.3, BY + s * 17.4 + 0.3, ZD - 3.4, ZD + 0.4)
+        d_.boxz('d_nwalk', X0, X1, *sorted((BY + s * 17.7, BY + s * 20.4)), ZD - 0.1, ZD + 0.2)
+        d_.boxz('d_nmetal', X0, X1, BY + s * 20.5 - 0.06, BY + s * 20.5 + 0.06, ZD + 1.1, ZD + 1.25)
+        for k in range(14):
+            x = X0 + 8 + k * 18.0
+            if abs(x) < 9 or x > X1 - 2:
+                continue
+            for q in (14.6, 19.4):
+                d_.cyl('d_nmetal', (x, BY + s * q, ZD), (x, BY + s * q, cz(x)), 0.13, None, 4)
+            d_.cyl('d_nmetal', (x + 9, BY + s * 17.4, ZD), (x + 9, BY + s * 17.4, ZD + 7), 0.14, 0.1, 5)
+            d_.box('d_lamp', x + 9, BY + s * 16.6, ZD + 7, 0.5, 1.7, 0.3)
+    for k in range(28):
+        x = X0 + 4.4 + k * 9.0
+        if x < X1:
+            d_.boxz('d_nmetal', x - 0.35, x + 0.35, BY - 17.2, BY + 17.2, ZD - 3.2, ZD - 0.5)
+            for y in (-11, -7, 7, 11):
+                d_.boxz('d_nwht', x - 1.6, x + 1.6, BY + y - 0.09, BY + y + 0.09, ZD + 0.01, ZD + 0.03)
+    d_.done()
+    m = B('m_lower')                                        # "Martha," the lower level of 1962, hung inside a deep truss
+    ZL = ZD - 9.6
+    m.boxz('d_nasp', X0, X1, BY - 15.5, BY + 15.5, ZL - 0.5, ZL)
+    for s in (-1, 1):
+        y = BY + s * 16.8
+        m.boxz('d_nmetal', X0, X1, y - 0.45, y + 0.45, ZL - 1.5, ZL - 0.5)
+        for k in range(28):
+            x = X0 + k * 9.0
+            if x > X1 - 1:
+                break
+            m.bar('d_nmetal', (x, y, ZL - 1), (x, y, ZD - 1), 0.5)
+            e = min(X1, x + 9)
+            m.bar('d_nmetal', (x, y, ZL - 1) if k % 2 else (x, y, ZD - 1), (e, y, ZD - 1) if k % 2 else (e, y, ZL - 1), 0.5)
+    for k in range(27):
+        x = X0 + 4.4 + k * 9.2
+        if x < X1:
+            m.boxz('d_nmetal', x - 0.3, x + 0.3, BY - 16.6, BY + 16.6, ZL - 1.4, ZL - 0.5)
+            m.box('d_lamp', x, BY - 14.5, ZD - 3.6, 1.0, 0.3, 0.2)
+    m.done()
+    B.open_bars = False
+    u = B('u_flag')                                         # 90 feet by 60, hung in the arch on holidays
+    fx, ty0, ty1, z0, z1 = TX, BY - 10.0, BY + 10.0, 98.0, 130.0
+    for k in range(13):
+        a, c_ = ty0 + (ty1 - ty0) * k / 13, ty0 + (ty1 - ty0) * (k + 1) / 13
+        u.boxz('d_nred' if k % 2 == 0 else 'd_nwht', fx - 0.12, fx + 0.12, a, c_, z0, z1)
+    u.boxz('d_nblu', fx - 0.2, fx + 0.2, ty1 - (ty1 - ty0) * 7 / 13, ty1, z1 - 13, z1)
+    for i in range(5):
+        for j in range(4):
+            u.box('d_nwht', fx, ty1 - 1.4 - i * 2.0, z1 - 2 - j * 3.0, 0.6, 0.8, 0.8)
+    u.bar('d_nblk', (fx, ty0 - 1, z1 + 0.4), (fx, ty1 + 1, z1 + 0.4), 0.3)
+    u.done()
+
+
+# ---------------- Central Park: the Lake and Bethesda Terrace ----------------
+def angel(b, x, y, z, s=1.0, m='d_nsteel2'):
+    """The Angel of the Waters, facing -Y: a striding figure with wide wings, one hand out over the water, a lily in the other."""
+    b.lathe(m, [(0.62 * s, z), (0.5 * s, z + 0.5 * s), (0.34 * s, z + 1.2 * s), (0.27 * s, z + 1.6 * s), (0.31 * s, z + 2.0 * s), (0.12 * s, z + 2.25 * s)], 10, x, y)
+    b.sphere(m, (x, y - 0.05 * s, z + 2.45 * s), 0.19 * s, 8, 6)
+    b.bar(m, (x + 0.28 * s, y, z + 1.95 * s), (x + 0.75 * s, y - 0.6 * s, z + 1.55 * s), 0.13 * s)
+    b.bar(m, (x - 0.28 * s, y, z + 1.95 * s), (x - 0.42 * s, y - 0.3 * s, z + 1.4 * s), 0.13 * s)
+    for q in (-1, 1):
+        w = [(x + q * 0.12 * s, y + 0.16 * s, z + 2.1 * s), (x + q * 0.9 * s, y + 0.4 * s, z + 2.75 * s), (x + q * 2.2 * s, y + 0.5 * s, z + 2.55 * s), (x + q * 1.7 * s, y + 0.45 * s, z + 2.0 * s), (x + q * 0.9 * s, y + 0.35 * s, z + 1.5 * s), (x + q * 0.2 * s, y + 0.2 * s, z + 1.3 * s)]
+        sheet(b, m, w, 0.05 * s)
+
+
+@model('dio_lake')
+def m_dio_lake():
+    """The Lake and Bethesda Terrace, looking south from the Ramble's shore. X runs west to east as you stand there (so east is on your left:
+    the model is turned), the front edge is open water."""
+    r = _random.Random(1873)
+    X0, X1, Y0, Y1, WL, BOT = -112.0, 112.0, -74.0, 58.0, -1.3, -7.0
+    b = B('base')
+    b.boxz('d_bmud', X0, X1, Y0, Y1, BOT, -5.0)
+    b.boxz('d_nsteel3', X0, X1, Y0, 8, -5.0, WL - 0.2)
+    b.boxz('d_wat_park', X0, X1, Y0, 8, WL - 0.2, WL)
+    sh = lambda x: 2.0 if abs(x) < 38 else 2.0 - 20 * (1 - math.exp(-(abs(x) - 38) / 26)) - 3 * math.sin(x * 0.16)
+    H1 = 6.4
+    ss = lambda a, c, t: (lambda q: q * q * (3 - 2 * q))(max(0.0, min(1.0, (t - a) / (c - a))))
+
+    def g(x, y):
+        s = y - sh(x)
+        if abs(x) < 37 and y < 36:
+            return 0.0 if y > 1 else -4.0
+        return -4.0 + 4.3 * ss(-3, 1.4, s) + (H1 - 0.3) * ss(6 if abs(x) > 42 else 34, 38, y if abs(x) > 42 else y)
+    relief(b, X0, X1, -26, Y1, 74, 42, g, lambda x, y, z: 'd_nrock' if z < -0.4 else 'd_nstone' if abs(x) < 37 and y < 36 else 'd_nasp' if 47 < y < 54 else 'd_nwalk' if 43 < y <= 47 or abs(x) < 9 and y > 40 else 'd_lawn' if (int(x * 0.21) + int(y * 0.3)) % 3 else 'd_grass2', BOT, 'd_soil', -3.8)
+    b.done()
+
+    t = B('terrace')
+    t.boxz('d_ntan', -37, 37, 1.0, 34, -1.0, 0.12)          # brick paving in the pattern of a rug
+    for k in range(9):
+        t.boxz('d_nbrk2', -34 + k * 7.6, -28.6 + k * 7.6, 3.4, 7.0, 0.12, 0.15)
+        t.boxz('d_nbrk2', -34 + k * 7.6, -28.6 + k * 7.6, 25, 28.6, 0.12, 0.15)
+    t.boxz('d_nshin', -38, 38, 0.2, 1.4, -4.0, 0.7)          # the wall at the water, with landings
+    for x in (-38, -13, 13, 38):
+        t.boxz('d_nshin', x - 1.0, x + 1.0, -0.1, 1.7, -4, 1.7)
+        t.cyl('d_nshin', (x, 0.8, 1.7), (x, 0.8, 2.5), 0.85, 0.2, 4)
+    # the arcade under the drive: seven arches, and the two great stairs
+    AY = 34.0
+    t.boxz('d_nshin', -21, 21, AY, AY + 13, 5.4, 7.2)
+    for i in range(8):
+        x = -19.6 + i * 5.6
+        t.boxz('d_nshin', x - 0.75, x + 0.75, AY - 0.2, AY + 0.9, 0.1, 5.6)
+        t.boxz('d_nstone', x - 0.95, x + 0.95, AY - 0.4, AY + 1.0, 3.3, 3.65)
+        t.boxz('d_nshin', x - 0.55, x + 0.55, AY + 6, AY + 7, 0.1, 5.4)
+    for i in range(7):
+        cx = -16.8 + i * 5.6
+        n = 10
+        pts = [(cx - 2.05 * math.cos(math.pi * k / n), 3.5 + 1.75 * math.sin(math.pi * k / n)) for k in range(n + 1)]
+        for (a, za), (c, zc) in zip(pts, pts[1:]):
+            t.prism('d_nshin', [(a, za), (c, zc), (c, 5.6), (a, 5.6)], AY - 0.05, AY + 0.8, axes='xzy')
+        t.box('d_bulb', cx, AY + 3.4, 4.9, 0.4, 0.4, 0.3)
+    t.boxz('d_nblk', -21, 21, AY + 11.6, AY + 12, 0.1, 5.4)
+    t.boxz('d_bgold', -20.5, 20.5, AY + 1, AY + 11.6, 5.3, 5.4)   # the tiled ceiling
+    t.boxz('d_nstone', -21.4, 21.4, AY - 0.5, AY + 0.6, 5.5, 5.95)
+
+    def balustrade(x0, x1, y, z):
+        t.boxz('d_nshin', x0, x1, y - 0.22, y + 0.22, z + 0.95, z + 1.15)
+        t.boxz('d_nshin', x0, x1, y - 0.2, y + 0.2, z, z + 0.2)
+        n = max(1, int((x1 - x0) / 0.62))
+        for k in range(n):
+            t.box('d_nshin', x0 + (k + 0.5) * (x1 - x0) / n, y, z + 0.57, 0.26, 0.2, 0.78)
+    for i in range(4):
+        a = -21 + i * 10.5
+        balustrade(a + 0.6, a + 9.9, AY + 0.1, 7.2)
+    for i in range(5):
+        x = -21 + i * 10.5
+        t.boxz('d_nshin', x - 0.65, x + 0.65, AY - 0.5, AY + 0.8, 7.2, 8.7)
+        t.cyl('d_nshin', (x, AY + 0.1, 8.7), (x, AY + 0.1, 9.6), 0.5, 0.12, 4)
+    for s in (-1, 1):                                        # stairs, with carved piers at top and bottom
+        xa, xb = s * 22.5, s * 34.5
+        a, c = sorted((xa, xb))
+        n = 26
+        for i in range(n):
+            y0 = AY - 8 + i * 0.66
+            t.boxz('d_nstone', a, c, y0, AY + 13, 0.1 + i * 0.27, 0.1 + (i + 1) * 0.27)
+        for x in (xa, xb):
+            for k in range(12):
+                y0 = AY - 8 + k * 1.45
+                t.boxz('d_nshin', x - 0.5, x + 0.5, y0, y0 + 1.5, 0, 1.2 + k * 0.6)
+            for y, z in ((AY - 8.6, 2.6), (AY + 10, 9.4)):
+                t.boxz('d_nshin', x - 1.1, x + 1.1, y - 1.1, y + 1.1, 0, z)
+                t.boxz('d_nstone', x - 1.35, x + 1.35, y - 1.35, y + 1.35, z, z + 0.4)
+                t.sphere('d_nshin', (x, y, z + 0.9), 0.62, 8, 6)
+        a, c = sorted((s * 37, s * 60))
+        balustrade(a, c, AY + 8.6, 6.3)
+    for s in (-1, 1):                                        # tall banners on poles, as on the opening day
+        t.cyl('d_nblk', (s * 30, 6, 0), (s * 30, 6, 13), 0.16, 0.1, 6)
+        q = [(s * 30 + 0.2, 6, 12.6), (s * 30 + 2.6, 6, 12.6), (s * 30 + 2.6, 6, 6.6), (s * 30 + 1.4, 6, 5.4), (s * 30 + 0.2, 6, 6.6)]
+        sheet(t, 'd_nblu' if s < 0 else 'd_nred', q)
+    t.done()
+    f = B('f_fountain')                                     # Emma Stebbins's fountain, 1873
+    fy = 15.0
+    f.cyl('d_nshin', (0, fy, 0.1), (0, fy, 0.95), 14.0, None, 40)
+    f.cyl('d_wat_park', (0, fy, 0.6), (0, fy, 0.99), 13.3, None, 40)
+    f.lathe('d_nslat', [(3.4, 0.9), (2.6, 1.6), (2.2, 2.5), (3.6, 3.0), (3.7, 3.3), (1.4, 3.35), (1.1, 4.4), (1.0, 5.2), (2.1, 5.6), (2.2, 5.85), (0.7, 5.9), (0.75, 6.4)], 20, 0, fy)
+    f.cyl('d_nice', (0, fy, 3.3), (0, fy, 3.36), 3.4, None, 20)
+    for k in range(20):
+        an = k * math.pi / 10
+        f.bar('d_nice', (3.6 * math.cos(an), fy + 3.6 * math.sin(an), 3.2), (4.3 * math.cos(an), fy + 4.3 * math.sin(an), 1.0), 0.1)
+        if k % 2:
+            f.bar('d_nice', (2.15 * math.cos(an), fy + 2.15 * math.sin(an), 5.8), (2.6 * math.cos(an), fy + 2.6 * math.sin(an), 3.4), 0.07)
+    angel(f, 0, fy, 6.4, 1.25)
+    f.done()
+    w = B('w_growth')
+    for i in range(110):                                    # trees round the shore, leaning willows, and bushes
+        x, y = r.uniform(X0 + 3, X1 - 3), r.uniform(-22, Y1 - 3)
+        if abs(x) < 40 and y < 58 or y - sh(x) < 3 or 41 < y < 56:
+            continue
+        z = g(x, y)
+        tree(w, x, y, z - 0.2, r.uniform(8, 14), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3')), r.uniform(2.6, 4.2))
+    for x in (-62, 58, 92):
+        y = sh(x) + 3.6
+        w.cyl('trunk', (x, y, 0), (x, y, 5), 0.5, 0.35, 7)
+        for k in range(26):
+            an, d = r.uniform(0, 6.28), r.uniform(0.6, 4.4)
+            zt = 9.6 - d * 0.7
+            w.cyl('d_bpalm2', (x + d * math.cos(an), y + d * math.sin(an), zt), (x + (d + 0.8) * math.cos(an), y + (d + 0.8) * math.sin(an), 0.8 + r.uniform(0, 1.6)), 0.75, 0.3, 5)
+    for i in range(44):
+        x = r.uniform(X0 + 2, X1 - 2)
+        if abs(x) < 41:
+            continue
+        w.ico(r.choice(('d_leaf', 'd_leaf2', 'd_good1')), (x, sh(x) + r.uniform(1.5, 3.4), 0.5), r.uniform(0.7, 1.5), 1, 1.2, 1, 0.8)
+    for x in (-104, 104):                                    # rocks at the front corners, where you would be standing
+        for i in range(9):
+            w.ico(('d_nrock', 'd_nrock2')[i % 2], (x + r.uniform(-7, 7), -70 + r.uniform(-3, 6), WL + 0.2), r.uniform(1.2, 2.8), 1, 1.2, 1, 0.6)
+    for x in (-40, 40, -70, 70):
+        lamp(w, x, 44, g(x, 44) + 4.4)
+    w.done()
+    ic = B('ice_lake')                                      # when it snows in the old days, the Lake is a skating rink
+    ic.boxz('d_nice', X0, X1, Y0, 1.2, WL, WL + 0.06)
+    for i in range(40):
+        x, y = r.uniform(X0 + 6, X1 - 14), r.uniform(Y0 + 4, -28)
+        ic.box('d_nwht', x, y, WL + 0.07, r.uniform(3, 9), 0.08, 0.03, r.uniform(0, 3.1))
+    ic.done()
+
+
+
+# ---------------- Central Park: the Pond, in the rain ----------------
+@model('dio_pond')
+def m_dio_pond():
+    """The Pond from Gapstow Bridge, looking south-east. The hotels round the park's corner stand along the back and rise in their own years:
+    pl_ Plaza 1907, sn_ Sherry-Netherland 1927, pi_ The Pierre 1930, gm_ General Motors 1968, so_ Solow 1974. h_ = the low mansions before."""
+    r = _random.Random(2023)
+    X0, X1, Y0, Y1, WL, BOT = -112.0, 112.0, -66.0, 92.0, -1.2, -7.0
+    ss = lambda a, c, t: (lambda q: q * q * (3 - 2 * q))(max(0.0, min(1.0, (t - a) / (c - a))))
+    b = B('base')
+    b.boxz('d_bmud', X0, X1, Y0, Y1, BOT, -5.0)
+    b.boxz('d_nsteel3', X0, X1, Y0, 40, -5.0, WL - 0.2)
+    b.boxz('d_npond', X0, X1, Y0, 40, WL - 0.2, WL)
+
+    def edge(x):                                             # the far shore: a promontory left of centre, then the water runs back to the right
+        return -34 + 30 * ss(-90, -40, x) - 6 * math.exp(-((x + 2) / 9) ** 2) + 26 * ss(8, 60, x) - 8 * ss(80, 110, x)
+
+    def g(x, y):
+        s = y - edge(x)
+        h = -4.0 + 4.4 * ss(-2.5, 1.5, s) + 0.9 * ss(3, 16, s)
+        h += 8.5 * math.exp(-(((x + 62) / 26) ** 2 + ((y - 20) / 13) ** 2)) + 3.0 * ss(30, 52, y)
+        return h
+    pathc = lambda x: edge(x) + 5.5
+    relief(b, X0, X1, -44, 56, 80, 38, g, lambda x, y, z: 'd_nrock' if z < -0.4 else 'd_nasp' if abs(y - pathc(x)) < 1.9 and x < 66 else 'd_nrock' if ((x + 62) / 24) ** 2 + ((y - 18) / 10) ** 2 < 1 else 'd_lawn' if (int(x * 0.2) + int(y * 0.3)) % 3 else 'd_grass2', BOT, 'd_soil', -3.8)
+    zc = 3.6
+    b.boxz('d_nasp', X0, X1, 56, 66, BOT, zc)                # 59th Street and Fifth Avenue
+    b.boxz('d_nwalk', X0, X1, 52, 56, BOT, zc + 0.2)
+    b.boxz('d_nwalk', X0, X1, 66, Y1, BOT, zc + 0.2)
+    b.boxz('d_nshin', X0, X1, 51.6, 52.2, BOT, zc + 1.3)
+    b.done()
+    p = B('point')                                          # the flat rock where the couple stands
+    for i in range(16):
+        p.ico(('d_nrock', 'd_nrock2')[i % 2], (-6 + r.uniform(-9, 13), edge(-2) + r.uniform(-1.6, 1.2), -0.35), r.uniform(1.4, 3.0), 1, 1.5, 1, 0.42)
+    for i in range(5):
+        p.ico(('d_nrock', 'd_nrock2')[i % 2], (-52 + r.uniform(-5, 5), -41 + r.uniform(-2, 2), WL + 0.1), r.uniform(1.4, 2.6), 1, 1.6, 1, 0.4)
+    p.done()
+    q = B('q_couple')                                       # two people and a white umbrella
+    cx, cy, cz_ = -3.0, edge(-2) + 0.5, 0.75
+    q.cyl('d_nblk', (cx - 0.3, cy, cz_), (cx - 0.3, cy, cz_ + 1.35), 0.27, 0.24, 8)
+    q.sphere('d_ntan', (cx - 0.3, cy, cz_ + 1.58), 0.16, 8, 6)
+    q.lathe('d_nwht', [(0.42, cz_), (0.3, cz_ + 0.5), (0.2, cz_ + 0.95)], 10, cx + 0.28, cy)
+    q.cyl('d_nblk', (cx + 0.28, cy, cz_ + 0.9), (cx + 0.28, cy, cz_ + 1.35), 0.21, 0.17, 8)
+    q.sphere('d_ntan', (cx + 0.26, cy, cz_ + 1.52), 0.15, 8, 6)
+    q.cyl('d_nblk', (cx, cy, cz_ + 1.0), (cx, cy, cz_ + 2.35), 0.025, None, 5)
+    q.lathe('d_nwht', [(1.0, cz_ + 1.98), (0.86, cz_ + 2.18), (0.5, cz_ + 2.34), (0.04, cz_ + 2.4)], 12, cx, cy)
+    q.done()
+    w = B('w_growth')
+    for i in range(120):
+        x, y = r.uniform(X0 + 2, X1 - 2), r.uniform(-30, 50)
+        s = y - edge(x)
+        if s < 3 or abs(y - pathc(x)) < 3.4 or -16 < x < 14 and y < 6:
+            continue
+        if ((x + 62) / 22) ** 2 + ((y - 16) / 9) ** 2 < 1:
+            continue
+        tree(w, x, y, g(x, y) - 0.2, r.uniform(8, 13), r.choice(('d_leaf', 'd_leaf2', 'd_leaf3', 'd_good1')), r.uniform(2.2, 3.8))
+    for x, y in ((26, 6), (31, 9)):                          # the dark red maple
+        w.cyl('trunk', (x, y, g(x, y)), (x, y, g(x, y) + 2.6), 0.24, 0.16, 5)
+        w.ico('d_nmaple', (x, y, g(x, y) + 3.4), 3.2, 1, 1.35, 1.1, 0.7)
+    for i in range(70):
+        x = r.uniform(X0 + 2, X1 - 2)
+        if -14 < x < 12:
+            continue
+        w.ico(r.choice(('d_leaf', 'd_leaf2', 'd_good1')), (x, edge(x) + r.uniform(1, 3.2), 0.6), r.uniform(0.7, 1.6), 1, 1.2, 1, 0.8)
+    for x in (-86, -62, -38, -18, 14, 34, 52):
+        z = g(x, pathc(x) + 2.6)
+        w.cyl('d_nblk', (x, pathc(x) + 2.6, z), (x, pathc(x) + 2.6, z + 3.4), 0.11, 0.07, 6)
+        w.sphere('d_lamp', (x, pathc(x) + 2.6, z + 3.75), 0.36, 8, 6)
+    for x in range(-56, -26, 5):                             # a row of benches and a low rail by the path
+        y = pathc(x) - 2.4
+        z = g(x, y)
+        w.boxz('d_nsteel2', x - 2, x + 2, y - 0.25, y + 0.25, z + 0.42, z + 0.5)
+        w.boxz('d_nsteel2', x - 2, x + 2, y + 0.22, y + 0.3, z + 0.5, z + 1.0)
+    w.done()
+    br = B('g_bridge')                                      # Gapstow Bridge, 1896: one low stone arch, at the front right
+    gx, gy, half, rise = 78.0, -50.0, 24.0, 5.4
+    n = 24
+    arch = lambda x: max(-3.0, WL + 5.2 * math.sqrt(max(0, 1 - ((x - gx) / 11.5) ** 2)) - 0.2) if abs(x - gx) < 11.5 else -3.0
+    top = lambda x: 1.2 + rise * math.cos((x - gx) / half * math.pi / 2) ** 1.0 if abs(x - gx) < half else 1.2
+    for i in range(n):
+        a, c = gx - half + 2 * half * i / n, gx - half + 2 * half * (i + 1) / n
+        for y0, y1, up in ((gy - 4.4, gy - 3.6, 1.0), (gy - 3.6, gy + 3.6, 0.0), (gy + 3.6, gy + 4.4, 1.0)):
+            br.prism('d_nshin' if up else 'd_nrock2', [(a, arch(a)), (c, arch(c)), (c, top(c) + up), (a, top(a) + up)], y0, y1, axes='xzy')
+        for k in range(3):
+            xx, z = r.uniform(a, c), 0
+            z = r.uniform(arch(xx) + 0.4, top(xx) + 0.6)
+            br.box(('d_nrock', 'd_nrock2', 'd_nstone')[k], xx, gy - 4.42, z, r.uniform(0.7, 1.4), 0.12, r.uniform(0.4, 0.7))
+    br.done()
+
+    Z = zc + 0.2
+    h = B('h_mansions')
+    for i, x in enumerate((-96, -76, -56, 28)):
+        c = ('d_nbrk3', 'd_nstone', 'd_nshin', 'd_nbrk1')[i]
+        h.boxz(c, x, x + 17, 68, 84, Z, Z + 15)
+        h.prism('d_nslat', [(x - 0.4, Z + 15), (x + 2.4, Z + 20), (x + 14.6, Z + 20), (x + 17.4, Z + 15)], 67.6, 84, axes='xzy')
+        for k in range(4):
+            for fl in range(3):
+                h.boxz('d_win', x + 2 + k * 3.7, x + 3.5 + k * 3.7, 67.9, 68.1, Z + 2 + fl * 4.4, Z + 4.8 + fl * 4.4)
+    h.done()
+    pl = B('pl_plaza')                                      # the Plaza: white brick, green mansard, corner turrets
+    x0, x1, y0, y1, T = 44.0, 104.0, 68.0, 90.0, 46.0
+    bldg(pl, x0, x1, y0, y1, Z + T, 'd_nwht', 'd_win', 3.7, 3.3, 0.42, 0.55, Z)
+    pl.boxz('d_nstone', x0 - 0.5, x1 + 0.5, y0 - 0.5, y1, Z + 11, Z + 12)
+    pl.boxz('d_nstone', x0 - 0.9, x1 + 0.9, y0 - 0.9, y1, Z + T - 5, Z + T - 4)
+    pl.prism('d_nslat', [(x0 - 0.6, Z + T), (x0 + 5, Z + T + 13), (x1 - 5, Z + T + 13), (x1 + 0.6, Z + T)], y0 - 0.4, y1, axes='xzy')
+    pl.prism('d_nslat', [(y0 - 0.7, Z + T), (y0 + 4.4, Z + T + 13), (y1, Z + T + 13), (y1, Z + T)], x0 + 1.5, x1 - 1.5, axes='yzx')
+    pl.boxz('d_ncopper', x0 + 4.6, x1 - 4.6, y0 + 4, y0 + 4.9, Z + T + 12.8, Z + T + 14)
+    for i in range(9):
+        x = x0 + 6 + i * 6
+        pl.boxz('d_nwht', x - 1.2, x + 1.2, y0 - 0.2, y0 + 3, Z + T + 1.4, Z + T + 5)
+        pl.boxz('d_win', x - 0.7, x + 0.7, y0 - 0.3, y0, Z + T + 2, Z + T + 4.4)
+        pl.prism('d_ncopper', [(x - 1.5, Z + T + 5), (x, Z + T + 6.8), (x + 1.5, Z + T + 5)], y0 - 0.4, y0 + 3.4, axes='xzy')
+    for x in (x0 + 9, x1 - 9):
+        pl.prism('d_ncopper', [(x - 5, Z + T + 8), (x, Z + T + 18), (x + 5, Z + T + 8)], y0 - 0.2, y0 + 5, axes='xzy')
+        pl.boxz('d_nwht', x - 4.6, x + 4.6, y0 - 0.9, y0 + 3, Z + T - 2, Z + T + 8)
+        for k in range(3):
+            pl.boxz('d_win', x - 3.4 + k * 2.6, x - 2.1 + k * 2.6, y0 - 1.0, y0 - 0.8, Z + T + 1.4, Z + T + 5)
+    for x in (x0, x1):
+        pl.cyl('d_nwht', (x, y0, Z), (x, y0, Z + T + 4), 2.6, None, 14)
+        pl.lathe('d_nslat', [(2.9, Z + T + 4), (2.9, Z + T + 5), (1.6, Z + T + 9), (0.1, Z + T + 12)], 14, x, y0)
+        for k in range(8):
+            for an in (-2.4, -1.57, -0.7):
+                pl.box('d_win', x + 2.55 * math.cos(an), y0 + 2.55 * math.sin(an), Z + 6 + k * 5, 0.3, 1.2, 2.6, an)
+    flagpole(pl, x0 + 14, y0 + 4, Z + T + 13, 9)
+    flagpole(pl, x1 - 14, y0 + 4, Z + T + 13, 9)
+    pl.done()
+    s = B('sn_sherry')                                      # the Sherry-Netherland: a brick shaft and a Gothic steeple
+    sx, sy = -10.0, 74.0
+    bldg(s, sx - 9.5, sx + 9.5, sy - 6, sy + 12, Z + 30, 'd_nshin', 'd_win', 3.6, 3.1, 0.42, 0.55, Z)
+    bldg(s, sx - 6.6, sx + 6.6, sy - 3, sy + 10, Z + 84, 'd_nbrk4', 'd_win', 3.6, 3.0, 0.4, 0.55, Z + 30)
+    for k in range(4):
+        w_ = 6.6 - k * 1.3
+        s.boxz('d_nshin', sx - w_, sx + w_, sy + 3.5 - w_, sy + 3.5 + w_, Z + 84 + k * 4, Z + 88 + k * 4)
+        for q1 in (-1, 1):
+            for q2 in (-1, 1):
+                s.cyl('d_ncopper', (sx + q1 * w_, sy + 3.5 + q2 * w_, Z + 88 + k * 4), (sx + q1 * w_, sy + 3.5 + q2 * w_, Z + 92 + k * 4), 0.7, 0.05, 6)
+    s.cyl('d_ncopper', (sx, sy + 3.5, Z + 100), (sx, sy + 3.5, Z + 116), 3.4, 0.6, 8)
+    s.cyl('d_ncopper', (sx, sy + 3.5, Z + 116), (sx, sy + 3.5, Z + 126), 0.6, 0.05, 6)
+    s.done()
+    pi = B('pi_pierre')                                     # The Pierre: pale brick with a chapel for a roof
+    px, py = -78.0, 74.0
+    bldg(pi, px - 13, px + 13, py - 6, py + 12, Z + 34, 'd_nshin', 'd_win', 3.6, 3.2, 0.42, 0.55, Z)
+    bldg(pi, px - 9.5, px + 9.5, py - 3, py + 11, Z + 92, 'd_ntan', 'd_win', 3.6, 3.1, 0.42, 0.55, Z + 34)
+    pi.boxz('d_nshin', px - 10, px + 10, py - 3.5, py + 11.5, Z + 86, Z + 87)
+    pi.boxz('d_nshin', px - 8, px + 8, py - 1.6, py + 9.6, Z + 92, Z + 99)
+    for k in range(5):
+        pi.prism('d_win', [(px - 7 + k * 3.1, Z + 92.6), (px - 5.4 + k * 3.1, Z + 92.6), (px - 5.4 + k * 3.1, Z + 96.4), (px - 6.2 + k * 3.1, Z + 97.4), (px - 7 + k * 3.1, Z + 96.4)], py - 1.75, py - 1.55, axes='xzy')
+    pi.prism('d_ncopper', [(px - 8.4, Z + 99), (px - 5.4, Z + 107), (px + 5.4, Z + 107), (px + 8.4, Z + 99)], py - 1.4, py + 9.4, axes='xzy')
+    pi.done()
+    gm = B('gm_tower')                                      # the General Motors Building: white marble stripes, straight up
+    a, c = 2.0, 38.0
+    gm.boxz('d_nblk', a, c, 80, 91.5, Z, Z + 112)
+    for i in range(19):
+        x = a + i * (c - a) / 18
+        gm.boxz('d_nwht', x - 0.55, x + 0.55, 79.4, 91.5, Z, Z + 113)
+    gm.boxz('d_nwht', a - 0.5, c + 0.5, 79.4, 91.6, Z + 110, Z + 113.4)
+    for s_ in (a - 0.4, c + 0.4):
+        for j in range(6):
+            gm.boxz('d_nwht', s_ - 0.2, s_ + 0.2, 80 + j * 2.1, 81 + j * 2.1, Z, Z + 113)
+    gm.done()
+    so = B('so_solow')                                      # 9 West 57th: dark glass that swoops outward at the foot
+    a, c = 76.0, 110.0
+    P = [(91.5, Z), (91.5, Z + 118), (84, Z + 118), (83.6, Z + 60), (82.4, Z + 30), (80.6, Z + 12), (78.6, Z)]
+    so.prism('d_nblk', P, a, c, axes='yzx')
+    for s_ in (a, c):
+        so.boxz('d_nwht', s_ - 0.6, s_ + 0.6, 83.2, 91.6, Z, Z + 119)
+    for k in range(30):
+        z = Z + 6 + k * 3.8
+        yy = 84 if z > Z + 62 else 84 - 1.7 * ((Z + 62 - z) / 40) ** 1.4
+        for j in range(8):
+            so.boxz('d_win', a + 1.6 + j * 4, a + 4.6 + j * 4, yy - 0.75, yy - 0.5, z, z + 2.2)
+    so.done()
+
+
+
+# ---------------- Columbus Circle, cut open ----------------
+@model('dio_columbus')
+def m_dio_columbus():
+    """Columbus Circle seen from Central Park, cut open along Central Park West: the 1904 subway on the upper level, the 1932 one below.
+    X runs uptown. c0_ = the low blocks before 1954, co_ = the Coliseum (1956), tw_ = the twin glass towers (2003), gw_ = the tower to the north (1969),
+    hh_ = the white museum to the south (1964), fo_ = today's fountains (2005), ma_ = the Maine monument (1913)."""
+    r = _random.Random(1892)
+    X0, X1, Y0, Y1, BOT = -122.0, 122.0, -26.0, 82.0, -21.0
+    CX, CY, R = 0.0, 16.0, 23.0
+    b = B('base')
+    b.boxz('d_schist', X0, X1, Y0, Y1, BOT, -17.4)
+    b.boxz('d_soil', X0, X1, -8.0, Y1, -17.4, -0.6)
+    b.boxz('d_nasp', X0, X1, Y0, Y1, -0.6, 0.0)
+    b.cyl('d_nwalk', (CX, CY, 0), (CX, CY, 0.16), R - 8, None, 48)
+    b.boxz('d_nwalk', X0, X1, Y0, -18.5, 0, 0.16)            # the park side
+    b.boxz('d_nwalk', X0, -40, 34, Y1, 0, 0.16)
+    b.boxz('d_nwalk', -66, 66, 41, Y1, 0, 0.16)
+    b.boxz('d_nwalk', 40, X1, 34, Y1, 0, 0.16)
+    for k in range(40):                                      # lane marks round the circle
+        an = k * math.pi / 20
+        b.box('d_nwht', CX + (R - 2.2) * math.cos(an), CY + (R - 2.2) * math.sin(an), 0.02, 0.14, 1.5, 0.03, an)
+    # two levels of subway behind the cut: tiled walls, columns, tracks
+    for z0, z1, tile, band in ((-7.4, -1.4, 'd_btile', 'd_nblu'), (-16.2, -9.6, 'd_nwht', 'd_nblu')):
+        b.boxz('d_bconc2', X0, X1, Y0, -7.6, z1, z1 + 0.8)
+        b.boxz('d_bconc2', X0, X1, Y0, -7.6, z0 - 0.8, z0)
+        b.boxz(tile, X0, X1, -8.4, -7.8, z0, z1)
+        b.boxz(band, X0, X1, -8.5, -8.3, z1 - 1.7, z1 - 1.1)
+        b.boxz('d_bdark', X0, X1, Y0, -8.4, z0, z0 + 0.25)
+        for y in (-22.6, -18.4):
+            for d in (-0.72, 0.72):
+                b.boxz('d_rail', X0, X1, y + d - 0.07, y + d + 0.07, z0 + 0.25, z0 + 0.45)
+        b.boxz('d_bconc', -78, 78, -15.6, -8.4, z0, z0 + 1.4)
+        b.boxz('d_nyel', -78, 78, -15.62, -15.2, z0 + 1.4, z0 + 1.45)
+        for i in range(27):
+            b.boxz('d_nsteel3' if tile == 'd_btile' else 'd_nblu', -78 + i * 6 - 0.2, -78 + i * 6 + 0.2, -14.6, -14.2, z0 + 1.4, z1)
+            if i < 26 and i % 2:
+                b.boxz('d_bulb', -76.4 + i * 6, -73.6 + i * 6, -12.6, -12.2, z1 - 0.3, z1 - 0.12)
+        for i in range(6):
+            x = -62 + i * 24
+            b.boxz('d_nblk', x - 3.4, x + 3.4, -8.6, -8.4, z1 - 3.0, z1 - 1.9)
+            letters(b, 'd_nwht', 'COLUMBUS CIRCLE' if tile == 'd_btile' else '59 ST', x, -8.66, z1 - 2.75, 0.7 if tile == 'd_btile' else 0.9, 0, 0.08)
+    for i in range(16):                                      # stairs joining the two
+        b.boxz('d_bconc', 30 + i * 0.6, 30.7 + i * 0.6, -13.4, -10.4, -14.8 + i * 0.5, -14.3 + i * 0.5)
+        b.boxz('d_bconc', -52 - i * 0.6, -51.3 - i * 0.6, -13.4, -10.4, -6.0 + i * 0.37, -5.6 + i * 0.37)
+    b.done()
+
+    m = B('monument')                                       # Columbus on his column, 1892
+    for i, (w, z0, z1) in enumerate(((5.4, 0.16, 0.6), (4.6, 0.6, 1.0), (3.8, 1.0, 1.5), (2.3, 1.5, 6.4), (2.7, 6.4, 6.9), (1.5, 6.9, 8.0))):
+        m.boxz('d_nstone', CX - w, CX + w, CY - w, CY + w, z0, z1)
+    m.cyl('d_nstone', (CX, CY, 8.0), (CX, CY, 22.0), 1.0, 0.84, 18)
+    for z in (11, 14.6, 18.2):                               # bronze ships' prows
+        for s in (-1, 1):
+            m.box('d_nsteel2', CX, CY + s * 1.3, z, 0.55, 1.2, 0.6)
+    m.boxz('d_nstone', CX - 1.5, CX + 1.5, CY - 1.5, CY + 1.5, 22.0, 23.0)
+    m.lathe('d_nwht', [(0.62, 23.0), (0.5, 24.2), (0.56, 25.4), (0.6, 26.0), (0.2, 26.4)], 10, CX, CY)
+    m.sphere('d_nwht', (CX, CY, 26.8), 0.38, 8, 6)
+    m.done()
+
+    fo = B('fo_water')
+    for k in range(48):
+        an = k * math.pi / 24
+        if k % 16 in (0, 1):
+            continue
+        for rr, h in ((10.6, 1.9), (12.6, 1.4)):
+            fo.bar('d_nice', (CX + rr * math.cos(an), CY + rr * math.sin(an), 0.2), (CX + (rr - 0.9) * math.cos(an), CY + (rr - 0.9) * math.sin(an), h), 0.16)
+        fo.box('d_nstone', CX + 8.2 * math.cos(an), CY + 8.2 * math.sin(an), 0.45, 0.8, 1.05, 0.6, an)
+        if k % 2:
+            fo.ico(('d_npnk', 'd_nyel', 'd_good1')[k % 3], (CX + 6.8 * math.cos(an), CY + 6.8 * math.sin(an), 0.5), 0.6, 1)
+    fo.done()
+
+    ma = B('ma_maine')                                      # the monument to the battleship Maine, with gilded Columbia driving seahorses
+    mx, my = 52.0, -15.0
+    for i in range(4):
+        ma.boxz('d_nstone', mx - 6.5 + i * 0.7, mx + 6.5 - i * 0.7, my - 2.9 + i * 0.3, my + 2.9 - i * 0.3, 0.16 + i * 0.35, 0.51 + i * 0.35)
+    ma.boxz('d_nstone', mx - 2.4, mx + 2.4, my - 1.9, my + 1.9, 1.5, 13.2)
+    ma.boxz('d_nstone', mx - 2.9, mx + 2.9, my - 2.3, my + 2.3, 12.4, 13.4)
+    ma.sphere('d_bgold', (mx, my, 14.0), 1.0, 10, 6, 2.0, 1.2, 0.6)
+    ma.lathe('d_bgold', [(0.5, 14.2), (0.35, 15.4), (0.42, 16.2), (0.12, 16.6)], 8, mx, my)
+    ma.sphere('d_bgold', (mx, my, 16.9), 0.26, 8, 6)
+    for s in (-1, 0, 1):
+        ma.bar('d_bgold', (mx + s * 1.4, my + 0.4, 14.0), (mx + s * 1.9, my + 1.9, 15.3), 0.4)
+        ma.sphere('d_bgold', (mx + s * 1.95, my + 2.1, 15.5), 0.34, 7, 5, 1, 1.5, 1)
+    for s in (-1, 1):
+        ma.ico('d_nsteel2', (mx + s * 3.6, my, 2.8), 1.1, 1, 1.4, 0.9, 0.9)
+    ma.done()
+    pk = B('park')
+    for i in range(30):
+        x = X0 + 5 + i * 8.2
+        if 42 < x < 62 or abs(x) < 6:
+            continue
+        tree(pk, x, -22.6, 0.1, 6.5 + (i % 3), ('d_leaf', 'd_leaf2', 'd_leaf3')[i % 3], 2.1)
+    for x in range(-110, 120, 22):
+        lamp(pk, x + 4, -17.6, 5)
+    pk.boxz('d_nshin', X0, -4, Y0 + 0.1, Y0 + 0.6, 0.16, 1.2)
+    pk.boxz('d_nshin', 4, 40, Y0 + 0.1, Y0 + 0.6, 0.16, 1.2)
+    pk.boxz('d_nshin', 64, X1, Y0 + 0.1, Y0 + 0.6, 0.16, 1.2)
+    pk.done()
+
+    c0 = B('c0_blocks')                                     # 1904: theaters, a restaurant, car showrooms
+    for i, (a, c, h, w_, t) in enumerate(((-62, -34, 17, 'd_nbrk1', 'THEATRE'), (-33.6, -8, 13, 'd_nstone', "PABST'S GRAND CIRCLE"), (-7.6, 20, 20, 'd_nbrk4', 'AUTOMOBILES'), (20.4, 62, 15, 'd_nbrk3', 'TIRES'))):
+        bldg(c0, a, c, 46, 80, h, w_, 'd_win', 3.6, 3.2, 0.44, 0.55, 0.1)
+        c0.boxz('d_nstone', a - 0.3, c + 0.3, 45.5, 80, h - 1, h + 0.2)
+        store_row(c0, a + 0.4, c - 0.4, 46, 0.16, 4.2, 4, r, (), 0.6)
+        lit_sign(c0, t, (a + c) / 2, 45.2, 5.2, min(2.0, (c - a - 4) / len(t) * 1.5), c - a - 2, 2.6, 'd_nblk', 'd_bulb')
+    c0.done()
+    s0 = B('s0_south')
+    bldg(s0, -110, -76, 44, 78, 24, 'd_nstone', 'd_win', 3.6, 3.2, 0.44, 0.55, 0.1)
+    store_row(s0, -109.6, -76.4, 44, 0.16, 4.2, 5, r, ('DRUGS', 'CIGARS', 'HOTEL', 'CAFE', 'SHOES'), 0.5)
+    s0.done()
+    n0 = B('n0_north')
+    bldg(n0, 76, 114, 40, 78, 30, 'd_nbrk4', 'd_win', 3.6, 3.2, 0.44, 0.55, 0.1)
+    store_row(n0, 76.4, 113.6, 40, 0.16, 4.2, 5, r, ('BANK', 'MOTORS', 'LUNCH', 'HATS', 'FLOWERS'), 0.5)
+    n0.done()
+    bg = B('back')                                          # always there: 57th Street's older towers
+    bldg(bg, -74, -66, 60, 80, 40, 'd_nbrk2', 'd_win', 3.6, 3.2, 0.44, 0.55, 0.1)
+    bldg(bg, 66, 75, 56, 80, 44, 'd_nshin', 'd_win', 3.6, 3.2, 0.44, 0.55, 0.1)
+    bg.done()
+    co = B('co_coliseum')                                   # Robert Moses's exhibition hall: a nearly windowless box and an office slab
+    co.boxz('d_nshin', -62, 34, 44, 80, 0.1, 27)
+    for i in range(24):
+        co.boxz('d_nstone', -62 + i * 4 - 0.12, -62 + i * 4 + 0.12, 43.9, 44, 5, 26.6)
+    co.boxz('d_nblk', -61, 33, 43.8, 44, 0.3, 4.2)
+    co.boxz('d_nmetal', -62.3, 34.3, 43, 44, 4.3, 5.1)
+    for i in range(4):                                       # the four big square plaques
+        x = -44 + i * 14.6
+        co.boxz('d_nslat', x - 3.2, x + 3.2, 43.5, 44, 12, 18.4)
+        co.cyl('d_nmetal', (x, 43.45, 15.2), (x, 43.6, 15.2), 2.4, None, 20)
+    letters(co, 'd_nslat', 'NEW YORK COLISEUM', -14, 43.6, 21.6, 3.0, 0, 0.25)
+    bldg(co, 35, 62, 52, 80, 78, 'd_nshin', 'd_win', 3.6, 3.0, 0.62, 0.42, 0.1)
+    co.done()
+    hh = B('hh_museum')                                     # Huntington Hartford's "lollipop" building
+    a, c, y0, y1 = -110.0, -84.0, 44.0, 70.0
+    hh.boxz('d_nwht', a, c, y0, y1, 4.6, 36)
+    for i in range(6):
+        x = a + 1.6 + i * 4.56
+        hh.cyl('d_nwht', (x, y0 + 0.6, 0), (x, y0 + 0.6, 3.4), 0.5, None, 8)
+        hh.cyl('d_nwht', (x, y0 - 0.1, 4.2), (x, y0 + 0.9, 4.2), 1.75, None, 16)
+        hh.boxz('d_win', x - 1.0, x + 1.0, y0 - 0.1, y0 + 0.05, 31.4, 34.6)
+    for z in range(5):
+        for x in (a + 0.9, c - 0.9):
+            hh.boxz('d_win', x - 0.35, x + 0.35, y0 - 0.1, y0 + 0.05, 8 + z * 4.4, 10 + z * 4.4)
+    hh.done()
+    gw = B('gw_tower')
+    bldg(gw, 80, 106, 44, 74, 92, 'd_nglas3', 'd_win', 3.6, 2.6, 0.7, 0.62, 0.1)
+    for i in range(9):
+        gw.boxz('d_bgold', 80 + i * 3.25 - 0.22, 80 + i * 3.25 + 0.22, 43.6, 44, 0.1, 92)
+    gw.done()
+    tw = B('tw_towers')                                     # the twin glass towers over a curved wall of shops
+    n = 26
+    arc_ = [(CX + 42 * math.cos(math.pi * (0.14 + 0.72 * k / n)), CY - 6 + 36 * math.sin(math.pi * (0.14 + 0.72 * k / n))) for k in range(n + 1)]
+    arc_ = [(x, max(39.0, y)) for x, y in arc_]
+    front = [(62, 41), (40, 41)] + [(x, 39 + 5.5 * (1 - (x / 40) ** 2)) for x in [40 - 80 * k / 20 for k in range(21)]] + [(-40, 41), (-62, 41)]
+    poly = front + [(-62, 80), (62, 80)]
+    tw.prism('d_nglas3', poly, 0.1, 30)
+    for z in (5.4, 11.6, 17.8, 24, 29.6):
+        tw.prism('d_nmetal', offset_poly(poly[::-1], 0.18)[::-1] if False else poly, z, z + 0.35)
+    for x, y in front:
+        tw.boxz('d_nmetal', x - 0.14, x + 0.14, y - 0.3, y, 0.1, 30)
+    tw.boxz('d_nice', -10, 10, 43.6, 44.4, 3, 28)            # the great glass wall that looks down 59th Street
+    for i in range(9):
+        tw.boxz('d_nmetal', -10 + i * 2.5 - 0.06, -10 + i * 2.5 + 0.06, 43.4, 43.6, 3, 28)
+    for s in (-1, 1):
+        P = [(s * 16, 54), (s * 24, 48), (s * 44, 48), (s * 50, 78), (s * 18, 78)]
+        P = P if s > 0 else P[::-1]
+        for k, (z0, z1) in enumerate(((30, 108), (108, 118))):
+            q = P if k == 0 else [(s * 34 + (x - s * 34) * 0.82, 62 + (y - 62) * 0.82) for x, y in P]
+            tw.prism('d_nglas2', q, z0, z1)
+        for k in range(20):
+            tw.prism('d_nglas3', [(s * 33 + (x - s * 33) * 1.008, 62 + (y - 62) * 1.008) for x, y in P], 33 + k * 3.8, 34.6 + k * 3.8)
+        for x, y in P:
+            tw.cyl('d_nmetal', (x, y, 30), (x, y, 119), 0.3, None, 5)
+        tw.box('d_bulb', s * 34, 62, 118.4, 14, 0.4, 0.4)
+    tw.done()
+
+
+# ---------------- Harlem: 125th Street ----------------
+@model('dio_harlem')
+def m_dio_harlem():
+    """125th Street in the 1930s. X runs east-south-east along the north side of the street, fronts facing you. The Savoy Ballroom, really on Lenox Avenue
+    at 140th Street, has been moved here with its wall taken off. A slice of the subway runs along the front."""
+    r = _random.Random(1934)
+    X0, X1, Y0, Y1, BOT = -124.0, 124.0, -22.0, 46.0, -12.5
+    F = 12.0
+    b = B('base')
+    b.boxz('d_schist', X0, X1, Y0, Y1, BOT, -9.6)
+    b.boxz('d_soil', X0, X1, -9.6, Y1, -9.6, -0.6)
+    b.boxz('d_nasp', X0, X1, Y0, 6.5, -0.6, 0.02)
+    b.boxz('d_nwalk', X0, X1, 6.5, Y1, -0.6, 0.17)
+    b.boxz('d_nwalk', X0, X1, Y0, -15.5, -0.6, 0.17)
+    for s in (-5.6, -2.4):                                   # crosstown trolley tracks
+        for d in (-0.72, 0.72):
+            b.boxz('d_rail', X0, X1, s + d - 0.07, s + d + 0.07, 0.02, 0.08)
+    b.boxz('d_bconc2', X0, X1, Y0, -9.4, -2.0, -0.6)
+    b.boxz('d_btile', X0, X1, -9.8, -9.4, -8.8, -2.0)
+    b.boxz('d_nblu', X0, X1, -9.9, -9.7, -3.8, -3.2)
+    b.boxz('d_bdark', X0, X1, Y0, -9.8, -9.6, -8.6)
+    for d in (-0.72, 0.72):
+        b.boxz('d_rail', X0, X1, -19.4 + d - 0.07, -19.4 + d + 0.07, -8.6, -8.4)
+    b.boxz('d_bconc', -70, 70, -16.8, -9.8, -8.8, -7.45)
+    b.boxz('d_nyel', -70, 70, -16.82, -16.4, -7.45, -7.4)
+    for i in range(24):
+        b.boxz('d_nblu', -69 + i * 6 - 0.2, -69 + i * 6 + 0.2, -15.6, -15.2, -7.45, -2.0)
+        if i % 2:
+            b.boxz('d_bulb', -67.4 + i * 6, -64.6 + i * 6, -13.2, -12.8, -2.35, -2.15)
+    for i in range(6):
+        x = -56 + i * 22
+        b.boxz('d_nblk', x - 2.2, x + 2.2, -10.0, -9.8, -5.6, -4.4)
+        letters(b, 'd_nwht', '125 ST', x, -10.06, -5.35, 0.95, 0, 0.08)
+    b.done()
+
+    a = B('apollo')                                         # the Apollo
+    a0, a1 = -16.0, 8.0
+    bldg(a, a0, a1, F, F + 32, 17, 'd_nterr', 'd_win', 4.2, 3.4, 0.46, 0.6, 0.16)
+    a.boxz('d_nstone', a0 - 0.4, a1 + 0.4, F - 0.6, F + 1, 16, 17.6)
+    for i in range(6):
+        a.boxz('d_nterr', a0 + 1 + i * 4.4 - 0.4, a0 + 1 + i * 4.4 + 0.4, F - 0.3, F, 5.8, 16)
+    a.boxz('d_nbrk3', a0 - 6, a1 + 4, F + 14, F + 33, 0.16, 21)
+    esign(a, 'APOLLO', -4, F - 4.2, 4.3, 19, 2.6, 'd_nred', 0, 2.0)
+    a.boxz('d_nwht', a0 + 2, a1 - 2, F - 3.9, F, 4.0, 6.9)
+    a.boxz('d_nwht', a0 + 2.2, a1 - 2.2, F - 4.5, F - 4.38, 2.9, 4.2)
+    letters(a, 'd_nblk', 'AMATEUR NIGHT IN HARLEM', -4, F - 4.56, 3.2, 1.05, 0, 0.08)
+    a.boxz('d_nred', a1 - 1.4, a1 + 0.8, F - 3.6, F - 0.2, 7.6, 23.4)   # the tall blade sign
+    for i, ch in enumerate('APOLLO'):
+        letters(a, 'd_bulb', ch, a1 - 0.3, F - 3.72, 21.0 - i * 2.5, 2.4, 0, 0.16)
+        with placed(a, a1 + 0.9, F - 1.9, 0, 90):
+            letters(a, 'd_bulb', ch, 0, 0, 21.0 - i * 2.5, 2.4, 0, 0.16)
+        with placed(a, a1 - 1.5, F - 1.9, 0, -90):
+            letters(a, 'd_bulb', ch, 0, 0, 21.0 - i * 2.5, 2.4, 0, 0.16)
+    for i in range(18):
+        a.box(('d_bulba', 'd_bulbb')[i % 2], a1 - 1.3, F - 3.7, 7.9 + i * 0.9, 0.26, 0.26, 0.26)
+        a.box(('d_bulbb', 'd_bulba')[i % 2], a1 + 0.7, F - 3.7, 7.9 + i * 0.9, 0.26, 0.26, 0.26)
+    for i in range(5):
+        a.boxz('d_shop', a0 + 3.4 + i * 3.6, a0 + 6.2 + i * 3.6, F - 0.15, F + 0.05, 0.3, 3.6)
+    for i in range(16):
+        a.box('d_bulb', a0 + 3 + i * 1.2, F - 2.2, 2.85, 0.3, 0.3, 0.14)
+    store_row(a, a0 - 6, a0, F, 0.16, 4.2, 1, r, ('RECORDS',), 0)
+    a.boxz('d_nbrk3', a0 - 6, a0, F, F + 14, 4.2, 9)
+    a.done()
+
+    s = B('savoy')                                          # the Savoy Ballroom: a block long, one flight up, two bandstands, no velvet rope between Black and white
+    s0, s1, FL, HT = 16.0, 74.0, 5.6, 14.6
+    s.boxz('d_nbrk2', s0, s1, F + 24, F + 25, 0.16, HT)
+    s.boxz('d_nbrk2', s0, s0 + 0.7, F, F + 25, 0.16, HT)
+    s.boxz('d_nbrk2', s1 - 0.7, s1, F, F + 25, 0.16, HT)
+    s.boxz('d_nbrk2', s0, s1, F, F + 25, 4.6, FL)
+    s.boxz('d_nroof', s0 - 0.3, s1 + 0.3, F + 13, F + 25.3, HT, HT + 0.7)      # half the roof is off too
+    s.boxz('d_nfloor', s0 + 0.7, s1 - 0.7, F, F + 24, FL, FL + 0.12)
+    for i in range(29):
+        s.boxz('d_nbread', s0 + 1.4 + i * 2, s0 + 1.5 + i * 2, F + 0.3, F + 19, FL + 0.12, FL + 0.14)
+    s.boxz('d_npnk', s0 + 0.7, s1 - 0.7, F + 23.6, F + 24, FL, HT)
+    for i in range(13):
+        s.boxz('d_nblu', s0 + 3 + i * 4.4, s0 + 4.4 + i * 4.4, F + 23.4, F + 23.65, FL + 0.3, HT - 0.6)
+    for k, x in enumerate((s0 + 17, s1 - 17)):               # two bandstands, so the music never stopped
+        s.boxz('d_npur', x - 8, x + 8, F + 19.4, F + 23.6, FL, FL + 0.9)
+        for j in range(12):
+            an = math.pi * j / 11
+            s.bar('d_bgold', (x + 7.4 * math.cos(an), F + 23.2, FL + 1 + 6.2 * math.sin(an)), (x + 7.4 * math.cos(an + 0.26), F + 23.2, FL + 1 + 6.2 * math.sin(an + 0.26)), 0.3)
+        s.boxz('d_nblk', x - 7, x - 3.6, F + 20.2, F + 22, FL + 1.6, FL + 2.0)   # the piano
+        for q in (-6.8, -3.8):
+            s.boxz('d_nblk', x + q - 0.1, x + q + 0.1, F + 20.4, F + 20.6, FL + 0.9, FL + 1.6)
+        s.cyl('d_nred', (x + 4.6, F + 21.4, FL + 1.5), (x + 4.6, F + 20.8, FL + 1.5), 0.62, None, 14)   # the drums
+        s.cyl('d_bgold', (x + 5.6, F + 21.0, FL + 2.3), (x + 5.6, F + 21.0, FL + 2.36), 0.5, None, 12)
+        for j in range(6):
+            person_at(s, x - 2.6 + j * 1.3, F + 21.2 + (j % 2) * 1.0, FL + 0.9, 'd_nwht', 0.95, 'd_nskin4')
+            s.cyl('d_bgold', (x - 2.6 + j * 1.3, F + 20.9 + (j % 2), FL + 2.0), (x - 2.4 + j * 1.3, F + 20.4 + (j % 2), FL + 1.6), 0.05, 0.16, 7)
+        person_at(s, x - 5.2, F + 22.6, FL + 0.9, 'd_nwht', 0.95, 'd_nskin4')
+        person_at(s, x + 4.6, F + 22.2, FL + 0.9, 'd_nwht', 0.95, 'd_nskin4')
+    for i in range(9):                                       # hanging lamps
+        for j in range(2):
+            x, y = s0 + 5 + i * 6.1, F + 14.5 + j * 5
+            s.cyl('d_nblk', (x, y, HT - 2.6), (x, y, HT), 0.03, None, 4)
+            s.sphere(('d_bulb', 'd_lamp')[(i + j) % 2], (x, y, HT - 2.8), 0.42, 8, 6)
+    s.sphere('d_nice', (45, F + 9, HT - 1.6), 0.9, 12, 8)
+    store_row(s, s0 + 0.6, s1 - 14, F, 0.16, 4.3, 7, r, ('BARBER', 'CHICKEN', 'TAILOR', 'RADIOS', 'HATS', 'BOOKS', 'DRUGS'), 0.4)
+    s.boxz('d_nblk', s1 - 13, s1 - 1, F - 0.1, F + 0.1, 0.3, 4.0)
+    esign(s, 'SAVOY', s1 - 7, F - 2.6, 4.4, 13, 3.0, 'd_nblu', 0, 2.5)
+    s.boxz('d_nwht', s1 - 13.4, s1 - 0.6, F - 2.6, F, 4.2, 4.6)
+    s.done()
+
+    z_ = B('x1_later')                                      # what replaced it after 1959
+    walkup(z_, 16, 36, F, 24, 5, 'd_nbrk2', r, shops=3, signs=('PHARMACY', 'PIZZA', 'BRAIDS'))
+    walkup(z_, 36.4, 56, F, 24, 4, 'd_nbrk4', r, shops=3, signs=('SNEAKERS', 'RECORDS', 'WIGS'))
+    walkup(z_, 56.4, 74, F, 24, 5, 'd_nbrk1', r, shops=3, signs=('BANK', 'SOUL FOOD', 'PHONES'))
+    z_.done()
+
+    t = B('theresa')                                        # the Hotel Theresa: 13 floors of white terra cotta, the tallest thing in Harlem
+    t0, t1 = 80.0, 122.0
+    bldg(t, t0, t1, F, F + 24, 48, 'd_nterr', 'd_win', 3.55, 3.0, 0.42, 0.56, 0.16)
+    for x in (t0 + 5, (t0 + t1) / 2, t1 - 5):
+        t.prism('d_nterr', [(x - 5, 48), (x, 54), (x + 5, 48)], F - 0.6, F + 5, axes='xzy')
+        t.boxz('d_nterr', x - 4.6, x + 4.6, F - 0.8, F, 8, 48)
+        for f_ in range(11):
+            for q in (-2.6, 0, 2.6):
+                t.boxz('d_win', x + q - 0.7, x + q + 0.7, F - 0.9, F - 0.75, 9.2 + f_ * 3.55, 11.2 + f_ * 3.55)
+    for z in (6.4, 41):
+        t.boxz('d_nstone', t0 - 0.4, t1 + 0.4, F - 1.0, F + 24, z, z + 0.8)
+    store_row(t, t0 + 0.5, t1 - 0.5, F - 0.02, 0.16, 5.2, 6, r, ('CHOCK FULL', 'JEWELER', 'HOTEL', 'BANK', 'SHOES', 'DRUGS'), 0.4)
+    lit_sign(t, 'HOTEL THERESA', 101, F + 3, 49, 3.4, 32, 0.1, 'd_nblk', 'd_bulb')
+    t.done()
+
+    w = B('row')                                            # brownstones with stoops, then shops
+    x = X0 + 1
+    for i in range(6):
+        wd = 6.4
+        c = ('d_nstoop', 'd_nstoop2', 'd_nstoop3')[i % 3]
+        H = 15.6
+        w.boxz(c, x, x + wd - 0.06, F + 3, F + 20, 0.16, H)
+        w.boxz('d_nblk', x - 0.05, x + wd, F + 2.3, F + 3.4, H - 0.7, H + 0.3)
+        for k in range(5):
+            w.boxz('d_nblk', x + 0.5 + k * 1.3, x + 0.8 + k * 1.3, F + 2.4, F + 3, H - 1.5, H - 0.7)
+        for f_ in range(4):
+            for q in (1.2, 3.2, 5.2):
+                if f_ == 1 and q > 5:
+                    continue
+                w.boxz('d_win', x + q - 0.5, x + q + 0.5, F + 2.92, F + 3.05, 1.0 + f_ * 3.6, 3.1 + f_ * 3.6)
+                w.boxz(c, x + q - 0.75, x + q + 0.75, F + 2.7, F + 3, 3.1 + f_ * 3.6, 3.45 + f_ * 3.6)
+        for k in range(9):                                   # the stoop
+            w.boxz(c, x + 4.4, x + 6.1, F - 1.0 + k * 0.44, F + 3, 0.16 + k * 0.33, 0.49 + k * 0.33)
+        for q in (4.3, 6.15):
+            w.bar('d_nblk', (x + q, F - 1.0, 1.1), (x + q, F + 2.8, 4.1), 0.07)
+        w.boxz('d_nblk', x + 4.7, x + 5.8, F + 2.9, F + 3.05, 3.2, 5.8)
+        if i in (1, 3, 4):
+            person_at(w, x + 5.2, F + 0.6, 1.4, ('d_nred', 'd_nblu', 'd_nwht')[i % 3], 0.9, SKIN[2 + i % 2])
+        x += wd
+    walkup(w, -84, -61, F, 24, 4, 'd_nbrk1', r, shops=4, signs=('BEAUTY SHOP', 'POOL', 'FISH', 'TAXI'))
+    walkup(w, -60.6, -42, F, 24, 5, 'd_nbrk4', r, shops=3, signs=('AMSTERDAM NEWS', 'BAR', 'SHOES'))
+    walkup(w, -41.6, -22.4, F, 24, 4, 'd_nbrk3', r, shops=3, signs=('LOANS', 'MUSIC', 'CAFE'))
+    for xx in range(-118, 124, 26):
+        lamp(w, xx, 7.2, 5.6)
+    for i, xx in enumerate((-112, -92, -70, -46)):
+        tree(w, xx, 8.4, 0.1, 6 + i % 2, ('d_leaf', 'd_leaf2')[i % 2], 1.9)
+    for xx in (-34, 34):                                     # subway stairs
+        w.boxz('d_nblk', xx - 3, xx + 3, -13.8, -11.8, 0.03, 0.06)
+        for y in (-14, -11.7):
+            w.boxz('d_ngrn', xx - 3, xx + 3, y - 0.05, y + 0.05, 0.05, 1.2)
+            w.cyl('d_ngrn', (xx + 3, y, 0), (xx + 3, y, 2.6), 0.09, None, 6)
+            w.sphere('d_lamp', (xx + 3, y, 2.85), 0.3, 8, 6)
+        w.boxz('d_nblu', xx + 2.95, xx + 3.05, -14, -11.7, 2.0, 2.6)
+    w.done()

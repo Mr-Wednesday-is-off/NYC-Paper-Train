@@ -155,6 +155,28 @@ export function createMusic() {
       for (let i = 0; i < n; i++) { const t = t0 + i * st + (i % 2 ? st * 0.12 : 0), b = i % 16; if (K[b]) kick(t, 0.95); if (S[b]) { noise(t, 0.6 * S[b], 0.16, 'bandpass', 1900); noise(t, 0.25 * S[b], 0.08, 'highpass', 5200); } if (i > 31 || i % 2 === 0) noise(t, 0.12 * A[i % 4], 0.045, 'highpass', 8200); }
       return () => { out.gain.setTargetAtTime(0, ctx.currentTime, 0.12); setTimeout(() => out.disconnect(), 900); if (on && !held) music.gain.setTargetAtTime(VOL, ctx.currentTime, 0.6); };
     },
+    // a swing band of our own for the Savoy: a twelve-bar blues with a walking bass, a ride cymbal and horns trading a riff
+    swing(bpm, secs) {
+      ensure(); const t0 = ctx.currentTime + 1.4, q = 60 / bpm, out = ctx.createGain(); out.gain.value = 0.62; out.connect(ctx.destination);
+      if (on && !held) { music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(VOL * 0.1, ctx.currentTime, 0.2); }
+      const nb = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const hz = m => 440 * 2 ** ((m - 69) / 12);
+      const tick = (t, v, len, f) => { const s = ctx.createBufferSource(), g = ctx.createGain(), b = ctx.createBiquadFilter(); s.buffer = nb; b.type = 'highpass'; b.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len); s.connect(b).connect(g).connect(out); s.start(t); s.stop(t + len + 0.02); };
+      const bass = (t, m) => { const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = hz(m); f.type = 'lowpass'; f.frequency.value = 520; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.012); g.gain.exponentialRampToValueAtTime(0.01, t + q * 0.95); o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + q); };
+      const horn = (t, m, len, v, saw = 'sawtooth') => { const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = saw; o.frequency.setValueAtTime(hz(m) * 0.985, t); o.frequency.linearRampToValueAtTime(hz(m), t + 0.05); f.type = 'lowpass'; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(2300, t + 0.05); f.frequency.linearRampToValueAtTime(1100, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.025); g.gain.setValueAtTime(v, t + len * 0.7); g.gain.linearRampToValueAtTime(0, t + len); o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + len + 0.02); };
+      const ROOT = [46, 46, 46, 46, 51, 51, 46, 46, 53, 51, 46, 53], WALK = [[0, 4, 7, 9], [12, 9, 7, 4], [0, 4, 5, 6], [7, 5, 4, 2]], bars = Math.floor((secs - 2.6) / (q * 4)), sw = q * 0.66;
+      for (let b = 0; b < bars; b++) { const T = t0 + b * 4 * q, r = ROOT[b % 12]; for (let i = 0; i < 4; i++) { bass(T + i * q, r - 12 + WALK[b % 4][i]); tick(T + i * q, 0.1, 0.22, 7500); if (i % 2) { tick(T + i * q, 0.13, 0.05, 5200); tick(T + i * q + sw, 0.07, 0.14, 7800); } }
+        if (b % 2 === 0) { for (const [o, n, l] of [[0, 0, 0.5], [0.66, 4, 0.3], [1, 7, 0.55], [1.66, 9, 0.9], [2.66, 7, 0.3]]) for (const [h, v] of [[12, 0.075], [16, 0.05], [19, 0.04]]) horn(T + o * q, r + h + n - (h > 12 ? 1 : 0), l * q, v); }
+        else for (const o of [0.66, 1.66, 3]) for (const n of [4, 10, 14]) horn(T + o * q, r + 12 + n, 0.24 * q, 0.05, 'square'); }
+      return () => { out.gain.setTargetAtTime(0, ctx.currentTime, 0.15); setTimeout(() => out.disconnect(), 1100); if (on && !held) music.gain.setTargetAtTime(VOL, ctx.currentTime, 0.6); };
+    },
+    // a church bell far off across the fields, tolling slowly
+    bells(gap, secs) {
+      ensure(); const t0 = ctx.currentTime + 2.2, out = ctx.createGain(); out.gain.value = 0.3; out.connect(ctx.destination);
+      if (on && !held) { music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(VOL * 0.12, ctx.currentTime, 0.3); }
+      for (let i = 0; i < Math.floor((secs - 5) / gap); i++) for (const [r, v, l] of [[0.5, 0.3, 5], [1, 0.34, 3.6], [1.19, 0.2, 2.6], [1.5, 0.12, 2], [2, 0.16, 1.8], [2.74, 0.08, 1.1]]) { const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + i * gap; o.frequency.value = 311 * r; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + l); o.connect(g).connect(out); o.start(t); o.stop(t + l); }
+      return () => { out.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => out.disconnect(), 2500); if (on && !held) music.gain.setTargetAtTime(VOL, ctx.currentTime, 0.8); };
+    },
     // a short brass fanfare with a cymbal; returns the seconds until the big final note
     fanfare() {
       ensure(); const t = ctx.currentTime + 0.06, hit = 0.96;

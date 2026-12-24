@@ -125,6 +125,7 @@ export function moreScenes(H) {
     // a look at one of the miniatures while it goes about its day, with captions that come and go: [text, x, y, z, from, to]
     async mini(m) {
       const d = DIORAMAS.find(q => q.id === m.dio), L = (m.caps || []).map(c => [vlabel(c[0], 'dio'), c]), p = new THREE.Vector3();
+      if (m.sound && C.beat) { const stop = C.beat(m.sound[1], m.hold, m.sound[0]); if (stop) VIG.onClear = stop; }
       if (m.path) VIG.ride = { t0: m.path[0][0], t1: m.path[m.path.length - 1][0] - 1.4, near: 0.0016, get: (go => t => d && d.rise > 0.9 ? go(t) : null)(camPath(d, m.path)) };
       return t => { const ok = !!(d && d.rise > 0.95 && d.root); for (const [l, c] of L) { l.show = ok && t > c[4] && t < c[5]; if (l.show) { p.set(c[1], c[3], -c[2]); d.root.localToWorld(p); l.x = p.x; l.h = p.y; l.y = -p.z; } } };
     },
