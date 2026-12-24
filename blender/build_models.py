@@ -7100,5 +7100,6 @@ def m_dio_canal():
 
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'neighborhoods.py')).read(), 'neighborhoods.py', 'exec'))   # the armory, Poe Cottage, Jerome Avenue, Arthur Avenue and more
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'neighborhoods2.py')).read(), 'neighborhoods2.py', 'exec'))   # Chinatown, Little Italy, Hell's Kitchen, Times Square and more
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sea_and_sky.py')).read(), 'sea_and_sky.py', 'exec'))   # the World Trade Center, South Ferry, whales and the subway-car reef
 
 print('done')

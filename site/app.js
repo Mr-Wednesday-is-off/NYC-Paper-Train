@@ -751,14 +751,14 @@ void main(){ float vis=step(iOpen,uYear);
 
   // ---------- bridges & tunnels (3D) ----------
   const crossGroup = new THREE.Group(); scene.add(crossGroup);
-  const crossU = { uYear: ribbonU.uYear, uWidth: ribbonU.uWidth, ...look.lineFog.u };
+  const crossU = { uYear: ribbonU.uYear, uWidth: ribbonU.uWidth, uMask: ribbonU.uMask, uMaskH: ribbonU.uMaskH, ...look.lineFog.u };
   const CR = CROSSINGS.map(([name, type, o, c, pts, fact]) => ({ name, type, o: dy(o), c: dy(c), open: o, close: c, fact, pts: pts.map(p => ll(...p)) }));
   const crossMat = new THREE.ShaderMaterial({
     uniforms: crossU, transparent: true, side: THREE.DoubleSide,
-    vertexShader: `uniform float uYear,uWidth; attribute float aOpen,aClose,aT,aSide,aTun; attribute vec2 aPerp; varying float vG,vC,vT,vS,vTun,vD; attribute float aDist; ${look.lineFog.vHead}
-void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=aSide; vTun=aTun; vD=aDist; vec3 p=position; float w=uWidth*(aTun>.5?.6:.7);
+    vertexShader: `uniform float uYear,uWidth; attribute float aOpen,aClose,aT,aSide,aTun; attribute vec2 aPerp; varying float vG,vC,vT,vS,vTun,vD; varying vec2 vXZ; attribute float aDist; ${look.lineFog.vHead}
+void main(){ vG=clamp((uYear-aOpen)/.5,0.,1.); vC=step(aClose,uYear); vT=aT; vS=aSide; vTun=aTun; vD=aDist; vec3 p=position; vXZ=vec2(p.x,-p.z); float w=uWidth*(aTun>.5?.6:.7);
  p.x+=aPerp.x*aSide*w*.5; p.z+=aPerp.y*aSide*w*.5; ${look.lineFog.v} gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-    fragmentShader: `varying float vG,vC,vT,vS,vTun,vD; ${look.lineFog.fHead} void main(){ if(vG<=0.||vT>vG||vC>.5) discard; vec3 c=vTun>.5?vec3(.47,.27,.14):vec3(.36,.34,.31);
+    fragmentShader: `varying float vG,vC,vT,vS,vTun,vD; varying vec2 vXZ; uniform vec4 uMask; uniform vec3 uMaskH; ${look.lineFog.fHead} void main(){ if(vG<=0.||vT>vG||vC>.5) discard; if(uMaskH.z>.5){ vec2 d=vXZ-uMask.xy; if(abs(d.x*uMask.z+d.y*uMask.w)<uMaskH.x&&abs(-d.x*uMask.w+d.y*uMask.z)<uMaskH.y) discard; } vec3 c=vTun>.5?vec3(.47,.27,.14):vec3(.36,.34,.31);
  if(vTun>.5&&fract(vD/.12)>.55) discard; c*=mix(1.,.7,smoothstep(.5,1.,abs(vS)))*(1.-.5*uNight); gl_FragColor=vec4(c,1.); ${look.lineFog.f} }`,
   });
   let crossGeo = null;
@@ -1680,7 +1680,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
+  const MOMENT_SPOT = { sept11: 'wtc', sandy: 'southferry', whales: 'whale', reef: 'reef', exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1743,6 +1743,10 @@ void bldCalc(){
     ['Close-up: City Island and its monorail, 1910 (miniature)', { ll: [-73.7928, 40.8562], dist: 0.62, elev: 17, azim: 218, year: [1910.6, 2027, 1911.5] }],
     ['Close-up: The Bronx Zoo (miniature)', { ll: [-73.8777, 40.8533], dist: 0.66, elev: 24, azim: 208, year: [1907, 2027, 1950.5] }],
     ['Close-up: The Botanical Garden and its train show (miniature)', { ll: [-73.8809, 40.8659], dist: 0.66, elev: 22, azim: 150, year: [1902.5, 2027, 1993.5] }],
+    ['Close-up: The World Trade Center, before and after (miniature)', { ll: [-74.0129, 40.7112], dist: 1.3, elev: 12, azim: 119, year: [1973.4, 2027, 1995.5] }],
+    ['Close-up: South Ferry, two stations deep (miniature, cut open)', { ll: [-74.0131, 40.7017], dist: 0.42, elev: 8, azim: 20, year: [1905.6, 2027, 2010.5] }],
+    ['Close-up: The whales off Rockaway (miniature)', { ll: [-73.8405, 40.5662], dist: 0.44, elev: 10, azim: 160, year: [2010.6, 2027, 2018.6] }],
+    ['Close-up: The subway-car reef (miniature)', { ll: [-73.93, 40.5335], dist: 0.46, elev: 7, azim: 170, year: [2001.7, 2027, 2002.6] }],
     ['Close-up: Times Square and the Palace Theatre (miniature, cut open)', { ll: [-73.9848, 40.7586], dist: 0.55, elev: 16, azim: 209, year: [1964.8, 2027, 2024.5] }],
     ['Close-up: Hell\'s Kitchen (miniature)', { ll: [-73.9965, 40.7592], dist: 0.66, elev: 20, azim: 209, year: [1896.3, 2027, 1911.5] }],
     ['Close-up: Chinatown, Doyers Street (miniature)', { ll: [-73.9981, 40.7144], dist: 0.42, elev: 15, azim: 205, year: [1893.3, 2027, 1985.12] }],
@@ -2445,8 +2449,8 @@ void bldCalc(){
   }
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
-  life = initLife({ setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '12', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+  life = initLife({ hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '13', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole

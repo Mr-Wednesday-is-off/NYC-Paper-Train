@@ -15,6 +15,21 @@ export function moreMiniatures2(H) {
   // cars along X in a lane: [y, dir, speed, spacing, offset]
   const traffic = (I, used, T, y, lanes, lo, hi, n = 3) => { const car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? CARS_OLD : CARS_NEW, span = hi - lo; lanes.forEach(([yy, dir, sp, off], L) => { for (let i = 0; i < n; i++) { const u = (((T * sp + i * span / n + off) % span) + span) % span, x = dir > 0 ? lo + u : hi - u, k = fade(x, lo, hi), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, 0.06, yy, dir > 0 ? 0 : Math.PI, k, k, CC[(i * 3 + L * 2) % CC.length]); } }); };
   const parked = (I, used, y, list) => { const car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? CARS_OLD : CARS_NEW; list.forEach(([x, yy, a], i) => setInst(I[car], next(used, car), x, 0.06, yy, a || 0, 1, 1, CC[(i * 5 + 1) % CC.length])); };
+  // like setInst, with a nose-up pitch as well: for whales and sinking subway cars
+  const E3 = new THREE.Euler(0, 0, 0, 'YZX'), Q3 = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), M3 = new THREE.Matrix4(), C3 = new THREE.Color(), P3C = new THREE.Color();
+  const setInst3 = (m, i, x, h, y, yaw, pitch, roll, s, color) => { E3.set(roll, yaw, pitch); Q3.setFromEuler(E3); P3.set(x, h, -y); S3.setScalar(Math.max(1e-5, s)); M3.compose(P3, Q3, S3); m.setMatrixAt(i, M3); if (color != null) m.setColorAt(i, C3.set(color)); };
+  // see-through water: a surface at height 0 and tinted sheets on the open sides of the block
+  const seaBox = (root, x0, x1, y0, y1, dep) => {
+    const mk = (g, o, c = 0x6fa9bb) => { const q = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: o, roughness: 0.25, side: THREE.DoubleSide, depthWrite: false })); q.renderOrder = 4; root.add(q); return q; };
+    const top = mk(new THREE.PlaneGeometry(x1 - x0, y1 - y0), 0.42); top.rotation.x = -Math.PI / 2; top.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
+    const fr = mk(new THREE.PlaneGeometry(x1 - x0, dep), 0.2, 0x3f8096); fr.position.set((x0 + x1) / 2, -dep / 2, -y0);
+    for (const x of [x0, x1]) { const s = mk(new THREE.PlaneGeometry(y1 - y0, dep), 0.2, 0x3f8096); s.rotation.y = Math.PI / 2; s.position.set(x, -dep / 2, -(y0 + y1) / 2); }
+  };
+  // a school of little fish turning round a point, opening up when something big comes through
+  const school = (I, used, T, n, cx, cy, cz, R, open, s, col) => { for (let i = 0; i < n; i++) { const a = T * (0.5 + (i % 7) * 0.05) + i * 2.399, v = ((i * 0.618) % 1) * 2 - 1, r = R * Math.sqrt(1 - v * v * 0.8) * (0.55 + 0.45 * ((i * 0.377) % 1)) * (1 + open * 1.2); setInst3(I.fish, next(used, 'fish'), cx + r * Math.cos(a), cz + v * R * 0.55 * (1 + open * 0.7) + 0.3 * Math.sin(T * 2 + i), cy + r * Math.sin(a) * 0.8, a + Math.PI / 2, 0.15 * Math.sin(T * 3 + i), 0, s * (0.85 + 0.3 * ((i * 0.71) % 1)), typeof col === 'string' ? col : col[i % col.length]); } };
+  const keys = (K, u) => { let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], k = clamp01((u - a[0]) / (b[0] - a[0])), e = k * k * (3 - 2 * k); return a.map((v, j) => v + (b[j] - v) * (j < 5 ? k * 0.5 + e * 0.5 : e)); };
+  // where the retired cars came to rest: x, y, yaw, pitch, roll, the year each one went down
+  const WRECKS = [[-52, -14, 0.3, 0.02, 0.1, 2001.64], [-34, -24, -0.5, 0.06, -0.12, 2001.64], [-38, -6, 1.2, -0.05, 0.3, 2001.64], [-12, -20, 0.1, 0.03, 0.06, 2001.7], [4, -30, 0.7, 0.0, -0.4, 2001.8], [-20, 2, -0.2, 0.05, 1.5, 2002], [26, -26, -0.35, 0.02, 0.1, 2002.2], [40, -10, 0.9, -0.06, 0.2, 2002.4], [22, 4, 0.15, 0.04, -1.45, 2002.6], [-66, 10, -0.8, 0.02, 0.1, 2002.8], [-46, 18, 0.05, 0.05, 0.2, 2002.9], [4, 18, 1.4, 0, -0.15, 2003], [44, 22, -0.4, 0.03, 0.1, 2003.1], [70, 26, 0.3, 0, 0.35, 2003.2], [-30, -13, 0.42, 0.19, 0.1, 2003.3]];
   return {
     armory: {
       need: [['car_sub', 12], ['car_modern', 12], ['flivver', 10], ['auto', 10]], year: own('armory'),
@@ -225,19 +240,121 @@ export function moreMiniatures2(H) {
         trim(I, used, ['car_sub', 'car_modern', 'dancer_a', 'dancer_b', 'flivver', 'auto']);
       },
     },
+    wtc: {
+      need: [['car_modern', 26], ['gull', 12]], year: own('wtc'),
+      init(d, root) {                                        // two beams of light, one over each footprint
+        const g = new THREE.CylinderGeometry(25, 17, 1600, 40, 1, true); g.translate(0, 800, 0);
+        d.beamU = { uK: { value: 0 } };
+        const mt = new THREE.ShaderMaterial({ uniforms: d.beamU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+          vertexShader: 'varying float vH; varying vec3 vN, vV; void main(){ vH=position.y/1600.; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
+          fragmentShader: 'uniform float uK; varying float vH; varying vec3 vN, vV; void main(){ float e=abs(dot(normalize(vN),normalize(vV))); float a=(.55*pow(e,2.2)+.75*pow(e,9.))*pow(1.-vH,1.6)*uK; gl_FragColor=vec4(vec3(.52,.72,1.)*a,a); }' });
+        d.beams = [[63, 44], [-63, -44]].map(([x, y]) => { const m = new THREE.Mesh(g, mt); m.position.set(x, -4, -y); m.visible = false; m.frustumCulled = false; m.renderOrder = 6; root.add(m); return m; });
+      },
+      update(d, T, y, I, used) {
+        const LO = -128, HI = 128, sc = CLOCK.wtc != null ? Math.min(CLOCK.t, CLOCK.stopT ?? 1e9) : null, cars = col => Array(6).fill(['car_modern', 16.6, col]);
+        const go = (dir, yy, h, col, off, stops, stop) => { const t = (T + off) % 34; let head = t < 8 ? stop - 320 * (1 - t / 8) ** 2 : t < 15 ? stop : t < 26 ? stop + 420 * ((t - 15) / 11) ** 2 : null; if (!stops) head = t < 14 ? -140 + t * 30 : null; if (sc != null && y < 2001.7) { const u = sc - off; head = u < 0 ? null : u < 8 ? stop - 320 * (1 - u / 8) ** 2 : stop; } if (head != null) runTrain(I, used, head, dir, yy, h, cars(col), LO, HI); };
+        const old = y < 2001.692;
+        if (old || y > 2002.7) go(1, -96.8, -7.7, '#c8352b', old ? 2 : 0, old || y > 2018.68, 52);
+        if (old || y > 2003.9) { go(-1, -96.8, -21.2, '#3f6fae', old ? 4 : 11, true, 48); if (!(sc != null && old)) go(1, -83.2, -21.2, '#3f6fae', 23, true, 48); }
+        for (let i = 0; i < 12; i++) { const s = i % 2 ? 1 : -1, a = s * T * (0.36 + (i % 4) * 0.05) + i * 0.52, rx = 12 + (i % 5) * 5, ry = 9 + (i % 4) * 5, x = 6 + rx * Math.cos(a), yy = -26 + ry * Math.sin(a); setInstRoll(I.gull, next(used, 'gull'), x, 9 + (i % 5) * 2.2, yy, Math.atan2(s * ry * Math.cos(a), -s * rx * Math.sin(a)), s * 0.3 + 0.2 * Math.sin(T * 6 + i), 1.1, i % 3 ? '#8f949a' : '#d9dcde'); }
+        const nt = look.U.uNight.value, sept = CLOCK.wtc != null || (y % 1 > 0.685 && y % 1 < 0.7), k = y > 2002 && sept ? smooth(0.45, 0.95, nt) : 0;
+        for (const b of d.beams) b.visible = k > 0.01; d.beamU.uK.value = 0.85 * k;
+        trim(I, used, ['car_modern', 'gull']);
+      },
+    },
+    southferry: {
+      need: [['car_sub', 6], ['car_modern', 22]], year: own('southferry'),
+      init(d, root) {
+        d.wat = new THREE.Mesh(new THREE.BoxGeometry(141.6, 1, 23.6), new THREE.MeshStandardMaterial({ color: 0x2f7480, emissive: 0x174f5c, transparent: true, opacity: 0.72, roughness: 0.2 })); d.wat.position.set(0, -25, 22); d.wat.visible = false; d.wat.renderOrder = 3; root.add(d.wat);
+        d.top = new THREE.Mesh(new THREE.PlaneGeometry(141.4, 23.4), new THREE.MeshStandardMaterial({ color: 0x9fd0d8, emissive: 0x3f7f8a, transparent: true, opacity: 0.8, roughness: 0.3, side: THREE.DoubleSide })); d.top.rotation.x = -Math.PI / 2; d.top.position.set(0, -25, 21.9); d.top.renderOrder = 4; root.add(d.top); d.sp = puffs(root, 220, 0.0045); d.e = 0;
+      },
+      update(d, T, y, I, used, dt = 0.016) {
+        const LO = -70, HI = 70, sc = CLOCK.water, lv = sc != null ? -25.6 + 23.2 * sc : y > 2012.826 && y < 2012.87 ? -2.4 : -26;   // how high the harbor stands in the stations
+        d.top.visible = d.wat.visible = lv > -25.5; d.top.position.y = lv + 0.06 * Math.sin(T * 2); if (d.wat.visible) { const h = lv + 25.6; d.wat.scale.y = h; d.wat.position.y = -25.6 + h / 2; }
+        const loop = y < 2009.2 || (y > 2013.26 && y < 2017.49), deep = (y >= 2009.2 && y < 2012.826) || y >= 2017.49, off = sc != null && sc > 0;
+        for (const o of d.parts || []) if (o.name.startsWith('nl_')) o.visible = deep && !(off && sc > 0.62) && !(sc == null && y > 2012.8 && y < 2017.45);
+        if (loop) { const nm = y < 1968 ? 'car_sub' : 'car_modern', col = y < 1949 ? '#34443b' : y < 1968 ? '#7b2c25' : '#c8352b', t = T % 30, h = t < 9 ? 0.45 - 1.6 * (1 - t / 9) ** 2 : t < 17 ? 0.45 : t < 27 ? 0.45 + 1.5 * ((t - 17) / 10) ** 2 : null;
+          if (h != null) for (let i = 0; i < 5; i++) { const a = h - (i + 0.5) * 0.187, k = clamp01(Math.min(a + 0.84, 0.84 - a) / 0.1), q = next(used, nm); if (k <= 0) hideInst(I[nm], q); else setInst(I[nm], q, 90 * Math.sin(a), -10.45, 62 - 90 * Math.cos(a), a, k, 1, col); } }
+        if (deep && !off) for (const [dir, yy, o] of [[1, -31, 0], [-1, -12.8, 16]]) { const t = (T + o) % 32, head = t < 9 ? 66 - 260 * (1 - t / 9) ** 2 : t < 20 ? 66 : t < 30 ? 66 + 300 * ((t - 20) / 10) ** 2 : null; if (head != null) runTrain(I, used, head, dir, yy, -25.4, Array(8).fill(['car_modern', 16.6, '#c8352b']), LO, HI); }
+        if (sc != null && sc > 0 && sc < 0.985) { d.e += dt * 90; while (d.e > 1) { d.e--; const s = Math.random() < 0.5 ? -1 : 1, u = Math.random(); d.sp.emit(s * 34 - 8 + u * 15, -27 + Math.random() * 3.4, -1.4 - u * 9, 2.4 + Math.random() * 2, (Math.random() - 0.5) * 2 - 1.2, -7 - Math.random() * 5, 1.1, [0.86, 0.93, 0.95, 0.75]); } }
+        d.sp.step(dt);
+        trim(I, used, ['car_sub', 'car_modern']);
+      },
+    },
+    whale: {
+      need: [['whale', 3], ['fish', 240], ['gull', 16], ['car_modern', 10]],
+      init(d, root) { seaBox(root, -96, 96, -40, 26, 21); d.boat = new THREE.Group(); for (const o of [...root.children]) if (o.name && o.name.startsWith('boat')) d.boat.add(o); root.add(d.boat); d.sp = puffs(root, 200, 0.006); d.e = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        d.boat.position.set(-34 + 5 * Math.sin(T * 0.09), 0.12 * Math.sin(T * 1.2), -8); d.boat.rotation.set(0.03 * Math.sin(T * 0.9), 0.05 * Math.sin(T * 0.13), 0.02 * Math.sin(T * 1.3));
+        const P = 15, u = ((CLOCK.whale != null ? CLOCK.whale - 9.2 + 0.56 * P : T) % P + P) % P / P;   // one whale lunges up through the school, falls back and goes round again
+        const K = [[0, 58, 2, -13, 0, 0, 3.6], [0.2, 40, -16, -15.5, 0, 0, 3.3], [0.4, 24, -15, -14, 0.5, 0, 3.05], [0.5, 18, -13.6, -4, 1.25, 0.1, 3.05], [0.58, 15.4, -13.2, 4.2, 1.15, 0.7, 3.05], [0.65, 12.4, -13, 3.2, 0.35, 1.3, 3.05], [0.72, 9, -12.8, -2.6, -0.4, 0.9, 3.05], [0.84, -4, -8, -11, -0.3, 0.2, 2.7], [1, -30, 6, -13, 0, 0, 2.3]], w = keys(K, u);
+        const f0 = clamp01(Math.min(u / 0.06, (1 - u) / 0.06)); setInst3(I.whale, next(used, 'whale'), w[1], w[3], w[2], w[6], w[4], w[5], f0);
+        const B = CLOCK.whale != null ? CLOCK.whale + 2.5 : T, a = B * 0.1, x2 = -10 + 62 * Math.cos(a), y2 = -2 + 14 * Math.sin(a), h2 = -3.2 + 1.9 * Math.sin((B - 19) * 0.55 + 1.57), yaw2 = Math.atan2(14 * Math.cos(a), -62 * Math.sin(a));   // a mother and her calf, coming up to breathe
+        setInst3(I.whale, next(used, 'whale'), x2, h2, y2, yaw2, 0.16 * Math.cos((B - 19) * 0.55 + 1.57), 0, 0.92); setInst3(I.whale, next(used, 'whale'), x2 - 7 * Math.cos(yaw2) + 5 * Math.sin(yaw2), h2 - 0.4, y2 - 7 * Math.sin(yaw2) - 5 * Math.cos(yaw2), yaw2, 0.16 * Math.cos((B - 19) * 0.55 + 1.17), 0, 0.5);
+        const open = Math.exp(-(((u - 0.52) / 0.09) ** 2)); school(I, used, T, mobile ? 110 : 180, 18, -13, -6.5, 7.5, open, 1.15, ['#c9d3d6', '#aeb9bd', '#d8d2bd']); school(I, used, T, mobile ? 30 : 60, -58, -18, -9, 6, 0, 1.0, ['#c9d3d6', '#b4bdbf']);
+        for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, b = s * T * (0.4 + (i % 4) * 0.06) + i, near = i < 11, cx = near ? 16 : 70 - i * 9, cy = near ? -12 : 52, rx = 6 + (i % 5) * 3, ry = 5 + (i % 4) * 2.4; setInstRoll(I.gull, next(used, 'gull'), cx + rx * Math.cos(b), 6 + (i % 5) * 1.8 + Math.sin(T + i), cy + ry * Math.sin(b), Math.atan2(s * ry * Math.cos(b), -s * rx * Math.sin(b)), s * 0.35 + 0.22 * Math.sin(T * 7 + i), 1.4, '#ffffff'); }
+        const spl = (u > 0.5 && u < 0.6) ? 60 : (u > 0.68 && u < 0.76) ? 160 : 0; d.e += dt * spl; while (d.e > 1) { d.e--; const q = Math.random() * 6.283, v = 1.5 + Math.random() * 4.5; d.sp.emit((u < 0.62 ? 17 : 9.6) + Math.cos(q) * 2, -13 + Math.sin(q) * 2, 0.3, Math.cos(q) * v, Math.sin(q) * v, 3 + Math.random() * 5, 1.5, [0.94, 0.97, 0.98, 0.8]); }
+        if (h2 > -1.5 && Math.random() < dt * 40) d.sp.emit(x2 + 4 * Math.cos(yaw2), y2 + 4 * Math.sin(yaw2), 1, 0.4, 0, 4 + Math.random() * 2, 1.4, [0.95, 0.97, 0.98, 0.6]);   // the blow
+        d.sp.step(dt);
+        { const t = T % 34; if (t < 17) runTrain(I, used, -96 + t * 17, 1, 72.7, 10.7, Array(8).fill(['car_modern', 16.6, '#2b62c8']), -96, 96); }
+        trim(I, used, ['whale', 'fish', 'gull', 'car_modern']);
+      },
+    },
+    reef: {
+      need: [['car_sub', 40], ['fish', 260]], year: own('reef'),
+      init(d, root) { seaBox(root, -100, 100, -44, 43.6, 25); d.sp = puffs(root, 160, 0.004); d.e = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        const barge = y < 2003.9 || (y > 2008.2 && y < 2010.31), age = clamp01((y - 2002) / 9), steel = y > 2008.2;
+        for (const o of d.parts || []) if (o.name.startsWith('bg_')) o.visible = barge;
+        C3.set('#a63a2c').lerp(P3C.set('#6d5a46'), age); const col = '#' + C3.getHexString();
+        for (const [x, yy, a, p, r, t0] of WRECKS) if (y >= t0) setInst3(I.car_sub, next(used, 'car_sub'), x, -24.5 + (Math.abs(r) > 1 ? 1.4 : 0), yy, a, p, r, 1, col);
+        if (barge) {
+          const cc = steel ? '#c3c9cc' : '#b5392b'; for (let i = 0; i < 12; i++) setInst3(I.car_sub, next(used, 'car_sub'), -31.4 + i * 3.3, 1.75, 13, Math.PI / 2, 0, 0, 1, cc);
+          const P = 13, u = CLOCK.reef != null ? Math.max(0, CLOCK.t - 6) % P : T % P, x = 10.6;            // one more goes over the side
+          const K = [[0, 13, 1.75, 0, 0], [2.4, -2, 1.75, 0, 0], [3.2, -8, -0.6, -0.5, 0.1], [4.2, -13, -5, -0.72, 0.3], [8.4, -22, -21.5, -0.34, 0.8], [9.6, -24, -24.3, 0, 0.9], [13, -24, -24.3, 0, 0.9]], w = keys(K.map(k => [k[0], k[1], k[2], k[3], k[4], 0]), u);
+          setInst3(I.car_sub, next(used, 'car_sub'), x + w[4] * 5, w[2], w[1], -Math.PI / 2 + w[4], w[3], 0, clamp01((P - u) / 1.2), cc);
+          const n = u > 2.6 && u < 4 ? 110 : u >= 4 && u < 9.4 ? 34 : 0; d.e += dt * n; while (d.e > 1) { d.e--; if (u < 4) d.sp.emit(x - 2 + Math.random() * 4, -9 + Math.random() * 10 - 4, 0.3, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, 3 + Math.random() * 5, 1.3, [0.94, 0.97, 0.98, 0.8]); else d.sp.emit(x + w[4] * 5 + (Math.random() - 0.5) * 6, w[1] + (Math.random() - 0.5) * 6, w[2] + 3, 0, 0, 4 + Math.random() * 3, 2.4, [0.85, 0.95, 0.97, 0.6]); }
+        }
+        const n = Math.round((mobile ? 120 : 230) * clamp01(0.12 + (y - 2001.7) / 3)); school(I, used, T * 0.6, Math.floor(n * 0.45), -30, -14, -15.5, 11, 0, 1.0, ['#c9b26a', '#d9c98a', '#8fb0b8']); school(I, used, T * 0.5 + 40, Math.floor(n * 0.35), 26, -12, -17, 9, 0, 1.1, ['#7d8fa3', '#a8b7c2']); school(I, used, T * 0.24, Math.floor(n * 0.12), 0, -14, -20, 22, 0, 2.3, ['#2f3338', '#4a4a4a']);
+        d.sp.step(dt);
+        trim(I, used, ['car_sub', 'fish']);
+      },
+    },
   };
 }
 
 export function moreScenes2(H) {
-  const { THREE, C, scene, VIG, vlabel, clamp01, smooth, look, card, base, mobile, DIORAMAS } = H;
+  const { THREE, C, scene, VIG, vlabel, clamp01, smooth, look, card, base, mobile, DIORAMAS, ll } = H;
   return {
     // a miniature that runs through the years by itself, with the year in big figures: m.clock = [[seconds, year], …]
     async clocked(m, vs) {
+      if (m.tall && innerHeight > innerWidth * 1.15) m = { ...m, path: m.path.map(k => m.tall[k[0]] || k) };   // upright phones: another framing
       const f = await base.mini(m, vs), d = DIORAMAS.find(q => q.id === m.dio), K = m.clock, yr = document.getElementById('yr'), ex = document.querySelector('#exhibit b');
-      let last = ''; const quiet = VIG.onClear;
-      VIG.onClear = () => { if (quiet) quiet(); C.skyYear(null); CLOCK[m.dio] = null; document.body.classList.remove('clocked'); if (last) { const s = String(Math.floor(C.ST.year)); if (yr.textContent === last) yr.textContent = s; if (ex && ex.textContent === last) ex.textContent = s; } };
+      if (m.far && VIG.ride) { const g0 = VIG.ride.get; VIG.ride.get = t => { const q = g0(t); if (q) q.far = Math.min(1.1, q.p.distanceTo(q.q) * 0.8); return q; }; }
+      let last = '', dark = false; const quiet = VIG.onClear; if (m.stopAt) { CLOCK.stopAt = null; CLOCK.stopT = null; }
+      VIG.onClear = () => { if (quiet) quiet(); if (m.stopAt) { if (CLOCK.stopAt != null || VIG.t > m.stopAt) { if (C.hush) C.hush(false); } CLOCK.stopAt = null; CLOCK.stopT = null; } C.skyYear(null); CLOCK[m.dio] = null; document.body.classList.remove('clocked'); if (last) { const s = String(Math.floor(C.ST.year)); if (yr.textContent === last) yr.textContent = s; if (ex && ex.textContent === last) ex.textContent = s; } };
       return t => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const u = clamp01((t - K[i][0]) / (K[i + 1][0] - K[i][0])), y = K[i][1] + (K[i + 1][1] - K[i][1]) * u; CLOCK[m.dio] = y; CLOCK.t = t;
-        const s = String(Math.floor(y)); if (s !== last && d && d.rise > 0.9) { last = s; yr.textContent = s; if (ex) ex.textContent = s; document.body.classList.add('clocked'); } if (d && d.rise > 0.5) C.skyYear(y); if (m.fogAt) { let v = m.fogAt[0][1]; for (const [ft, fv] of m.fogAt) if (t >= ft) v = fv; look.setFog(v); } f(t); };
+        const s = String(Math.floor(y)); if (s !== last && d && d.rise > 0.9) { last = s; yr.textContent = s; if (ex) ex.textContent = s; document.body.classList.add('clocked'); } if (d && d.rise > 0.5) C.skyYear(y); if (m.fogAt) { let v = m.fogAt[0][1]; for (const [ft, fv] of m.fogAt) if (t >= ft) v = fv; look.setFog(v); }
+        if (m.stopAt) { CLOCK.stopT = m.stopAt; if (t >= m.stopAt && t < m.goAt) { if (CLOCK.stopAt == null) { CLOCK.stopAt = performance.now(); if (C.hush) C.hush(true); } } else CLOCK.stopAt = null; }   // everything holds still, and the music with it
+        if (m.nightAt && t >= m.nightAt && !dark) { dark = true; look.goTo(2, 3.2); look.L.lampK = 0.3; }
+        f(t); };
+    },
+    async whales(m, vs) { const f = await base.mini(m, vs); CLOCK.whale = 0; VIG.onClear = () => { CLOCK.whale = null; }; return t => { CLOCK.whale = t; f(t); }; },
+    // October 29, 2012: the lights of lower Manhattan go out, then the harbor comes down the subway stairs
+    async sandy(m, vs) {
+      const d = DIORAMAS.find(q => q.id === m.dio), A = d.rot * Math.PI / 180, k = d.k / 1000, at = (lon, lat, h) => { const [x, y] = ll(lon, lat), dx = (x - d.xy[0]) / k, dy = (y - d.xy[1]) / k; return [dx * Math.cos(A) + dy * Math.sin(A), dy * Math.cos(A) - dx * Math.sin(A), h / k]; };
+      const far = [[2.2, [-73.9560, 40.7000, 1.9], [-73.9900, 40.7330, 0.1]], [7, [-73.9620, 40.7030, 1.35], [-73.9880, 40.7320, 0.15]], [13, [-73.9800, 40.6960, 1.5], [-73.9950, 40.7300, 0.1]], [16, [-74.0020, 40.6990, 0.8], [-74.0110, 40.7060, 0.05]]].map(([t, a, b]) => [t, ...at(...a), ...at(...b)]);
+      const f = await base.mini({ ...m, path: [...far, ...m.path] }, vs), L = m.marks.map(q => [vlabel(q[0], q[6] || 'dio'), q]);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(150,235,255,.8)'); gr.addColorStop(1, 'rgba(60,160,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), [fx, fy] = ll(-73.9737, 40.7275); fl.position.set(fx, 0.06, -fy); scene.add(fl); VIG.objs.push(fl);
+      const g0 = VIG.ride && VIG.ride.get; if (g0) VIG.ride.get = t => { const q = g0(t); if (q && t < 18) q.far = q.p.distanceTo(q.q) * (t < 15 ? 1 : 0.5); return q; };   // keep the haze in step with the distance
+      CLOCK.southferry = 2012.82; CLOCK.water = 0; VIG.onClear = () => { CLOCK.southferry = null; CLOCK.water = null; look.blackout(null); };
+      return t => {
+        const F = 7.6, b = t > F && t < F + 1.5 ? (0.55 + 0.45 * Math.sin(t * 46)) * (1 - (t - F) / 1.5) + (t < F + 0.25 ? 0.6 : 0) : 0; fl.visible = b > 0; fl.scale.setScalar(0.3 + 1.7 * b); fl.material.opacity = Math.min(1, b);
+        look.blackout(t > F + 0.5 && (t < 18.4 || CLOCK.water > 0.62) ? [clamp01((t - F - 0.5) / 2.6), 0, 0, 2] : null);
+        CLOCK.water = smooth(17.4, 31, t); for (const [l, q] of L) { const [x, y] = ll(q[1], q[2]); l.x = x; l.y = y; l.h = q[3]; l.show = t > q[4] && t < q[5]; }
+        f(t);
+      };
     },
   };
 }

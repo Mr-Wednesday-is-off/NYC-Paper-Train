@@ -255,3 +255,80 @@ MOMENTS.push(
     path: [[2.2, 20, -170, 50, 6, 0, 18], [6, 52, -62, 16, 60, -10, 8], [9.4, 46, -44, 9, 66, -12, 6], [13, 4, -56, 7, 0, 0, 7], [18, -20, -62, 10, 0, 6, 10], [22, 10, -84, 16, 30, 0, 14], [26, 40, -92, 20, 58, -10, 14], [30, 30, -100, 26, 50, -8, 20], [35.5, 8, -190, 60, 4, 0, 40]],
     caps: [['The Palace, 1913', 58, -30, 28, 3.6, 9], ['Father Duffy, 1937', 0, -9, 9, 10, 12.4], ['Tickets for half price, 1973', 0, -1, 10, 12.9, 15.6], ['The red steps, 2008', 0, 8, 11, 18.8, 22], ['January to April 2022: going up', 58, -30, 36, 23.4, 29.6]] },
 );
+
+// ---------------- the World Trade Center, South Ferry, the whales, the reef ----------------
+DIORAMAS.push(
+  // origin at the Sphere, X uptown, seen from Church Street; true size
+  { id: 'wtc', model: 'dio_wtc', xy: [-2.797, 0.688], rot: 61, k: 1, base: 0.026, stand: false, years: [1973.3, 2100], spot: 'wtc', labelDist: 2, clear: 1.01, front: 0.62, back: 0, wide: [0.14, 0.02],
+    phases: [['tw_', 0, 2001.693], ['u1_', 0, 2001.693, 2018.68], ['ua_', 0, 2001.693, 2003.9], ['pi_', 2001.693, 2011.69], ['me_', 2011.69, 9999]],
+    lanes: [[-88, 26, '', 0.02, -122, 122], [-60, 24, '', 0.02, -22, 122], [-28, 20, '', 0.02, -24, 122], [-6, 26, '', 0.02, -122, 122], [18, 18, '', 0.02, -122, 24], [82, 14, '', 0.02, -122, 122], [-90.4, 16, 'still', -6.8, -84, 84, 1973, 2001.692], [-90.4, 16, 'still', -6.8, -84, 84, 2018.68, 9999], [-90, 18, 'still', -20.2, -104, 104, 1973, 2001.692], [-90, 18, 'still', -20.2, -104, 104, 2003.9, 9999]],
+    tags: [['South Tower', -63, -44, 430, 1973, 2001.692], ['North Tower', 63, 44, 480, 1973, 2001.692], ['The Sphere', 0, 0, 14, 1973, 2001.692], ['The empty ground', -63, -44, 10, 2001.693, 2011.69], ['The memorial, 2011', -63, -44, 12, 2011.69, 2100], ['The 1 train', -104, -100, -3], ['PATH trains to New Jersey', 96, -100, -15]] },
+  // origin in front of the ferry terminal, X toward the west, the harbor at the back
+  { id: 'southferry', model: 'dio_southferry', xy: [-2.79, -0.352], rot: 160, k: 1.2, base: 0.0324, stand: false, years: [1905.52, 2100], spot: 'southferry', labelDist: 1.8, clear: 1.03, front: 0.4, back: 0.04, wide: [0.05, 0.05],
+    phases: [['ne_', 2009.2, 9999], ['nl_', 2009.2, 9999], ['f0_', 0, 1991.7], ['f1_', 2005.1, 9999]],
+    lanes: [[-7, 26, '', 0.02, -66, 66], [1, 22, '', 0.02, -66, 66], [-22, 16, '', 0.02, -20, 20], [-24.4, 20, 'still', -24.35, -64, 64, 2009.2, 2012.8], [-24.4, 20, 'still', -24.35, -64, 64, 2017.5, 9999]],
+    tags: [['The old loop, 1905', -40, -20, -4], ['The new station, 2009', 30, -30, -15, 2009.2, 2100], ['To the Staten Island Ferry', 0, 4, 29]] },
+  // origin in the sea off Beach 116th Street, X toward the east, the beach at the back
+  { id: 'whale', model: 'dio_whale', xy: [11.76, -15.45], rot: 20, k: 1.35, base: 0.0324, stand: false, years: [2010.5, 2100], spot: 'whale', labelDist: 1.9, clear: 1.03,
+    tags: [['Humpback whale', 14, -13, 9], ['Menhaden', -58, -18, -3], ['Rockaway Beach and the A train', 40, 66, 28]] },
+  // the reef is really far to the south; the block of sea stands at the edge of the map
+  { id: 'reef', model: 'dio_reef', xy: [4.2, -19.1], rot: 10, k: 1.35, base: 0.0405, stand: false, years: [2001.6, 2100], spot: 'reef', labelDist: 2, clear: 1.03,
+    phases: [['gr_', 2002.6, 9999], ['ss_', 2008.6, 9999]],
+    tags: [['Redbirds, retired from the numbered lines', -30, -14, -17], ['The barge', 0, 13, 9, 2001.6, 2003.9], ['The barge', 0, 13, 9, 2008.2, 2010.31], ['Stainless steel cars: these fell apart', 66, -10, -18, 2008.6, 2100]] },
+);
+
+Object.assign(SPOTS, {
+  wtc: { title: 'The World Trade Center', lon: -74.0131, lat: 40.7113, body: [
+    'Before 1966 this was Radio Row, blocks of small electronics stores. The stores were forced out, and by 1973 two towers of 110 floors stood here, for a short time the tallest buildings in the world. PATH trains to New Jersey ran deep underneath, and the subway ran above them.',
+    'On the morning of September 11, 2001, a bright, clear Tuesday, terrorists crashed two hijacked airplanes into the towers. The first hit at 8:46. The South Tower fell at 9:59, the North Tower at 10:28. More than 2,600 people were killed here, and 2,977 in New York, Washington and Pennsylvania together. They came from more than 90 countries. 343 of them were firefighters.',
+    'Most of the people below the places where the planes hit got out. Train crews helped. At 8:55 a PATH train from Newark stopped only to pick people up. At 9:10 an empty train came back for the last dozen people in the station. The station was destroyed soon after. In 2003 the first train into the new one was that same train.',
+    'The 1 line was buried under the buildings. Trains ran through again in September 2002, but without stopping. The Cortlandt Street station opened again on September 8, 2018, seventeen years later.',
+    'The memorial opened on September 11, 2011. Two pools fill the footprints of the towers, with the names of the dead cut into bronze around the edges. Every September 11, two beams made of 88 searchlights shine into the sky. When too many birds get caught in the light, the beams are turned off for twenty minutes so the birds can fly on.',
+    'About the miniature: it is the true size of the towers. The trains have been moved toward you so that you can see them. The low buildings around the plaza are left out, and the beams really stand a few blocks to the south.'],
+    views: [{ ll: [-74.0129, 40.7112], dist: 1.35, elev: 11, azim: 119, label: 'See it in 1995', year: [1973.4, 2001.6, 1995.5] }, { ll: [-74.0129, 40.7112], dist: 0.55, elev: 26, azim: 119, label: 'See the memorial', year: [2011.7, 2027, 2020.5] }],
+    timeline: [[1966, 'Radio Row is cleared'], [1973, 'The Twin Towers'], [2001, 'September 11'], [2002, 'The 1 train runs again'], [2003, 'PATH comes back'], [2011, 'The memorial'], [2018, 'Cortlandt Street opens again']] },
+  southferry: { title: 'South Ferry and Hurricane Sandy', lon: -74.0131, lat: 40.7016, body: [
+    'The first South Ferry station, from 1905, was built on a loop so tight that there were big gaps between the train and the platform. Metal plates slid out to fill them. Only the first five cars of a train could open their doors.',
+    'On March 16, 2009, a new station opened deep below it. It cost $530 million and could take a whole train.',
+    'Three and a half years later, on October 29, 2012, Hurricane Sandy pushed the harbor into the city. The water at the Battery stood more than 14 feet above low tide, higher than ever measured. It poured down the stairs and filled the new station, 80 feet deep. Eight subway tunnels under the rivers flooded too.',
+    'Just before 8:30 that night, there was a blue-green flash at the power plant on East 14th Street. Manhattan below 39th Street went dark, and most of it stayed dark for days, until the evening of November 3.',
+    'Sandy killed 43 people in New York City, most of them on Staten Island. In Breezy Point a fire in the flooded streets destroyed more than 100 homes.',
+    'The old loop station was put back to work in April 2013. The new one was repaired for $345 million and opened again on June 27, 2017.',
+    'About the miniature: the two stations have been straightened a little and moved in front of the ferry terminal.'],
+    views: [{ ll: [-74.0131, 40.7017], dist: 0.42, elev: 8, azim: 20, label: 'See the two stations', year: [2009.3, 2012.8, 2010.5] }, { ll: [-74.0131, 40.7017], dist: 0.42, elev: 8, azim: 20, label: 'See the station under water', year: [2012.83, 2012.86, 2012.84] }],
+    timeline: [[1905, 'The loop'], [2009, 'The new station'], [2012, 'Sandy'], [2013, 'The loop comes back'], [2017, 'The new station, again']] },
+  whale: { title: 'The whales came back', lon: -73.8405, lat: 40.5655, body: [
+    'You can take the A train to see a whale. Get off at Rockaway Beach in summer, look at the water, and wait.',
+    'For most of the 20th century there was not much to see. The harbor was full of sewage and factory waste, and whales had been hunted almost to nothing. Laws in the 1970s changed that. The water got cleaner, and tiny plants and animals came back. They fed the menhaden, small oily fish that swim in huge schools. Humpback whales love menhaden.',
+    'In 2011 the volunteers of Gotham Whale recorded five humpbacks around New York City. In 2018 there were 272 sightings.',
+    'It is not only good news. This is one of the busiest ports in the country, and ships hit whales. Many of the dead whales that scientists examine have been struck by a ship or caught in fishing gear.',
+    'About the miniature: whales do not jump on a schedule. Everything here is squeezed close together.'],
+    views: [{ ll: [-73.8405, 40.5662], dist: 0.44, elev: 10, azim: 160, label: 'Watch the whales', year: [2010.6, 2027, 2018.6] }],
+    timeline: [[1972, 'The Clean Water Act'], [2011, 'Five humpbacks'], [2018, '272 sightings']] },
+  reef: { title: 'Where old subway cars go to live', lon: -73.9302, lat: 40.5329, body: [
+    'What do you do with 2,580 worn-out subway cars? From 2001 to 2010 New York put them on barges and pushed them into the Atlantic Ocean, so that fish could move in.',
+    'First the cars were cleaned and stripped down to the shell. The first ones were Redbirds, the dark red cars of the numbered lines. 1,269 of them went down between 2001 and 2003. They are made of strong carbon steel, and they work. Mussels, sponges and corals grow on them, and sea bass and flounder live inside. Off Delaware, one study found 400 times more food on each square foot of the reef than on bare sand.',
+    'Then came 1,311 stainless steel cars, from 2008 to 2010. These were a mistake in some places. New Jersey sank 48 of them off Atlantic City in April 2008. Within months, 46 had fallen apart. New Jersey stopped, and in 2010 the whole program ended.',
+    'It saved the city about $30 million. So was it recycling, or was it dumping? It depends a lot on which cars you look at.',
+    'About the miniature: this block of sea is on the wrong part of the map. The real reefs are farther south, off New Jersey, Delaware, Maryland, Virginia, South Carolina and Georgia. The most famous one, Redbird Reef, is 16 miles off the coast of Delaware, under 80 feet of water.'],
+    views: [{ ll: [-73.93, 40.5335], dist: 0.46, elev: 7, azim: 170, label: 'See the first cars go down', year: [2001.7, 2003.8, 2002.6] }, { ll: [-73.93, 40.5335], dist: 0.46, elev: 7, azim: 170, label: 'See the reef today', year: [2010.4, 2027, 2020.5] }],
+    timeline: [[2001, 'The first Redbirds'], [2003, '1,269 cars'], [2008, 'Stainless steel cars'], [2010, 'The program ends']] },
+});
+
+MOMENTS.push(
+  { t: 2001.6922, id: 'sept11', vig: 'clocked', dio: 'wtc', boro: ['manhattan'], title: 'A blue Tuesday morning', text: 'September 11, 2001, a quarter to nine. The sky is bright blue. People come up from the trains and buy their coffee. We stop the clock here. A minute later the first plane hits. By 10:28 both towers are gone, and 2,977 people have been killed here, in Washington and in Pennsylvania. 343 of them are firefighters, who went up while everyone else was coming down. Every September, two beams of light stand in the dark.', ll: [-74.0129, 40.7112], dist: 1.0, elev: 14, azim: 119, light: 'day', blue: 1, far: true, noTags: true, quiet: true, hold: 44, tall: { 35: [35, 0, -260, 62, -4, 0, 10], 39: [39, 0, -480, 110, 0, 0, 60], 43.4: [43.4, 0, -760, 170, 0, 0, 110] }, stopAt: 15, goAt: 26, nightAt: 25.4,
+    clock: [[0, 2001.6921], [28.2, 2001.6925], [28.4, 2011.7], [44, 2026.7], [80, 2026.7]],
+    path: [[2.2, 40, -560, 170, 0, 0, 170], [6, 24, -150, 5, 4, -40, -5], [9.5, 4, -99, 3.2, 2, 0, 9], [13, 2, -80, 2.4, 2, 0, 8], [18, -2, -61, 2.2, 6, 0, 10], [21, -2, -58, 2.2, 8, 6, 80], [25.6, -3, -60, 2.6, 2, 10, 260], [28.6, -4, -86, 14, 0, 10, 330], [32, -8, -152, 40, -62, -40, -14], [35, -14, -240, 62, -70, -10, 24], [39, -20, -430, 110, -84, 0, 130], [43.4, -30, -680, 170, -120, 0, 220]],
+    caps: [['Coming up from the trains', 14, -88, 4, 5.4, 9.4], ['8:45 a.m.', 0, 0, 15, 9.8, 14.8], ['We stop the clock here', 0, 0, 15, 15.4, 22], ['Every September 11', 0, 0, 60, 32, 42]] },
+  { t: 2012.826, id: 'sandy', vig: 'sandy', dio: 'southferry', boro: ['manhattan'], title: 'The night the lights went out', text: 'October 29, 2012. Hurricane Sandy pushes the ocean into New York Harbor. Just before 8:30 at night there is a flash at the power plant on 14th Street, and Manhattan goes dark below 39th Street. At the bottom of the island the water comes over the sea wall, down the stairs, and into a subway station that is only three years old. It fills to the ceiling. Most of the lights stay off for days.', ll: [-73.9950, 40.7200], dist: 5.2, elev: 22, azim: 118, light: 'night', rain: 0.75, noTags: true, quiet: true, hold: 37,
+    marks: [['A flash on 14th Street', -73.9737, 40.7275, 0.32, 7.8, 11], ['Dark below 39th Street', -73.9930, 40.7230, 0.42, 11.4, 15.4, 'big'], ['Midtown still has power', -73.9800, 40.7570, 0.62, 11.8, 15.4]],
+    path: [[19.4, 14, -124, 8, -8, -20, -14], [23, -30, -72, -3, -43, -24, -11], [27, -8, -78, -11, -16, -24, -21], [31, 18, -86, -8, 2, -20, -19], [36.4, 10, -190, 36, -24, 0, -14]],
+    caps: [['The harbor comes down the stairs', -34, -28, 3, 20.4, 25], ['The new station: 80 feet of water', 6, -32, -14.6, 25.6, 32]] },
+  { t: 2018.6, id: 'whales', vig: 'whales', dio: 'whale', boro: ['queens'], title: 'Take the A train to the whales', text: 'In 2011, whale watchers counted five humpback whales around New York City. In 2018 they saw whales 272 times. The water is cleaner now. Clean water brings back the menhaden, small silver fish that swim in giant schools, and the whales come to eat them. You can sometimes see them from the beach at the end of the A train. The big danger is ships.', ll: [-73.8405, 40.5662], dist: 0.44, elev: 9, azim: 160, light: 'day', noTags: true, quiet: true, hold: 30,
+    path: [[2.2, 10, -150, 26, 0, 0, 0], [6, 34, -62, -5, 16, -12, -7], [8.6, 40, -56, 4, 16, -12, 2], [12, 30, -58, 6, 10, -12, 1], [16, -40, -58, -4, -30, 0, -4], [20, -14, -58, -8, 10, -12, -6], [23.8, 2, -62, 4, 14, -12, 2], [29.4, 20, -150, 34, 0, 10, 0]],
+    caps: [['Menhaden', 18, -13, -1.6, 4.4, 7.4], ['Lunch', 14, -13, 10, 8.4, 11], ['A mother and her calf', -30, 11, 3, 14, 18.6]] },
+  { t: 2001.645, id: 'reef', vig: 'clocked', dio: 'reef', title: 'The last stop of the Redbirds', text: 'These dark red cars carried people on the numbered lines for about 40 years. Now they are scrubbed, stripped and pushed into the Atlantic, off Delaware and other states, for fish to live in. It works: mussels, sponges and sea bass move in. Later the city sinks stainless steel cars as well. Off New Jersey, 46 of the first 48 fall apart within months. In 2010 the program ends.', ll: [-73.93, 40.5335], dist: 0.46, elev: 7, azim: 170, light: 'day', noTags: true, quiet: true, hold: 35,
+    clock: [[0, 2001.65], [16, 2002.4], [17, 2004], [23.6, 2007.6], [24.2, 2008.7], [28, 2010.2], [60, 2024]],
+    path: [[2.2, 20, -170, 24, 0, 0, -6], [6, 40, -50, 14, 8, 10, 1], [9.4, 34, -60, 2, 10, -4, -3], [13.6, 36, -68, -14, 10, -22, -18], [18, -14, -66, -16, -34, -14, -20], [22.4, -44, -56, -17, -30, -14, -20], [27, 44, -58, -14, 64, -8, -22], [30, 20, -64, -12, 0, -14, -19], [34.4, 10, -160, 14, 0, 0, -8]],
+    caps: [['2,580 cars in ten years', -10, 13, 7, 4, 8], ['New neighbors', -34, -14, -16, 18, 23], ['Stainless steel: gone in months', 66, -8, -18, 25, 29]] },
+);

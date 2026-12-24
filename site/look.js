@@ -28,6 +28,8 @@ const LIGHTS = [
   [1965, 0.38, 1.0, 0.80, 0.55, 1.15], [1980, 0.40, 1.0, 0.72, 0.40, 1.2], [2010, 0.42, 1.0, 0.76, 0.46, 1.25], [2020, 0.42, 1.0, 0.86, 0.66, 1.25],
 ];
 
+// Manhattan below 39th Street, which lost its power on October 29, 2012: a few blocks at a time as uPowR.x goes from 0 to 1
+const LOWER = `float lowerM(vec2 p){ vec2 c=floor(p*1.55+.37); float o=fract(sin(dot(c,vec2(12.99,78.23)))*4375.85); return 1.-smoothstep(-.03,.05,min(min(min(min(min(min(dot(p,vec2(-0.4378,-0.8991))-(-4.5405),dot(p,vec2(-0.9989,0.0460))-(-0.6293)),dot(p,vec2(-0.9944,0.1054))-(-0.4810)),dot(p,vec2(-0.3555,0.9347))-(0.3756)),dot(p,vec2(0.9153,0.4028))-(-2.9934)),dot(p,vec2(0.9791,-0.2036))-(-3.4132)),dot(p,vec2(0.9467,-0.3222))-(-3.8150)))*step(o*.96+.02,uPowR.x); }`;
 export function createLook({ renderer, scene, camera, controls, ST, MOBILE, W, H }) {
   // ---------- shared uniforms ----------
   const noiseTex = makeNoise();
@@ -57,7 +59,8 @@ export function createLook({ renderer, scene, camera, controls, ST, MOBILE, W, H
 
   // ---------- GLSL shared by the terrain, buildings, models and lines ----------
   const head = `uniform float uFall,uRain,uNight,uSnow,uTime,uDist,uLit,uLampI,uCloudA,uWaterQ; uniform vec3 uSunD,uSunC,uSkyC,uLampC; uniform vec4 uPowR; uniform vec2 uCloudO; uniform sampler2D uNoise;
-float powerAt(vec2 p){ return uPowR.w>.5 ? smoothstep(uPowR.z-1.6,uPowR.z+1.6,distance(p,uPowR.xy)) : 1.; }
+${LOWER}
+float powerAt(vec2 p){ return uPowR.w>1.5 ? lowerM(p) : uPowR.w>.5 ? smoothstep(uPowR.z-1.6,uPowR.z+1.6,distance(p,uPowR.xy)) : 1.; }
 float cloudShade(vec2 p){ return 1.-.26*uCloudA*smoothstep(.5,.74,texture2D(uNoise,p*.011+uCloudO).b); }
 float h12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 // windows too small to draw one by one: light them in groups that grow with distance, so a far tower sparkles instead of glowing like a lamp
@@ -151,14 +154,14 @@ outgoingLight+=cityGlow;`,
   // haze for the hand-written line shaders
   const lineFog = { u: { uFogCol: U.uFogCol, uFogR: U.uFogR, uNight: U.uNight, uPowR: U.uPowR, uSnow: U.uSnow },
     vHead: 'varying float vFogZ;', v: 'vFogZ=-(modelViewMatrix*vec4(p,1.)).z;',
-    fHead: 'uniform vec3 uFogCol; uniform vec2 uFogR; uniform float uNight; uniform vec4 uPowR; varying float vFogZ; float powL(vec2 p){ return uPowR.w>.5 ? smoothstep(uPowR.z-1.6,uPowR.z+1.6,distance(p,uPowR.xy)) : 1.; }',
+    fHead: 'uniform vec3 uFogCol; uniform vec2 uFogR; uniform float uNight; uniform vec4 uPowR; varying float vFogZ; ' + LOWER + ' float powL(vec2 p){ return uPowR.w>1.5 ? lowerM(p) : uPowR.w>.5 ? smoothstep(uPowR.z-1.6,uPowR.z+1.6,distance(p,uPowR.xy)) : 1.; }',
     // colours in these shaders are written as display values: make them linear, add haze, then let three.js encode
     f: `gl_FragColor.rgb=pow(max(gl_FragColor.rgb,0.),vec3(2.2)); gl_FragColor.rgb=mix(gl_FragColor.rgb,uFogCol,smoothstep(uFogR.x,uFogR.y,vFogZ));\n#include <colorspace_fragment>` };
 
   // ---------- lights ----------
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9d988f, 1.35); scene.add(hemi);
   scene.fog = new THREE.Fog(0xd9d5cc, 60, 600);
-  const L = { h: 0, from: 0, to: 0, t: 1, dur: 1, mode: 'day', override: null, drift: 0, snow: 0, snowTo: 0, storm: 0, stormTo: 0, rain: 0, rainTo: 0, fog: 0, fogTo: 0, fall: 0, fallTo: 0, near: 0, moveUntil: 0, dirty: true, lastH: -1, sun: null, sunDir: new THREE.Vector3(-38, 50, 21).normalize(), quality: 'high', clouds: true };
+  const L = { h: 0, from: 0, to: 0, t: 1, dur: 1, mode: 'day', override: null, drift: 0, snow: 0, snowTo: 0, storm: 0, stormTo: 0, rain: 0, rainTo: 0, fog: 0, fogTo: 0, fall: 0, fallTo: 0, blue: 0, blueTo: 0, near: 0, moveUntil: 0, dirty: true, lastH: -1, sun: null, sunDir: new THREE.Vector3(-38, 50, 21).normalize(), quality: 'high', clouds: true };
   const HR = { day: 0, gold: 1, dusk: 1.34, night: 2 };
   const css = document.documentElement.style, hex = c => '#' + c.getHexString();
   const cA = new THREE.Color(), cSun = new THREE.Color(), fogC = new THREE.Color(), WHITE = new THREE.Color(0xe4e8ee), GREY = new THREE.Color(0x8b93a3);
@@ -172,6 +175,7 @@ outgoingLight+=cityGlow;`,
   function setFall(on) { L.fallTo = on ? 1 : 0; }
   // a moment can borrow the light (and the weather) and gives them back when it ends
   function borrow(o) {
+    L.blueTo = (o && o.blue) || 0;
     if (o) { if (!L.override) L.saved = { snow: L.snowTo, storm: L.stormTo, rain: L.rainTo, fog: L.fogTo, fall: L.fallTo }; L.override = o; if (o.light) goTo(HR[o.light], o.dur ?? 3); if (o.snow != null || o.rain != null || o.fog != null || o.fall != null) { setSnow(o.snow, o.storm); setRain(o.rain); setFog(o.fog); setFall(o.fall); } }
     else if (L.override) { L.override = null; U.uPowR.value.w = 0; setSnow(L.saved.snow, L.saved.storm); setRain(L.saved.rain); setFog(L.saved.fog); setFall(L.saved.fall); if (L.mode !== 'drift') goTo(HR[L.mode], 2.2); }
   }
@@ -187,8 +191,9 @@ outgoingLight+=cityGlow;`,
     mixHex(a.sky, b.sky, k, hemi.color); mixHex(a.gnd, b.gnd, k, hemi.groundColor); hemi.intensity = lerp(a.hemi, b.hemi, k) * (1 + 0.12 * s + 0.75 * st + 0.42 * rn + 0.3 * fg); if (rn > 0) { hemi.color.lerp(cA.setHex(0xa3bad4).multiplyScalar(1 - night * 0.75), 0.8 * rn); hemi.groundColor.lerp(cA.setHex(0x6c7683).multiplyScalar(1 - night * 0.75), 0.7 * rn); }
     mixHex(a.refl, b.refl, k, U.uSkyC.value);
     mixHex(a.fog, b.fog, k, fogC); if (s > 0) fogC.lerp(cA.copy(WHITE).lerp(GREY, st * 0.12).multiplyScalar(1 - night * 0.86), 0.55 * s + 0.3 * st); if (rn > 0) fogC.lerp(cA.setHex(0x9aa5b1).multiplyScalar(1 - night * 0.88), 0.7 * rn); if (fg > 0) fogC.lerp(cA.setHex(0xe3e6e6).multiplyScalar(1 - night * 0.86), 0.5 * fg * (1 - 0.6 * clamp01(1 - Math.abs(h - 1) * 2)));
+    const bl = L.blue * (1 - night); if (bl > 0) fogC.lerp(cA.setHex(0xb4d3ea), bl);   // a clear blue sky, for one morning
     scene.fog.color.copy(fogC); U.uFogCol.value.copy(fogC);
-    for (let j = 0; j < 3; j++) { mixHex(a.bg[j], b.bg[j], k, cA); if (s > 0) cA.lerp(fogC, (0.35 + 0.3 * st) * s); if (rn > 0) cA.lerp(fogC, 0.62 * rn); if (fg > 0) cA.lerp(fogC, 0.75 * fg); css.setProperty('--bg' + j, hex(cA)); }
+    for (let j = 0; j < 3; j++) { mixHex(a.bg[j], b.bg[j], k, cA); if (s > 0) cA.lerp(fogC, (0.35 + 0.3 * st) * s); if (rn > 0) cA.lerp(fogC, 0.62 * rn); if (fg > 0) cA.lerp(fogC, 0.75 * fg); if (bl > 0) cA.lerp(new THREE.Color([0x4f95d6, 0x7fb6e4, 0xb4d3ea][j]), bl); css.setProperty('--bg' + j, hex(cA)); }
     document.body.classList.toggle('dark', night > 0.45); L.night = night;
     U.uCloudA.value = (1 - night) * (1 - st) * (L.clouds ? 1 : 0);
     if (onSun) onSun(L.sunDir);
@@ -402,7 +407,7 @@ void main(){ vec4 c=texture2D(t,vUv);
       L.drift += dt; const c = L.drift % 120, h = c < 40 ? 0 : c < 62 ? 2 * smooth(40, 62, c) : c < 98 ? 2 : 2 * (1 - smooth(98, 118, c)); L.h = L.h + (h - L.h) * Math.min(1, dt * 1.5); L.dirty = true;
     } else if (L.t < 1) { L.t = Math.min(1, L.t + dt / L.dur); const e = L.t * L.t * (3 - 2 * L.t); L.h = L.from + (L.to - L.from) * e; L.dirty = true; }
     const ap = (k, to, r) => { const v = L[k]; if (v === to) return; const n = Math.abs(to - v) < 0.004 ? to : v + (to - v) * Math.min(1, dt * r); L[k] = n; L.dirty = true; };
-    ap('snow', L.snowTo, L.stormTo ? 0.5 : 0.8); ap('storm', L.stormTo, 1.2); ap('rain', L.rainTo, 0.9); ap('fog', L.fogTo, 0.7); ap('fall', L.fallTo, 1.1); U.uFall.value = L.fall;
+    ap('blue', L.blueTo, 0.6); ap('snow', L.snowTo, L.stormTo ? 0.5 : 0.8); ap('storm', L.stormTo, 1.2); ap('rain', L.rainTo, 0.9); ap('fog', L.fogTo, 0.7); ap('fall', L.fallTo, 1.1); U.uFall.value = L.fall;
     U.uSnow.value = L.snow;
     const lt = table(LIGHTS, ST.year); U.uLit.value = lt[0]; U.uLampC.value.setRGB(lt[1], lt[2], lt[3]); U.uLampI.value = lt[4] * (L.lampK ?? 1);
     if (L.dirty) { applyHour(L.h); L.dirty = false; L.moved = true; } else L.moved = false;
@@ -415,7 +420,7 @@ void main(){ vec4 c=texture2D(t,vUv);
     if (streets) { const a = 1 - smooth(3.6, 6.5, dist); streets.visible = a > 0.02 && ST.layers.grid !== false && ST.year > 1811 && !ST.flat; stU.uYear.value = ST.year; stU.uStA.value = a; }
     if (traffic) { traffic.visible = L.night > 0.05 && ST.layers.trains !== false && ST.year > 1903 && !ST.flat; trU.uYear.value = ST.year; trU.uWidth.value = Math.max(0.03, Math.min(0.5, dist * 0.0062)); }
   }
-  function blackout(c) { if (!c) { U.uPowR.value.w = 0; return; } U.uPowR.value.set(c[0], c[1], c[2], 1); }
+  function blackout(c) { if (!c) { U.uPowR.value.w = 0; return; } U.uPowR.value.set(c[0], c[1], c[2], c[3] ?? 1); }
 
   return { U, L, head, terrain, patch, lineFog, bindSun, setLight, setSnow, setRain, setFog, setFall, borrow, blackout, setTraffic, setStreets, groundTraffic, setMask: u => { maskU = u; }, update, render, applyNow: () => { applyHour(L.h); }, goTo,
     setQuality(q) { if (q === L.quality) return; L.quality = q; if (RT) { RT.depthTexture.dispose(); RT.dispose(); [...B, ...AO, HB].forEach(b => b && b.dispose()); RT = null; } }, setClouds(v) { L.clouds = v; L.dirty = true; }, bg: () => css.getPropertyValue('--bg1') || '#c9c5bd' };

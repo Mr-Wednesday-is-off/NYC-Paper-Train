@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from './vendor/utils/BufferGeometryUtils.js';
-import { moreScenes, moreMiniatures } from './scenes.js';
+import { moreScenes, moreMiniatures, CLOCK } from './scenes.js';
 import { moreScenes2, moreMiniatures2 } from './scenes2.js';
 
 const COLORS = {
@@ -112,6 +112,12 @@ export function initLife(C) {
     }));
     return mergedCache.get(name);
   }
+  // after about 1962 people stop wearing hats: the same little person with the hat pressed into a head of hair
+  let bareP = null; const bare = () => bareP || (bareP = merged('person').then(g0 => {
+    const g = g0.clone(), p = g.attributes.position, c = g.attributes.color, h = new THREE.Color(COLORS.hat ?? 0x1f1c1a);
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.64 && Math.abs(c.getX(i) - h.r) + Math.abs(c.getY(i) - h.g) + Math.abs(c.getZ(i) - h.b) < 0.02) { const r = Math.hypot(p.getX(i), p.getZ(i)), k = r > 0.16 ? 0.138 / r : 1; p.setXYZ(i, p.getX(i) * k, 1.6 + (p.getY(i) - 1.66) * 0.62, p.getZ(i) * k); }
+    return g;
+  }));
   const tintChunk = `#if defined( USE_COLOR_ALPHA )
   vColor = vec4( color.xyz, 1.0 );
   #ifdef USE_INSTANCING_COLOR
@@ -1191,7 +1197,8 @@ export function initLife(C) {
     for (const [yy, n, mode, h = 0.16, xa = -50, xb = 50, y0 = -1e9, y1 = 1e9] of d.lanes || [])
       for (let i = 0; i < n; i++) { const still = /still/.test(mode); d.walkers.push({ y: yy, sp: still ? 0 : (r() > 0.5 ? 1 : -1) * (0.9 + r() * 0.6), ph: r() * 100, still, arc: /arc/.test(mode), h, xa, xb, y0, y1, face: r() * 6.283 }); }
     const fx = DIO_FX[d.fx || d.id] || { need: [], update() {} };
-    Promise.all([load(d.model), merged('person'), ...fx.need.map(([n]) => merged(n))]).then(([root, pg, ...gs]) => {
+    Promise.all([load(d.model), merged('person'), bare(), ...fx.need.map(([n]) => merged(n))]).then(([root, pg, pb, ...gs]) => {
+      d.hat = [pg, pb];
       root = dressDio(root.clone(true));
       const box = new THREE.Box3().setFromObject(root), k = d.k / 1000;
       const sx = (box.max.x - box.min.x) * k, sz = (box.max.z - box.min.z) * k, ox = (box.max.x + box.min.x) / 2, oz = (box.max.z + box.min.z) / 2;
@@ -1205,7 +1212,7 @@ export function initLife(C) {
         ped.position.set(ox * k, d.base / 2, oz * k); ped.castShadow = ped.receiveShadow = true; g.add(ped);
       }
       root.scale.setScalar(k); root.position.y = d.base; g.add(root);
-      const pm = new THREE.InstancedMesh(pg, dioTint, Math.max(1, d.walkers.length)); pm.castShadow = true; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(pm.count * 3), 3); pm.frustumCulled = false; root.add(pm);
+      const pm = new THREE.InstancedMesh(pg, dioTint, Math.max(1, d.walkers.length)); pm.castShadow = true; pm.visible = d.walkers.length > 0; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(pm.count * 3), 3); pm.frustumCulled = false; root.add(pm);
       fx.need.forEach(([n, cnt], i) => {
         const m = new THREE.InstancedMesh(gs[i], dioTint, cnt); m.castShadow = true; m.frustumCulled = false;
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 3).fill(1), 3);
@@ -1245,9 +1252,10 @@ export function initLife(C) {
       const wd = d.wide || [0, 0], we = (wd[0] - wd[1]) / 2, wh = (wd[0] + wd[1]) / 2;
       mask = { cx: cx + Math.sin(ra) * fr - Math.cos(ra) * we, cy: cy - Math.cos(ra) * fr - Math.sin(ra) * we, rot: ra, hx: d.half[0] * (d.clear || 1.04) + wh, hy: d.half[1] * (d.clear || 1.04) + fr + 2 * bk };
       const ye = d.fx.year ? d.fx.year(y) : y;   // a moment can run a miniature's own clock ahead
-      for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = ye >= ph[1] && ye < ph[2]; }
+      for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = (ye >= ph[1] && ye < ph[2]) || (ph[3] != null && ye >= ph[3]); }
+      { const g = d.hat[ye >= 1962 ? 1 : 0]; if (d.people.geometry !== g) d.people.geometry = g; if (d.I.person && d.I.person.geometry !== g) d.I.person.geometry = g; }
       // people: walking along their lanes (wrapping at the lane's ends), or standing still
-      const T = now / 1000;
+      const T = (CLOCK.stopAt ?? now) / 1000;   // one scene stops every clock
       d.walkers.forEach((w, i) => {
         if (ye < w.y0 || ye >= w.y1) { hideInst(d.people, i); return; }
         const L = (w.xb - w.xa) / 2, mid = (w.xa + w.xb) / 2;
@@ -1959,7 +1967,7 @@ export function initLife(C) {
   function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t && (!C.momentIn || C.momentIn(m))) return m; return null; }
   async function startMoment(m, opts = {}) {
     if (VIG.m) clearVig();
-    look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, dur: 2.6 } : null);
+    look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, blue: m.blue, dur: 2.6 } : null);
     VIG.m = m; VIG.t = 0; VIG.wait = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
     if (ST.autoExag) C.setExag(C.exFor(m.dist || 2)); ST.holdExag = true;   // the ground takes its final height first, so nothing in the scene is left floating
     const [tx, ty] = m.xy || ll(...m.ll);
@@ -2024,7 +2032,7 @@ export function initLife(C) {
     look.L.sharp = false; look.L.near = 0; let riding = false;
     if (VIG.ride && c && !c.user && VIG.t > VIG.ride.t0 && VIG.t < VIG.ride.t1 + 2) {   // riding along: the camera leaves its usual path and comes back to it
       const r = VIG.ride.get(VIG.t), k = smooth(VIG.ride.t0, VIG.ride.t0 + 2.6, VIG.t) * (1 - smooth(VIG.ride.t1 - 0.6, VIG.ride.t1 + 2, VIG.t));
-      if (r && k > 0) { const dir = r.q.clone().sub(r.p).normalize(), far = Math.max(0.28, camera.position.distanceTo(controls.target) * (1 - k)); r.q.copy(r.p).addScaledVector(dir, far); camera.position.lerp(r.p, k); controls.target.lerp(r.q, k); look.L.sharp = k > 0.05; if (k > 0.02) { look.L.near = VIG.ride.near || 0; riding = true; } }
+      if (r && k > 0) { const dir = r.q.clone().sub(r.p).normalize(), far = Math.max(r.far || 0.28, camera.position.distanceTo(controls.target) * (1 - k)); r.q.copy(r.p).addScaledVector(dir, far); camera.position.lerp(r.p, k); controls.target.lerp(r.q, k); look.L.sharp = k > 0.05; if (k > 0.02) { look.L.near = VIG.ride.near || 0; riding = true; } }
     }
     freeLook(riding);
     if (VIG.upd) { try { VIG.upd(VIG.t); } catch (e) { console.warn(e); VIG.upd = null; } }
@@ -2038,7 +2046,7 @@ export function initLife(C) {
   return {
     update(now, dt) {
       updateMoment(now, dt);
-      updateTrains(now, dt); updateBoats(now, dt); updateTrees(); updateBridges(); updateDioramas(now, dt);
+      if (CLOCK.stopAt == null) { updateTrains(now, dt); updateBoats(now, dt); } updateTrees(); updateBridges(); updateDioramas(now, dt);
     },
     nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentQuiet: () => !!(VIG.m && VIG.m.quiet && VIG.t > 1.5), momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
     bridgeProfile, bridges: BR, trains: TR, trees: TREES, dioramas: DIORAMAS,
