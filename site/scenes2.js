@@ -144,6 +144,87 @@ export function moreMiniatures2(H) {
         trim(I, used, ['car_sub', 'car_modern', 'streetcar', 'flivver', 'auto', 'dancer_a', 'dancer_b']);
       },
     },
+    chinatown: {
+      need: [['lion', 3], ['dragonhead', 1], ['dragonseg', 11], ['carriage', 1], ['flivver', 3], ['auto', 4]], year: own('chinatown'),
+      init(d, root) { d.pop = puffs(root, 60, 0.0035); d.e = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        // the street: in from the Bowery at x = 72, round the bend, back to Pell Street at y = 48
+        const at = s => { if (s < 72) return [72 - s, -13.2, Math.PI]; const a = (s - 72) / 8.2; if (a < Math.PI / 2) return [-8.2 * Math.sin(a), -13.2 + 8.2 * (1 - Math.cos(a)), Math.PI - a]; return [-8.2, -5 + (s - 72 - 8.2 * Math.PI / 2), Math.PI / 2]; };
+        const LEN = 137, fr = y % 1, feast = CLOCK.chinatown != null ? y >= 1980 : y >= 1888 && fr > 0.055 && fr < 0.16;
+        if (feast) {
+          const h = CLOCK.chinatown != null ? 30 + (CLOCK.t - 24) * 6 : (T * 3.4) % (LEN + 26);
+          for (let i = 0; i < 12; i++) { const s = h - i * 1.85, k = Math.min(clamp01(s / 4), clamp01((LEN - s) / 4)); if (s < 0 || k <= 0) continue; const [x, yy, a] = at(s), w = 0.9 * Math.sin(s * 0.42), nm = i ? 'dragonseg' : 'dragonhead'; setInst(I[nm], next(used, nm), x - w * Math.sin(a), 0.03 + 0.34 * Math.sin(T * 3 - i * 0.7), yy + w * Math.cos(a), a + 0.36 * Math.cos(s * 0.42), k, k, '#2f8a4a'); }
+          [[22, -11.6, 0], [30, -15.4, 1.6], [-28, -17.6, 3]].forEach(([x, yy, p], i) => { const b = T * 3.6 + p, a = -Math.PI / 2 + 0.9 * Math.sin(T * 0.7 + p); setInstRoll(I.lion, next(used, 'lion'), x + 1.6 * Math.sin(T * 0.6 + p), 0.03 + 0.5 * Math.max(0, Math.sin(b)) ** 2, yy + 0.7 * Math.sin(T * 0.9 + p), a, 0.14 * Math.sin(b * 0.5), 1.25, ['#c5281f', '#e5b13a', '#2f6fb0'][i]); });
+          d.e += dt * 14; while (d.e > 1) { d.e--; const q = Math.random(); d.pop.emit(16 + Math.random() * 20, -14 + Math.random() * 4, 0.6, (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 1.4, 1.6 + Math.random() * 2.6, 1.7, q < 0.5 ? [0.86, 0.16, 0.12, 0.95] : q < 0.7 ? [0.95, 0.74, 0.2, 0.95] : [0.92, 0.9, 0.88, 0.55]); }
+        } else if (y < 1912) { const s = (T * 1.5) % (LEN + 20), k = Math.min(clamp01(s / 5), clamp01((LEN - s) / 5)); if (k > 0) { const [x, yy, a] = at(s); setInst(I.carriage, next(used, 'carriage'), x, 0.03, yy, a, k, k, '#5a4632'); } }
+        else for (let i = 0; i < 2; i++) { const s = (T * 3.6 + i * 90) % 180, k = Math.min(clamp01(s / 5), clamp01((LEN - s) / 5)); if (k > 0) { const [x, yy, a] = at(s), car = y < 1946 ? 'flivver' : 'auto'; setInst(I[car], next(used, car), x, 0.05, yy, a, k, k, (y < 1946 ? CARS_OLD : CARS_NEW)[i + 1]); } }
+        d.pop.step(dt);
+        trim(I, used, ['lion', 'dragonhead', 'dragonseg', 'carriage', 'flivver', 'auto']);
+      },
+    },
+    mulberry: {
+      need: [['gennaro', 1], ['person', 70], ['carriage', 2], ['flivver', 12], ['auto', 14]], year: own('mulberry'),
+      init(d, root) { d.smoke = puffs(root, 50, 0.006); d.e = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        const fr = y % 1, feast = CLOCK.mulberry != null ? (y >= 1926.7 && y < 1926.8) || y >= 2019.69 : y >= 1926.7 && fr > 0.69 && fr < 0.735;
+        for (const o of d.parts || []) { if (o.name.startsWith('f_')) o.visible = feast; if (o.name.startsWith('pc_')) o.visible = y >= 1890 && y < 1936 && !feast; }
+        if (feast) {
+          const x = CLOCK.mulberry == null ? -88 + (T * 1.5) % 176 : y < 2000 ? -26 + (CLOCK.t - 6.8) * 4.6 : 24 + (CLOCK.t - 23.6) * 3, k = fade(x, -79, 79, 6);
+          if (k > 0) setInst(I.gennaro, next(used, 'gennaro'), x, 0.03 + 0.05 * Math.sin(T * 3), -5, 0, k, k, null);
+          const CC = y < 1960 ? ['#2a2a2e', '#f1ece0', '#5a4632', '#34435a', '#7a2f2a'] : ['#c8352b', '#2f6fb0', '#e3b341', '#f1ece0', '#2f7d4f', '#7a4fa8', '#2a2a2e'];
+          for (let i = 0; i < 70; i++) { const near = i < 26, px = near ? x - 5 - (i % 13) * 1.15 - (i % 3) * 0.3 : -78 + ((i * 37.3 + T * (i % 2 ? 0.7 : -0.6)) % 156 + 156) % 156, py = near ? -7.6 + Math.floor(i / 13) * 4.6 + (i % 4) * 0.5 : -11 + (i * 5.3) % 10.6, q = fade(px, -79, 79, 4), blocked = !near && Math.abs(px - x) < 5 && Math.abs(py + 5) < 2.4; if (q > 0 && !blocked) setInst(I.person, next(used, 'person'), px, 0.03, py, near ? 0 : i, q, q, CC[i % CC.length]); }
+          d.e += dt * 7; while (d.e > 1) { d.e--; const j = Math.floor(Math.random() * 12), sx = -70 + j * 12.6; if (sx < -8 || sx > 12) d.smoke.emit(sx, 1.4, 1.8, 0.2, 0.1, 0.9, 2.6, [0.93, 0.92, 0.9, 0.4]); }
+        } else if (y < 1936) { const u = (T * 1.6) % 190, x = -90 + u, k = fade(x, -79, 79); if (k > 0) setInst(I.carriage, next(used, 'carriage'), x, 0.03, -5, 0, k, k, '#6b4a2e'); }
+        else { traffic(I, used, T, y, [[-4.6, 1, 4.6, 0]], -79, 79, 2); parked(I, used, y, [[-70, -10.6], [-58, -10.6], [-40, -10.6], [-26, -10.6], [-4, -10.6], [12, -10.6], [30, -10.6], [48, -10.6], [64, -10.6]]); }
+        d.smoke.step(dt);
+        trim(I, used, ['gennaro', 'person', 'carriage', 'flivver', 'auto']);
+      },
+    },
+    hells: {
+      need: [['loco_freight', 1], ['boxcar', 6], ['rider', 1], ['car_el', 12], ['loco_dummy', 2], ['flivver', 14], ['auto', 20], ['carriage', 3]], year: own('hells'),
+      init(d, root) { d.smoke = puffs(root, 80, 0.013); d.e = 0; d.e2 = 0; },
+      update(d, T, y, I, used, dt = 0.016) {
+        const LO = -26, HI = 58, X = -86, up = Math.PI / 2;
+        if (y < 1941.5) {                                    // a freight train at walking pace up the middle of Eleventh Avenue, a rider with a red flag in front
+          const h = CLOCK.hells != null ? 20 + (CLOCK.t - 9.5) * 3 : LO + (T * 3.4) % 190, put = (nm, off, h0, col, w = 4) => { const yy = h - off, k = fade(yy, LO, HI, w), q = next(used, nm); if (k <= 0) hideInst(I[nm], q); else setInst(I[nm], q, X, h0, yy, up, k, 1, col); return k; };
+          put('rider', 0, 0.05 + 0.12 * Math.abs(Math.sin(T * 5)), '#3a4a63');
+          const k = put('loco_freight', 17, 0.14, '#2b2b2b', 8); for (let i = 0; i < 6; i++) put('boxcar', 34 + i * 11.6, 0.14, ['#7a3a2a', '#8a4a30', '#6b3428', '#a8622e', '#5a4632', '#7a3a2a'][i], 6);
+          d.e += dt * (k > 0.6 ? 12 : 0); while (d.e > 1) { d.e--; d.smoke.emit(X, h - 12.4, 4.4, (Math.random() - 0.5) * 0.8, -1.2, 2.6, 3.4, [0.42, 0.42, 0.44, 0.6]); }
+        }
+        if (y < 1940.45) for (const [dir, x, off] of [[1, 84.9, 0], [-1, 77.1, 11]]) {   // the Ninth Avenue el
+          const steam = y < 1903.1, C = steam ? [['loco_dummy', 8.2, '#2f3b2c'], ...Array(4).fill(['car_el', 14.2, '#5b4632'])] : Array(5).fill(['car_el', 14.2, '#5b4632']), t = CLOCK.hells != null ? CLOCK.t - (dir > 0 ? 12.5 : 15.5) : (T + off) % 22; if (t < 0) continue;
+          let a = (dir > 0 ? LO : HI) + dir * t * 13; for (const [nm, len, col] of C) { const yy = a - dir * len / 2, k = fade(yy, LO, HI, 7), q = next(used, nm); if (k <= 0) hideInst(I[nm], q); else setInst(I[nm], q, x, 9.0, yy, dir * up, k, 1, col); a -= dir * len; }
+        }
+        if (y < 1912) for (let i = 0; i < 3; i++) { const u = (T * 2.2 + i * 76) % 226, dir = i % 2 ? -1 : 1, x = dir * (-113 + u), k = fade(x, -104, 104); if (k > 0) setInst(I.carriage, next(used, 'carriage'), x, 0.03, dir > 0 ? -15.4 : -8.6, dir > 0 ? 0 : Math.PI, k, k, ['#5a4632', '#2f2a26', '#7a3a2a'][i]); }
+        else traffic(I, used, T, y, [[-15.4, 1, 6, 0], [-8.6, -1, 6.6, 70]], -104, 104, 4);
+        const car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? CARS_OLD : ['#e8b923', '#dcd6c8', '#2a2a2e', '#b03a2e', '#e8b923', '#2e5a8a'];
+        const ave = (x, dir, sp, n, off) => { for (let i = 0; i < n; i++) { const u = (T * sp + i * 84 / n + off) % 84, yy = dir > 0 ? LO + u : HI - u, k = fade(yy, LO, HI, 5), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, 0.06, yy, dir * up, k, k, CC[(i + off) % CC.length]); } };
+        if (y >= 1941.5) { ave(-88, -1, 7, 2, 0); ave(-78, 1, 7, 2, 1); }
+        if (y >= 1940.45) { ave(74, -1, 7, 2, 2); ave(81, -1, 8, 2, 3); ave(88, -1, 7, 2, 4); }
+        if (y >= 1937.98) for (const [x, dir] of [[13.4, -1], [17.8, -1], [34.2, 1], [38.6, 1]]) for (let i = 0; i < 1; i++) { const u = (T * 5 + x * 3) % 30, yy = dir > 0 ? -11 + u : 14 - u, k = fade(yy, -12, 13.6, 2.4), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, 0.2, yy, dir * up, k, k, CC[Math.round(x) % CC.length]); }
+        if (y < 1990) { d.e2 += dt * 5; while (d.e2 > 1) { d.e2--; d.smoke.emit(-28, 20, 38.6, 1.8, 0.2, 1.5, 5, y < 1960 ? [0.4, 0.38, 0.38, 0.55] : [0.8, 0.8, 0.8, 0.4]); } }
+        d.smoke.step(dt);
+        trim(I, used, ['loco_freight', 'boxcar', 'rider', 'car_el', 'loco_dummy', 'flivver', 'auto', 'carriage']);
+      },
+    },
+    palace: {
+      need: [['car_sub', 22], ['car_modern', 22], ['dancer_a', 14], ['dancer_b', 7], ['flivver', 12], ['auto', 16]], year: own('palace'),
+      update(d, T, y, I, used) {
+        const LO = -46, HI = 42, up = Math.PI / 2, lift = 9.1 * smooth(2022.02, 2022.26, y);   // January to April 2022: thirty feet, a little at a time
+        for (const o of d.parts || []) if (o.name.startsWith('pal_')) { if (o.userData.y0 == null) o.userData.y0 = o.position.y; o.position.y = o.userData.y0 + lift; }
+        const nm = y < 1966 ? 'car_sub' : 'car_modern';
+        const tr = (x, dir, col, off, gap) => { const t = (T + off) % gap, a = (dir > 0 ? LO : HI) + dir * t * 17; if (t > 13) return; for (let i = 0; i < 5; i++) { const yy = a - dir * (i + 0.5) * 16.6, k = fade(yy, LO, HI, 7), q = next(used, nm); if (k <= 0) hideInst(I[nm], q); else setInst(I[nm], q, x, -8.2, yy, dir * up, k, 1, col); } };
+        const R = y < 1966 ? '#4a2f2a' : '#c8352b', Y = y < 1966 ? '#5b6340' : '#f2c230';
+        tr(-29.8, -1, R, 0, 24); tr(-14.2, 1, R, 13, 24); if (y >= 1919.5) { tr(14.2, -1, Y, 6, 24); tr(29.8, 1, Y, 19, 24); }
+        const car = y < 1946 ? 'flivver' : 'auto', CC = y < 1946 ? CARS_OLD : ['#e8b923', '#e8b923', '#2a2a2e', '#dcd6c8', '#e8b923', '#b03a2e'];
+        const ave = (x, dir, n, off) => { for (let i = 0; i < n; i++) { const u = (T * 6 + i * 88 / n + off * 9) % 88, yy = dir > 0 ? LO + u : HI - u, k = fade(yy, LO, HI, 5), q = next(used, car); if (k <= 0) hideInst(I[car], q); else setInst(I[car], q, x, 0.06, yy, dir * up, k, k, CC[(i * 2 + off) % CC.length]); } };
+        ave(17.5, -1, 3, 0); ave(22.5, -1, 3, 1); ave(27.5, -1, 2, 2); if (y < 2009.4) { ave(-27, -1, 3, 3); ave(-20, -1, 2, 4); }
+        const b = T * 4.2;   // a kick line on the Palace stage
+        for (let i = 0; i < 14; i++) setInstRoll(I.dancer_a, next(used, 'dancer_a'), 69.5, 1.52 + lift + 0.16 * Math.abs(Math.sin(b)), -26.4 + i * 1.75, Math.PI, 0.12 * Math.sin(b + (i % 2) * 0.4), 0.95, i % 2 ? '#f2c230' : '#e58aa5');
+        for (let i = 0; i < 7; i++) setInstRoll(I.dancer_b, next(used, 'dancer_b'), 73.6, 1.52 + lift + 0.12 * Math.abs(Math.sin(b + 0.8)), -25 + i * 3.4, Math.PI + 0.3 * Math.sin(b * 0.5), 0.1 * Math.sin(b), 1, '#2a2a2e');
+        trim(I, used, ['car_sub', 'car_modern', 'dancer_a', 'dancer_b', 'flivver', 'auto']);
+      },
+    },
   };
 }
 
@@ -155,7 +236,7 @@ export function moreScenes2(H) {
       const f = await base.mini(m, vs), d = DIORAMAS.find(q => q.id === m.dio), K = m.clock, yr = document.getElementById('yr'), ex = document.querySelector('#exhibit b');
       let last = ''; const quiet = VIG.onClear;
       VIG.onClear = () => { if (quiet) quiet(); C.skyYear(null); CLOCK[m.dio] = null; document.body.classList.remove('clocked'); if (last) { const s = String(Math.floor(C.ST.year)); if (yr.textContent === last) yr.textContent = s; if (ex && ex.textContent === last) ex.textContent = s; } };
-      return t => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const u = clamp01((t - K[i][0]) / (K[i + 1][0] - K[i][0])), y = K[i][1] + (K[i + 1][1] - K[i][1]) * u; CLOCK[m.dio] = y;
+      return t => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const u = clamp01((t - K[i][0]) / (K[i + 1][0] - K[i][0])), y = K[i][1] + (K[i + 1][1] - K[i][1]) * u; CLOCK[m.dio] = y; CLOCK.t = t;
         const s = String(Math.floor(y)); if (s !== last && d && d.rise > 0.9) { last = s; yr.textContent = s; if (ex) ex.textContent = s; document.body.classList.add('clocked'); } if (d && d.rise > 0.5) C.skyYear(y); if (m.fogAt) { let v = m.fogAt[0][1]; for (const [ft, fv] of m.fogAt) if (t >= ft) v = fv; look.setFog(v); } f(t); };
     },
   };

@@ -1680,7 +1680,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
+  const MOMENT_SPOT = { exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1743,6 +1743,10 @@ void bldCalc(){
     ['Close-up: City Island and its monorail, 1910 (miniature)', { ll: [-73.7928, 40.8562], dist: 0.62, elev: 17, azim: 218, year: [1910.6, 2027, 1911.5] }],
     ['Close-up: The Bronx Zoo (miniature)', { ll: [-73.8777, 40.8533], dist: 0.66, elev: 24, azim: 208, year: [1907, 2027, 1950.5] }],
     ['Close-up: The Botanical Garden and its train show (miniature)', { ll: [-73.8809, 40.8659], dist: 0.66, elev: 22, azim: 150, year: [1902.5, 2027, 1993.5] }],
+    ['Close-up: Times Square and the Palace Theatre (miniature, cut open)', { ll: [-73.9848, 40.7586], dist: 0.55, elev: 16, azim: 209, year: [1964.8, 2027, 2024.5] }],
+    ['Close-up: Hell\'s Kitchen (miniature)', { ll: [-73.9965, 40.7592], dist: 0.66, elev: 20, azim: 209, year: [1896.3, 2027, 1911.5] }],
+    ['Close-up: Chinatown, Doyers Street (miniature)', { ll: [-73.9981, 40.7144], dist: 0.42, elev: 15, azim: 205, year: [1893.3, 2027, 1985.12] }],
+    ['Close-up: Little Italy, Mulberry Street (miniature)', { ll: [-73.9983, 40.7180], dist: 0.4, elev: 13, azim: 110, year: [1895.2, 2027, 1965.715] }],
     ['Close-up: The great gray bridge and the little red lighthouse (miniature)', { ll: [-73.9465, 40.8503], dist: 0.95, elev: 12, azim: 212, year: [1921.6, 2027, 1952.5] }],
     ['Close-up: Harlem, 125th Street (miniature, cut open)', { ll: [-73.9500, 40.8099], dist: 0.58, elev: 13, azim: 209, year: [1934.1, 2027, 1938.5] }],
     ['Close-up: The Lake and Bethesda Terrace (miniature)', { ll: [-73.9710, 40.7746], dist: 0.5, elev: 9, azim: 16, year: [1863.6, 2027, 2021.8] }],
@@ -2442,7 +2446,7 @@ void bldCalc(){
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
   life = initLife({ setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '11', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '12', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
