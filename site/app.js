@@ -1680,7 +1680,7 @@ void bldCalc(){
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
+  const MOMENT_SPOT = { ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'cp', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -1743,6 +1743,11 @@ void bldCalc(){
     ['Close-up: City Island and its monorail, 1910 (miniature)', { ll: [-73.7928, 40.8562], dist: 0.62, elev: 17, azim: 218, year: [1910.6, 2027, 1911.5] }],
     ['Close-up: The Bronx Zoo (miniature)', { ll: [-73.8777, 40.8533], dist: 0.66, elev: 24, azim: 208, year: [1907, 2027, 1950.5] }],
     ['Close-up: The Botanical Garden and its train show (miniature)', { ll: [-73.8809, 40.8659], dist: 0.66, elev: 22, azim: 150, year: [1902.5, 2027, 1993.5] }],
+    ['Close-up: The 4 train over Jerome Avenue (miniature)', { ll: [-73.9037, 40.8582], dist: 0.6, elev: 14, azim: 120, year: [1968, 2027, 2010.5] }],
+    ['Close-up: The Kingsbridge Armory (miniature)', { ll: [-73.8985, 40.8686], dist: 0.62, elev: 22, azim: 206, year: [1917.5, 2027, 1950.5] }],
+    ['Close-up: Edgar Allan Poe\'s cottage (miniature)', { ll: [-73.8944, 40.8653], dist: 0.42, elev: 14, azim: 208, year: [1844, 2027, 1847.5] }],
+    ['Close-up: Arthur Avenue (miniature)', { ll: [-73.8879, 40.8552], dist: 0.55, elev: 16, azim: 123, year: [1915, 2027, 2012.5] }],
+    ['Close-up: Johnny\'s, Sammy\'s and the Sound (miniature)', { ll: [-73.7826, 40.8366], dist: 0.62, elev: 16, azim: 165, year: [1974.3, 2027, 1995.5] }],
     ['Close-up: Yankee Stadium', { ll: [-73.9274, 40.8276], dist: 0.66, elev: 27, azim: 205, year: [1923.4, 2009.4, 1927.6] }],
     ['Close-up: Tracey Towers', { ll: [-73.8864, 40.8796], dist: 1.35, elev: 24, azim: 160, year: [1972.6, 2027, 2010.5] }],
     ['Close-up: Empire State & Midtown', { ll: [-73.9857, 40.7484], dist: 2.6, elev: 26, azim: 210 }], ['Close-up: Cross Bronx Expressway', { ll: [-73.888, 40.842], dist: 4.5, elev: 40, azim: 200 }],
@@ -2431,7 +2436,7 @@ void bldCalc(){
   }
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   life = initLife({ setExag, exFor, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s) => { try { return ST.sfx ? music.beat(bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '9', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '10', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole

@@ -129,11 +129,6 @@ export function moreScenes(H) {
       return t => { const ok = !!(d && d.rise > 0.95 && d.root); for (const [l, c] of L) { l.show = ok && t > c[4] && t < c[5]; if (l.show) { p.set(c[1], c[3], -c[2]); d.root.localToWorld(p); l.x = p.x; l.h = p.y; l.y = -p.z; } } };
     },
     async monorail(m, vs) { const f = await base.mini(m, vs); CLOCK.mono = 0; VIG.onClear = () => { CLOCK.mono = null; }; return t => { CLOCK.mono = t; f(t); }; },
-    async canalst(m, vs) {   // forty years in half a minute
-      const f = await base.mini(m, vs), yr = vlabel('1796', 'year'), d = DIORAMAS.find(q => q.id === 'canal'), p = new THREE.Vector3(), K = [[0, 1796.4], [8, 1799], [8.6, 1806], [14.4, 1809], [15, 1812.2], [21, 1817], [21.6, 1819.8], [60, 1820.9]];
-      VIG.onClear = () => { CLOCK.canal = null; };
-      return t => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const u = clamp01((t - K[i][0]) / (K[i + 1][0] - K[i][0])); const y = K[i][1] + (K[i + 1][1] - K[i][1]) * u; CLOCK.canal = y; yr.el.textContent = Math.floor(y); yr.show = !!(d && d.root && d.rise > 0.95) && t > 2; if (yr.show) { p.set(30, 52, -40); d.root.localToWorld(p); yr.x = p.x; yr.h = p.y; yr.y = -p.z; } f(t); };
-    },
     // Robert Moses's Bronx: every highway drawn in the year it opened
     async roads(m) {
       const RD = new Map(), T0 = 1.5, T1 = m.hold - 4.5, Y0 = 1925, Y1 = 1964;

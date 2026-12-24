@@ -18,13 +18,14 @@ site/                 The app (static files — this is what Cloudflare Pages se
   stories.js          The miniatures, big moments and long stories
   transit.js          What every line, bridge and tunnel connects, ridership, and the train guide
   boroughs.js         The five borough maps, and the Bronx in detail
-  scenes.js           More animated scenes (names, bridges, the Bronx)
+  scenes.js, scenes2.js   More animated scenes (names, bridges, the Bronx, the neighborhoods)
+  neighborhoods.js    Neighborhood miniatures and their stories
   apps/               One small file per borough, so each map can be installed on its own
   life.js             Trains, boats, trees, miniatures and moments in motion
   look.js             Light, weather (rain, fog, autumn, snow) and the finishing pass
   sw.js, manifest.webmanifest, icons/   Installable, works offline (PWA)
   data/               Generated data (see below)
-blender/              build_models.py builds every 3D model; preview.html shows them
+blender/              build_models.py (with neighborhoods.py) builds every 3D model; preview.html shows them
 pipeline/             Scripts that build site/data
   fetch_dem.py        USGS 3DEP terrain        -> data/height.png
   fetch_maps.py       USGS historical topo maps -> data/maps/
@@ -82,4 +83,4 @@ then open http://localhost:8000.
 - Ridership: MTA, and Wikipedia's table of yearly subway rides.
 - Made up: the row houses along Brooklyn's first el, the people, and the drum beat at the 1973 party. In the miniatures: the color of the Flying Lady, the spots where the animals stand, and most small houses and shops.
 - Miniatures of Fordham, City Island, the zoo, the botanical garden and Canal Street: Wikipedia articles on Alexander's, the Paradise Theater, the IND Concourse Line, the Pelham Park and City Island Railway, City Island Bridge, the Bronx Zoo, the New York Botanical Garden, Collect Pond and Canal Street; the Landmarks Preservation Commission's report on Astor Court (LP-1888) for the years of the animal houses; the Gotham Center on Collect Pond. Distances are shortened so that everything fits: the Paradise, the snuff mill, the animal houses, the bridge and the canal are all closer together than in real life. The monorail's first trip was in mid-July 1910; sources disagree on the day.
-
+- Kingsbridge Armory, Poe Cottage, Jerome Avenue, Arthur Avenue and Belden Point: Wikipedia articles on the Kingsbridge Armory, Edgar Allan Poe Cottage and the IRT Jerome Avenue Line; the Historic Districts Council's Six to Celebrate and the Arthur Avenue walking tour (Belmont BID); the Sammy's Fish Box historical marker (HMDB); Yahoo/Chowhound on Johnny's Reef. Store names along Jerome Avenue are invented. The armory's drill hall is shortened, and the Stepping Stones lighthouse is really about a mile away.

@@ -7098,4 +7098,6 @@ def m_dio_canal():
     p4.done()
 
 
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'neighborhoods.py')).read(), 'neighborhoods.py', 'exec'))   # the armory, Poe Cottage, Jerome Avenue, Arthur Avenue and more
+
 print('done')

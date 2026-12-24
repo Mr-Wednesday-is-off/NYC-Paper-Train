@@ -309,6 +309,7 @@ ul.pushes .dot{margin-right:6px}
 .vlabel.old{font-weight:600;font-size:12px;background:rgba(250,248,243,.85)}
 @media (min-width:1000px){body:not(.exhibit) #moment{left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 180px);width:min(430px,38vw);transform:translate(0,16px)}body:not(.exhibit) #moment.on{transform:translate(0,0)}}   /* wide screens: the card sits to the side, clear of the scene */
 @media (max-width:820px){#moment{bottom:calc(env(safe-area-inset-bottom,0px) + 150px);padding:13px 14px 12px}#moment h2{font-size:19px}#moment p{font-size:13.5px}#moment .moff{margin-left:0}}
+body.clocked #title .stats,body.clocked #title .mapsrc,body.clocked #title .era,body.clocked #spotChips{opacity:0;pointer-events:none;transition:opacity .3s}
 @media (max-width:600px){#moment p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-bottom:10px}#moment.full p{-webkit-line-clamp:unset;display:block}#moment p::after{content:''}#moment h2{font-size:18px}#moment .mk{font-size:11px}#moment .moff{font-size:11.5px}
   body.inmoment #spotChips,body.inmoment #title .stats,body.inmoment #title .mapsrc{opacity:0;pointer-events:none;transition:opacity .3s}}
 
@@ -409,6 +410,7 @@ body.exhibit #moment .moff,body.exhibit #moment .mmore{display:none}
 <script src="stories.js"></script>
 <script src="transit.js"></script>
 <script src="boroughs.js"></script>
+<script src="neighborhoods.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}</script>
 <script type="module" src="app.js"></script>
 <script>
