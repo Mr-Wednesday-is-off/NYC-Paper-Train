@@ -9,6 +9,8 @@ import { moreScenes, moreMiniatures, CLOCK } from './scenes.js';
 import { moreScenes2, moreMiniatures2 } from './scenes2.js';
 import { moreScenes3, moreMiniatures3 } from './scenes3.js';
 import { moreScenes4, moreMiniatures4 } from './scenes4.js';
+import { initVoice } from './voice.js';
+import { moreMiniatures5 } from './scenes5.js';
 
 const COLORS = {
   roof: 0xa8a49e, win: 0x24272c, under: 0x1e1e1e, steel: 0xc6cacd, iron: 0x2b2b2b, brass: 0xb8954a, door: 0x33363a,
@@ -116,20 +118,16 @@ export function initLife(C) {
     }));
     return mergedCache.get(name);
   }
-  // people come in every shade. A small code on the skin says how mixed a crowd is: 0.02 the city before the 1960s, 0.04 a mostly Black neighborhood, 0.06 the city since
-  function skinned(g0, w) { const g = g0.clone(), c = g.attributes.color; for (let i = 0; i < c.count; i++) if (c.getW(i) > 0.01 && c.getW(i) < 0.07) c.setW(i, w); return g; }
-  // after about 1962 people stop wearing hats: the same little person with the hat pressed into a head of hair
-  let bareP = null; const bare = () => bareP || (bareP = merged('person').then(g0 => {
-    const g = skinned(g0, 0.06), p = g.attributes.position, c = g.attributes.color, h = new THREE.Color(COLORS.hat ?? 0x1f1c1a);
-    for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.64 && Math.abs(c.getX(i) - h.r) + Math.abs(c.getY(i) - h.g) + Math.abs(c.getZ(i) - h.b) < 0.02) { const r = Math.hypot(p.getX(i), p.getZ(i)), k = r > 0.16 ? 0.138 / r : 1; p.setXYZ(i, p.getX(i) * k, 1.6 + (p.getY(i) - 1.66) * 0.62, p.getZ(i) * k); }
-    return g;
-  }));
+  // people come in every shade. A small code on the skin says how mixed a crowd is: 0.02 the city before the 1960s, 0.04 a mostly Black neighborhood, 0.06 the city since, 0.08 all Black, 0.10 all white
+  function skinned(g0, w) { const g = g0.clone(), c = g.attributes.color; for (let i = 0; i < c.count; i++) if (c.getW(i) > 0.01 && c.getW(i) < 0.11) c.setW(i, w); return g; }
+  // after about 1962 most people stop wearing hats
+  let bareP = null; const bare = () => bareP || (bareP = merged('fella').then(g => skinned(g, 0.06)));
   const tintChunk = `#if defined( USE_COLOR_ALPHA )
   vColor = vec4( color.xyz, 1.0 );
   #ifdef USE_INSTANCING_COLOR
     vColor.xyz = mix( color.xyz, color.xyz * instanceColor.xyz, max( color.w, 0.0 ) );
-    if ( color.w > 0.01 && color.w < 0.07 ) {
-      float hs = fract( sin( float( gl_InstanceID ) * 12.9898 + 4.1 ) * 43758.5453 ), dk = color.w < 0.03 ? 0.22 : color.w < 0.05 ? 0.8 : 0.55, q = fract( hs * 7.31 );
+    if ( color.w > 0.01 && color.w < 0.11 ) {
+      float hs = fract( sin( float( gl_InstanceID ) * 12.9898 + 4.1 ) * 43758.5453 ), dk = color.w < 0.03 ? 0.22 : color.w < 0.05 ? 0.8 : color.w < 0.07 ? 0.55 : color.w < 0.09 ? 1.1 : -1.0, q = fract( hs * 7.31 );
       vColor.xyz = hs < dk ? ( q < 0.33 ? vec3( .102, .042, .021 ) : q < 0.7 ? vec3( .185, .074, .035 ) : vec3( .31, .138, .066 ) ) : ( q < 0.5 ? vec3( .69, .42, .27 ) : vec3( .79, .53, .37 ) );
     }
   #endif
@@ -185,7 +183,9 @@ export function initLife(C) {
     m.frustumCulled = false; m.count = 0; scene.add(m);
     return m;
   }
+  const thinned = i => ST.thin < 1 && i > 7 && (i * 0.618034) % 1 > ST.thin;   // on a phone that cannot keep up, some of the crowd stays home
   function setInst(m, i, x, yb, y, yaw, s, sy, color) {
+    if (ST.thin < 1 && m.userData.crowd && thinned(i)) s = sy = 0;
     Q.setFromAxisAngle(UP, yaw); V.set(x, yb, -y); S3.set(s, sy ?? s, s);
     M4.compose(V, Q, S3); m.setMatrixAt(i, M4);
     if (color != null) { COL.set(color); m.setColorAt(i, COL); }
@@ -718,7 +718,7 @@ export function initLife(C) {
     const m = new THREE.Points(g, new THREE.PointsMaterial({ map: puffTex, size, vertexColors: true, transparent: true, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 5; root.add(m);
     const P = Array.from({ length: N }, () => ({ t: 1, L: 1 })); let next = 0;
     return { mesh: m,
-      emit(x, y, z, vx, vy, vz, L, c) { Object.assign(P[next], { t: 0, L, x, y, z, vx, vy, vz, c }); next = (next + 1) % N; },
+      emit(x, y, z, vx, vy, vz, L, c) { if (ST.thin < 1 && Math.random() > ST.thin) return; Object.assign(P[next], { t: 0, L, x, y, z, vx, vy, vz, c }); next = (next + 1) % N; },
       step(dt) {
         const pa = g.attributes.position, ca = g.attributes.color, dim = 1 - 0.72 * look.U.uNight.value;
         P.forEach((p, i) => { p.t += dt; const k = p.t / p.L; if (k >= 1) { pa.setXYZ(i, 0, -1e4, 0); return; } const e = p.t * (1 - 0.35 * k); pa.setXYZ(i, p.x + p.vx * e, p.z + p.vz * e, -(p.y + p.vy * e)); ca.setXYZW(i, p.c[0] * dim, p.c[1] * dim, p.c[2] * dim, p.c[3] * Math.min(1, k * 8) * (1 - k)); });
@@ -736,7 +736,8 @@ export function initLife(C) {
     // slows down into each stop and never swings past it (a fast swoop used to carry the camera through people and walls)
     const slope = (a, b, c, j) => { const h0 = b[0] - a[0], h1 = c[0] - b[0]; if (h0 <= 0) return (c[j] - b[j]) / h1; if (h1 <= 0) return (b[j] - a[j]) / h0; const s0 = (b[j] - a[j]) / h0, s1 = (c[j] - b[j]) / h1; if (s0 * s1 <= 0) return 0; const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; return (w0 + w1) / (w0 / s0 + w1 / s1); };
     const at = (t, j) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[Math.max(0, i - 1)], b = K[i], c = K[i + 1], e = K[Math.min(K.length - 1, i + 2)], h = c[0] - b[0], u = clamp01((t - b[0]) / h), m0 = slope(a, b, c, j) * h, m1 = slope(b, c, e, j) * h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[j] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * c[j] + (u3 - u2) * m1; };
-    return t => { if (!d || !d.root) return null; q.set(at(t, 4), at(t, 6), -at(t, 5)); p.set(at(t, 1), at(t, 3), -at(t, 2)); if (innerHeight > innerWidth * 1.15) p.sub(q).multiplyScalar(upright).add(q); d.root.localToWorld(p); d.root.localToWorld(q); return { p, q }; };
+    const go = t => { if (!d || !d.root) return null; q.set(at(t, 4), at(t, 6), -at(t, 5)); p.set(at(t, 1), at(t, 3), -at(t, 2)); if (innerHeight > innerWidth * 1.15) p.sub(q).multiplyScalar(upright).add(q); d.root.localToWorld(p); d.root.localToWorld(q); return { p, q }; };
+    go.stay = true; return go;   // may linger on the last view
   }
   const labelOn = d => (L, x, y, z) => { if (!d || !d.root) return; V.set(x, z, -y); d.root.localToWorld(V); L.x = V.x; L.y = -V.z; L.h = V.y; };
   // fireworks over a miniature: n bursts at at(i) = [x, y, height] in its own metres, repeating while the scene lasts
@@ -1211,6 +1212,8 @@ export function initLife(C) {
     const fx = DIO_FX[d.fx || d.id] || { need: [], update() {} };
     Promise.all([load(d.model), merged('person'), bare(), ...fx.need.map(([n]) => merged(n))]).then(([root, pg, pb, ...gs]) => {
       if (d.skin) { pg = skinned(pg, d.skin); pb = skinned(pb, d.skin); gs = gs.map(g => skinned(g, d.skin)); }
+      d.hats = fx.need.map((q, i) => q[0] === 'person' && (q[3] || q[4]) ? [q[3] || 'person', skinned(gs[i], q[2] || 0.02), skinned(pb, q[2] || 0.06), !!q[4]] : null).filter(Boolean);
+      gs = gs.map((g, i) => fx.need[i][2] ? skinned(g, fx.need[i][2]) : g);   // a group of its own: [model, count, skin code, its name here]
       d.hat = [pg, pb];
       root = dressDio(root.clone(true));
       const box = new THREE.Box3().setFromObject(root), k = d.k / 1000;
@@ -1232,11 +1235,11 @@ export function initLife(C) {
       }
       root.scale.setScalar(k); root.position.y = d.base; g.add(root);
       const pm = new THREE.InstancedMesh(pg, dioTint, Math.max(1, d.walkers.length)); pm.castShadow = true; pm.visible = d.walkers.length > 0; pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(pm.count * 3), 3); pm.frustumCulled = false; root.add(pm);
-      fx.need.forEach(([n, cnt], i) => {
-        const m = new THREE.InstancedMesh(gs[i], dioTint, cnt); m.castShadow = true; m.frustumCulled = false;
+      fx.need.forEach(([n, cnt, , as], i) => {
+        const m = new THREE.InstancedMesh(gs[i], dioTint, cnt); m.userData.crowd = /^(person|woman|soldier|soldierf|hessian|child)$/.test(n); m.castShadow = true; m.frustumCulled = false;
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 3).fill(1), 3);
         for (let j = 0; j < cnt; j++) hideInst(m, j);
-        root.add(m); d.I[n] = m;
+        root.add(m); d.I[as || n] = m;
       });
       if (fx.init) try { fx.init(d, root); } catch (e) { console.warn('diorama extras', e); }
       d.fx = fx; d.people = pm; d.root = root; d.g = g; d.half = [sx / 2, sz / 2];
@@ -1272,7 +1275,7 @@ export function initLife(C) {
       mask = { cx: cx + Math.sin(ra) * fr - Math.cos(ra) * we, cy: cy - Math.cos(ra) * fr - Math.sin(ra) * we, rot: ra, hx: d.half[0] * (d.clear || 1.04) + wh, hy: d.half[1] * (d.clear || 1.04) + fr + 2 * bk };
       const ye = d.fx.year ? d.fx.year(y) : y;   // a moment can run a miniature's own clock ahead
       for (const o of d.parts) { const ph = (d.phases || []).find(p => o.name.startsWith(p[0])); if (ph) o.visible = (ye >= ph[1] && ye < ph[2]) || (ph[3] != null && ye >= ph[3]); }
-      { const g = d.hat[ye >= 1962 ? 1 : 0]; if (d.people.geometry !== g) d.people.geometry = g; if (d.I.person && d.I.person.geometry !== g) d.I.person.geometry = g; }
+      { const g = d.hat[ye >= 1962 ? 1 : 0]; if (d.people.geometry !== g) d.people.geometry = g; if (d.I.person && d.I.person.geometry !== g && !d.hats.length) d.I.person.geometry = g; for (const [nm, hat, hair, always] of d.hats) { const q = always || ye >= 1962 ? hair : hat; if (d.I[nm].geometry !== q) d.I[nm].geometry = q; } }
       // people: walking along their lanes (wrapping at the lane's ends), or standing still
       const T = (CLOCK.stopAt ?? now) / 1000;   // one scene stops every clock
       d.walkers.forEach((w, i) => {
@@ -1966,9 +1969,20 @@ export function initLife(C) {
 
   // ---------------- moments ----------------
   const card = document.createElement('div'); card.id = 'moment'; card.hidden = true;
-  card.innerHTML = `<span class="mk"></span><h2></h2><p></p><div class="mbtns"><button class="btn mnext">Continue ▸</button><button class="btn ghost mmore">Read more</button><span class="mstory"><button class="btn ghost" data-lk="again">Another story</button><button class="btn ghost" data-lk="share">Share this one</button><button class="btn ghost" data-lk="end">End story</button></span></div><i class="mbar"><b></b></i>`;
+  card.innerHTML = `<span class="mk"></span><h2></h2><p></p><div class="mbtns"><button class="btn mnext">Continue ▸</button><button class="btn ghost mread" aria-pressed="false"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 7.5v5h3l4 3.5V4L6 7.5z" fill="currentColor"/><path d="M12.5 7a4 4 0 010 6M14.7 4.8a7 7 0 010 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Read to me</span></button><button class="btn ghost mmore">Read more</button><span class="mstory"><button class="btn ghost" data-lk="again">Another story</button><button class="btn ghost" data-lk="share">Share this one</button><button class="btn ghost" data-lk="end">End story</button></span></div><i class="mbar"><b></b></i>`;
   document.body.appendChild(card);
   card.querySelector('.mnext').onclick = () => endMoment();
+  // read aloud: one sentence at a time, and the scene waits for the voice
+  const voice = initVoice({ b64: C.b64, ver: C.ver }), readBtn = card.querySelector('.mread'); readBtn.hidden = !voice.ok;
+  function showRead() { readBtn.setAttribute('aria-pressed', !!ST.read); readBtn.querySelector('span').textContent = ST.read ? 'Stop reading' : 'Read to me'; }
+  function warmNext(m) { voice.warm(m.id); let b = null; for (const q of ALL) if (q.t > m.t && (!b || q.t < b.t) && (!C.momentIn || C.momentIn(q)) && (!C.inTour || C.inTour(q))) b = q; if (b) setTimeout(() => { if (ST.read) voice.warm(b.id); }, 6000); }
+  function readNow() {
+    const m = VIG.m; if (!m || !voice.ok) return; VIG.spoke = true; const p = card.querySelector('p'), S = [...p.querySelectorAll('span.s')]; if (C.hush) C.hush(true); document.body.classList.toggle('reading', S.length > 0);
+    voice.read(m.title, S.length ? S.map(e => e.textContent) : voice.sentences(m.text), i => S.forEach((e, k) => e.classList.toggle('now', k === Math.max(0, i))), err => { if (C.hush) C.hush(false); document.body.classList.remove('reading'); if (err) { ST.read = false; showRead(); } }, m.id);
+  }
+  function hushRead() { const b = voice.busy(); voice.stop(); document.body.classList.remove('reading'); if (b && C.hush) C.hush(false); }
+  function setRead(on) { ST.read = !!on; showRead(); if (C.savePlay) C.savePlay(); if (on) { voice.prime(); if (VIG.m) warmNext(VIG.m); readNow(); } else hushRead(); }
+  readBtn.onclick = () => setRead(!ST.read);
   card.querySelector('.mmore').onclick = () => { const m = VIG.m; if (m) C.momentMore(m); };
   card.querySelector('p').addEventListener('click', () => card.classList.toggle('full'));   // phones show three lines; tap for the rest
   card.addEventListener('pointerenter', () => { VIG.paused = true; }); card.addEventListener('pointerleave', () => { VIG.paused = false; });
@@ -1985,22 +1999,24 @@ export function initLife(C) {
   Object.assign(DIO_FX, moreMiniatures3({ look, THREE, setInst, setInstRoll, hideInst, runTrain, puffs, clamp01, smooth, makeCuts, stepCuts, mobile: C.MOBILE }));
   Object.assign(VIGNETTES, moreScenes4({ VIG, look, base: VIGNETTES }));
   Object.assign(DIO_FX, moreMiniatures4({ look, THREE, setInst, setInstRoll, hideInst, puffs, clamp01, mobile: C.MOBILE }));
+  Object.assign(DIO_FX, moreMiniatures5({ look, THREE, setInst, setInstRoll, hideInst, puffs, runTrain, clamp01, mobile: C.MOBILE }));
   const tallMoments = [];
-  { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: `${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record}. ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? ` — it beats ${/^(\d|One )/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
+  { let best = null; for (const l of [...C.LMS].filter(l => l.h).sort((a, b) => a.done - b.done)) { if (!best || l.h[0] > best.h[0]) { if (/tallest/i.test(l.record || '') && !/Brooklyn/.test(l.record)) tallMoments.push({ t: l.done, id: 'tall-' + l.id, vig: 'tall', lm: l, prev: best, title: /Towers/.test(l.name) ? 'The Twin Towers top out' : `${/Church|^\d/.test(l.name) ? '' : 'The '}${l.name.replace(/ \(.*\)$/, '')} tops out`, text: `${l.record.replace(/, (\d{4})–(\d{4})/, ' from $1 to $2')}. ${/Towers/.test(l.name) ? 'They rise' : 'It rises'} ${l.h[0].toLocaleString()} feet (${l.h[1]} m)${best ? `, higher than ${/^(\d|One |St\.)/.test(best.name) ? '' : 'the '}${best.name.replace(/ \(.*\)$/, '')} (${best.h[0].toLocaleString()} ft)` : ''}.`, ll: null, xy: [l.x, l.y], dist: Math.max(1.3, 0.9 + l.h[1] * 0.0042), elev: 22, azim: 205 }); best = l; } } }
   const ALL = [...(C.MOMENTS || []), ...tallMoments].sort((a, b) => a.t - b.t);
   const momentById = Object.fromEntries(ALL.map(m => [m.id, m]));
 
-  function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t && (!C.momentIn || C.momentIn(m))) return m; return null; }
+  function nextMoment(y0, y1) { for (const m of ALL) if (y0 < m.t && y1 >= m.t && (!C.momentIn || C.momentIn(m)) && (!C.inTour || C.inTour(m))) return m; return null; }
   async function startMoment(m, opts = {}) {
     if (!m.story && C.storyOff) C.storyOff();   // a scene picked by hand ends a running story
     if (VIG.m) clearVig();
     look.borrow(m.light || m.snow != null || m.rain != null || m.fog != null || m.fall != null ? { light: m.light, snow: m.snow, storm: m.storm, rain: m.rain, fog: m.fog, fall: m.fall, blue: m.blue, dur: 2.6 } : null);
-    VIG.m = m; VIG.t = 0; VIG.wait = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false;
+    VIG.m = m; VIG.t = 0; VIG.wait = 0; VIG.manual = !!opts.manual; VIG.paused = false; VIG.upd = null; VIG.ended = false; VIG.late = 0;
     if (ST.autoExag) C.setExag(C.exFor(m.dist || 2)); ST.holdExag = true;   // the ground takes its final height first, so nothing in the scene is left floating
-    const [tx, ty] = m.xy || ll(...m.ll);
+    const P = m.up && innerHeight > innerWidth * 1.15 ? { ...m, ...m.up } : m;   // upright phones: another framing
+    const [tx, ty] = P.xy || ll(...P.ll);
     const off = camera.position.clone().sub(controls.target), d0 = off.length();
     VIG.cam = { t: 0, dur: 2.6, x0: controls.target.x, y0: -controls.target.z, l0: Math.log(d0), az0: Math.atan2(off.x, -off.z), el0: Math.asin(Math.min(1, off.y / d0)),
-      x1: tx, y1: ty, l1: Math.log(m.dist || 2), az1: (m.azim ?? 200) * Math.PI / 180, el1: (m.elev ?? 30) * Math.PI / 180, user: false };
+      x1: tx, y1: ty, l1: Math.log(P.dist || 2), az1: (P.azim ?? 200) * Math.PI / 180, el1: (P.elev ?? 30) * Math.PI / 180, user: false };
     const c = VIG.cam; let da = c.az1 - c.az0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; c.az1 = c.az0 + da;
     c.hop = Math.min(Math.log(1.6), Math.max(0, Math.log(Math.hypot(tx - c.x0, ty - c.y0) * 1.1 / (1.3 * Math.max(d0, m.dist || 2)))) * 0.8);
     HANDS.b = 1; HANDS.down = false;
@@ -2008,7 +2024,9 @@ export function initLife(C) {
     C.cancelFly();
     const dateTxt = m.date || C.fmtYear(m.t);
     card.querySelector('.mk').textContent = m.eyebrow || (m.vig === 'tall' ? 'A new record · ' : 'A big moment · ') + dateTxt;
-    card.querySelector('h2').textContent = m.title; card.querySelector('p').textContent = m.text;
+    if (C.stopNo) { const n = C.stopNo(m); if (n) card.querySelector('.mk').textContent += ' · ' + n; }
+    hushRead(); VIG.spoke = false; showRead(); card.classList.remove('ready'); if (ST.read) warmNext(m);
+    card.querySelector('h2').textContent = m.title; { const p = card.querySelector('p'); p.textContent = m.words ? m.text : ''; if (!m.words) for (const s of voice.sentences(m.text)) { const e = document.createElement('span'); e.className = 's'; e.textContent = s; p.append(e); } }
     if (m.words) { const p = card.querySelector('p'), i0 = m.text.lastIndexOf(m.words[0]); let rest = m.text.slice(i0), h = []; p.textContent = m.text.slice(0, i0); for (const w of m.words) { const k = rest.indexOf(w); p.append(rest.slice(0, k)); const e = document.createElement('b'); e.className = 'w'; e.textContent = w; p.append(e); rest = rest.slice(k + w.length); } p.append(rest); }
     card.querySelector('.mmore').hidden = !C.momentHasMore(m);
     VIG.hold = (m.hold ?? Math.min(16, Math.max(10, m.text.length * 0.06))) / Math.max(0.6, ST.camSpeed || 1);
@@ -2033,8 +2051,8 @@ export function initLife(C) {
   }
   function endMoment() {
     if (!VIG.m) return;
-    clearVig(); look.borrow(null); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true; ST.holdExag = false;
-    card.classList.remove('on'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
+    hushRead(); clearVig(); look.borrow(null); const m = VIG.m; VIG.m = null; VIG.cam = null; VIG.ended = true; ST.holdExag = false;
+    card.classList.remove('on', 'ready'); document.body.classList.remove('inmoment'); setTimeout(() => { if (!VIG.m) card.hidden = true; }, 350);
     C.momentEnded(m, VIG.manual);
     if (VIG.was2d && !VIG.m) { VIG.was2d = false; C.setFlat(true); }
   }
@@ -2067,8 +2085,10 @@ export function initLife(C) {
       }
     }
     look.L.sharp = false; look.L.near = 0; let riding = false;
-    if (VIG.ride && c && !c.user && VIG.t > VIG.ride.t0 && VIG.t < VIG.ride.t1 + 2) {   // riding along: the camera leaves its usual path and comes back to it
-      const r = VIG.ride.get(VIG.t), k = smooth(VIG.ride.t0, VIG.ride.t0 + 2.6, VIG.t) * (1 - smooth(VIG.ride.t1 - 0.6, VIG.ride.t1 + 2, VIG.t));
+    const rd = VIG.ride; if (rd && rd.get.stay && VIG.t > rd.t1 - 0.6 && (voice.busy() || ST.wait)) VIG.late = VIG.t - (rd.t1 - 0.6);   // still reading, or waiting for a tap: stay with the last view
+    const rt1 = rd ? rd.t1 + (VIG.late || 0) : 0;
+    if (rd && c && !c.user && VIG.t > rd.t0 && VIG.t < rt1 + 2) {   // riding along: the camera leaves its usual path and comes back to it
+      const r = VIG.ride.get(VIG.t), k = smooth(VIG.ride.t0, VIG.ride.t0 + 2.6, VIG.t) * (1 - smooth(rt1 - 0.6, rt1 + 2, VIG.t));
       if (r && k > 0) { const dir = r.q.clone().sub(r.p).normalize(), far = Math.max(r.far || 0.28, camera.position.distanceTo(controls.target) * (1 - k)); r.q.copy(r.p).addScaledVector(dir, far); camera.position.lerp(r.p, k); controls.target.lerp(r.q, k); look.L.sharp = k > 0.05; if (k > 0.02) { look.L.near = VIG.ride.near || 0; riding = true; } }
     }
     if (c && !c.user && HANDS.b < 1) { HANDS.b = Math.min(1, HANDS.b + dt / 1.8); const k = easeIO(HANDS.b); camera.position.lerpVectors(HANDS.bp, V.copy(camera.position), k); controls.target.lerpVectors(HANDS.bq, V.copy(controls.target), k); }   // glide back
@@ -2076,8 +2096,9 @@ export function initLife(C) {
     if (VIG.upd) { try { VIG.upd(VIG.t); } catch (e) { console.warn(e); VIG.upd = null; } }
     placeLabels();
     if (!VIG.paused && !(c && c.user)) {
-      const left = VIG.hold - VIG.t; card.querySelector('.mbar b').style.width = Math.max(0, Math.min(100, VIG.t / VIG.hold * 100)) + '%';
-      if (left <= 0) endMoment();
+      const left = VIG.hold - VIG.t, whole = ST.read && voice.has(VIG.m.id) ? Math.max(VIG.hold, voice.len(VIG.m.id) + 1.6) : VIG.hold; card.querySelector('.mbar b').style.width = Math.max(0, Math.min(100, VIG.t / whole * 100)) + '%';
+      if (ST.read && !VIG.spoke && VIG.t > 1.2) readNow();
+      if (left <= 0 && !voice.busy()) { if (ST.wait) card.classList.add('ready'); else endMoment(); }   // wait for the voice, or for a tap
     }
   }
 
@@ -2086,7 +2107,7 @@ export function initLife(C) {
       updateMoment(now, dt);
       if (CLOCK.stopAt == null) { updateTrains(now, dt); updateBoats(now, dt); } updateTrees(); updateBridges(); updateDioramas(now, dt);
     },
-    nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentQuiet: () => !!(VIG.m && VIG.m.quiet && VIG.t > 1.5), momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
+    voice, setRead, nextMoment, startMoment, endMoment, momentActive: () => !!VIG.m, momentQuiet: () => !!(VIG.m && VIG.m.quiet && VIG.t > 1.5), momentXY: () => VIG.m ? (VIG.m.xy || ll(...VIG.m.ll)) : null, moments: ALL, momentById,
     bridgeProfile, bridges: BR, trains: TR, trees: TREES, dioramas: DIORAMAS,
     seek: t => { if (VIG.m) { VIG.t = t; if (VIG.cam) VIG.cam.t = 1; } },
     boatGrid: () => BT.grid, laneAnchors: LANES,

@@ -1687,20 +1687,26 @@ void bldCalc(){
   // ---------- spotlights and moments ----------
   const SPOT_B = { grid: ['manhattan'], cp: ['manhattan'], els: ['manhattan', 'brooklyn', 'bronx', 'queens'], contract1: ['manhattan', 'bronx', 'brooklyn'], dual: ['manhattan', 'brooklyn', 'queens', 'bronx'], ind: ['manhattan', 'brooklyn', 'queens', 'bronx'], landmarks: ['manhattan'], sas: ['manhattan'] };
   function activeSpots(y) { return SPOT.filter(sp => (!ST.boro || !SPOT_B[sp.id] || SPOT_B[sp.id].includes(ST.boro)) && y >= sp.years[0] && y < sp.years[1] + 1).sort((a, b) => b.years[0] - a.years[0]); }
-  let spotShown = null, spotKey = '';
+  let spotShown = null, spotKey = '', SHORT_DONE = false;
+  // the short tour: the dozen scenes to see first, from every borough, and shorter lists for the borough maps
+  const fullStops = () => (life ? life.moments : []).filter(momentIn);
+  function shortStops() { const L = fullStops(), ids = SHORT_TOUR[ST.boro || 'all'] || [], S = L.filter(m => ids.includes(m.id)); return S.length > 2 ? S : L; }
+  const inTour = m => !ST.short || shortStops().includes(m);
+  function shortRate(y) { const T = [Y0, ...shortStops().map(m => m.t), Y1 + 0.95]; let i = 0; while (i < T.length - 2 && y >= T[i + 1] - 1e-6) i++; return Math.max(0.4, (T[i + 1] - T[i]) / 6.5); }   // years per second: about six seconds from one stop to the next
+  const stopNo = m => { if (!ST.short || !ST.playing) return ''; const S = shortStops(), i = S.indexOf(m); return i < 0 ? '' : `Stop ${i + 1} of ${S.length}`; };
   function updateSpot() {
     const list = ST.spotlights === false ? [] : activeSpots(ST.year), sp = list[0] || null;
     const lit = list.find(q => q.match);
     ribbonU.uSpot.value = lit && ST.layers.lines ? lit.bit : 0;
-    const key = list.map(q => q.id).join(',') + (ST.moments ? '' : '|off');
+    const sw = life && ST.moments && !ST.playing && !LS.on, key = list.map(q => q.id).join(',') + (ST.moments ? '' : '|off') + (sw ? `|${ST.short}${SHORT_DONE}${ST.boro}` : '');
     spotShown = sp; if (key === spotKey) return; spotKey = key; mapDirty = true;
-    $('#spotChips').innerHTML = (ST.moments ? '' : '<button class="spotChip" data-off="1" style="--c:#b3261e"><i></i><span>Scenes are off</span><b>Turn them on</b></button>') + list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em>${pushWhy(q.id).chip ? `<small>Why: ${esc(pushWhy(q.id).chip)}</small>` : ''}</button>`).join('');
+    $('#spotChips').innerHTML = (ST.moments ? '' : '<button class="spotChip" data-off="1" style="--c:#b3261e"><i></i><span>Scenes are off</span><b>Turn them on</b></button>') + (sw ? `<div class="tourSw" role="group" aria-label="Length of the tour">${SHORT_DONE ? '<p>That was the short tour.</p>' : ''}<button data-tour="full" aria-pressed="${!ST.short}">Full tour<small>${fullStops().length} scenes</small></button><button data-tour="short" aria-pressed="${ST.short}">Short tour<small>${shortStops().length} scenes, about ${Math.round(shortStops().reduce((s, m) => s + (m.hold || 14) + 7, 7) / 60)} min</small></button></div>` : '') + list.slice(0, 2).map(q => `<button class="spotChip" data-id="${q.id}" style="--c:${q.color}" title="Read about this big push"><i></i><span>Big push</span><b>${esc(q.name)}</b><em>${q.years[0]}–${q.years[1]}</em>${pushWhy(q.id).chip ? `<small>Why: ${esc(pushWhy(q.id).chip)}</small>` : ''}</button>`).join('');
   }
   function playChapter(id) {
     const sp = spotById[id]; if (!sp) return;
     stopTour(); setYear(sp.years[0] - 0.4); if (sp.view) flyTo(sp.view); ST.chapterEnd = sp.years[1] + 0.95; FOL.pausedUntil = performance.now() + 2500; setPlaying(true);
   }
-  const MOMENT_SPOT = { brooklyn76: 'oldstone', escape76: 'escape76', pell76: 'pell76', corbin76: 'corbin76', senecaup: 'seneca', senecalife: 'seneca', gctopen: 'gct', gctsaved: 'gct', whyels: 'els', lastel: 'sas', sept11: 'wtc', sandy: 'southferry', whales: 'whale', reef: 'reef', exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'seneca', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
+  const MOMENT_SPOT = { remonstrance: 'remonstrance', market1711: 'market1711', revolt1712: 'revolt1712', zenger: 'zenger', abg: 'abg', sandyground: 'sandy', sir1860: 'sir1860', siferry: 'stgeorge', clipper: 'clipper', satchmo: 'satchmo', verrazzano: 'crossings', brooklyn76: 'oldstone', escape76: 'escape76', pell76: 'pell76', corbin76: 'corbin76', senecaup: 'seneca', senecalife: 'seneca', gctopen: 'gct', gctsaved: 'gct', whyels: 'els', lastel: 'sas', sept11: 'wtc', sandy: 'southferry', whales: 'whale', reef: 'reef', exclusion: 'chinatown', gennaro: 'mulberry', kitchen: 'hells', palace: 'palace', ellis: 'ellis', fair: 'fair', english: 'dutch', ride110: 'curve', pennopen: 'penn', pennfall: 'penn', balldrop: 'tsquare', blizzard: 'blizzard', blackout: 'blackout', holland: 'crossings', squares: 'squares', wsq: 'wsq', luna: 'coney', hlpark: 'highline', wall: 'wall', grid: 'grid', seneca: 'seneca', firstel: 'els', bbridge: 'bbridge', highline: 'deathave', crossbronx: 'moses', sas: 'sas', nameX: 'bronx', ystadium: 'ystadium', mosesbx: 'mosesbx', hiphop: 'hiphop', fires: 'fires', rebuild: 'longwood', williamsburg: 'crossings', manhattanbr: 'crossings', canalst: 'canal', lighthouse: 'gwb', skating: 'lake', angel: 'lake', pondrain: 'pond', circle: 'columbus', apollo: 'harlem', el4: 'jerome', armoryopen: 'armory', poewinter: 'poe', arthurave: 'arthur', johnnys: 'belden', monorail: 'cityisland', zoocourt: 'zoo', dtrain: 'fordhamrd', trainshow: 'nybg', subway: 'cityhall' };
   function momentHasMore(m) { return m.vig === 'tall' || m.vig === 'liberty' || !!(MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]); }
   function momentMore(m) { if (m.vig === 'tall') openLm(m.lm.id, false); else if (m.vig === 'liberty') openLm('liberty', false); else if (MOMENT_SPOT[m.id] && SPOTS[MOMENT_SPOT[m.id]]) openStory({ kind: 'spot', id: MOMENT_SPOT[m.id] }); }
   function momentForEvent(e) { if (!life) return null; const t = e[1] ? dy(e[1]) : e[0] + 0.5; return life.moments.find(m => Math.abs(m.t - t) < 0.6 && Math.floor(m.t) === e[0]) || null; }
@@ -2036,13 +2042,13 @@ void bldCalc(){
 
   // ---------- playback ----------
   const playIcon = $('#playIcon');
-  function setPlaying(p) { ST.playing = p; try { music.hold(!p); } catch (e) { } playIcon.setAttribute('d', p ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M5 3l12 7-12 7z'); $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (!p) mapDirty = true; }
-  $('#play').onclick = () => { stopTour(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(ST.smart ? Y0 : 1830); setPlaying(!ST.playing); };
+  function setPlaying(p) { if (p) SHORT_DONE = false; ST.playing = p; if (life) updateSpot(); try { music.hold(!p); } catch (e) { } playIcon.setAttribute('d', p ? 'M5 3h4v14H5zM11 3h4v14h-4z' : 'M5 3l12 7-12 7z'); $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play'); if (!p) mapDirty = true; }
+  $('#play').onclick = () => { stopTour(); if (life && ST.read) life.voice.prime(); if (!ST.playing && ST.year >= Y1 - 0.01) setYear(ST.smart ? Y0 : 1830); setPlaying(!ST.playing); };
   const SPEEDS = [0.5, 1, 2, 4];
-  Object.assign(ST, { smart: true, cam: 'follow', blur: false, camSpeed: 1, hold: 3, flat: false, moments: true, spotlights: true });
-  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.cam = ['follow', 'cine', 'off'].includes(pp.cam) ? pp.cam : (pp.follow === false ? 'off' : 'follow'); ST.blur = !!pp.blur; if (pp.camSpeed) ST.camSpeed = pp.camSpeed; if (pp.hold) ST.hold = pp.hold; if (pp.spotlights === false) ST.spotlights = false; } } catch (e) {}
+  Object.assign(ST, { smart: true, cam: 'follow', blur: false, camSpeed: 1, hold: 3, flat: false, moments: true, spotlights: true, short: false, read: false, wait: false, thin: +(new URLSearchParams(location.search).get('thin')) || 1 });
+  try { const pp = JSON.parse(localStorage.getItem('npt-play') || 'null'); if (pp) { if (SPEEDS.includes(pp.speed)) ST.speed = pp.speed; ST.smart = pp.smart !== false; ST.cam = ['follow', 'cine', 'off'].includes(pp.cam) ? pp.cam : (pp.follow === false ? 'off' : 'follow'); ST.blur = !!pp.blur; if (pp.camSpeed) ST.camSpeed = pp.camSpeed; if (pp.hold) ST.hold = pp.hold; if (pp.spotlights === false) ST.spotlights = false; for (const k of ['short', 'read', 'wait']) ST[k] = pp[k] === true; } } catch (e) {}
   const popS = $('#popSpeed');
-  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, cam: ST.cam, blur: ST.blur, camSpeed: ST.camSpeed, hold: ST.hold, spotlights: ST.spotlights })); } catch (e) {} };
+  const savePlay = () => { try { localStorage.setItem('npt-play', JSON.stringify({ speed: ST.speed, smart: ST.smart, cam: ST.cam, blur: ST.blur, camSpeed: ST.camSpeed, hold: ST.hold, spotlights: ST.spotlights, short: ST.short, read: ST.read, wait: ST.wait })); } catch (e) {} };
   const speedLabel = () => { $('#speed').textContent = (ST.speed === 0.5 ? '½' : ST.speed) + '× ▾'; };
   function renderSpeed() {
     const opt = (k, v, label, on) => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${v}">${label}</button>`;
@@ -2052,8 +2058,10 @@ void bldCalc(){
       <h4>Camera</h4><div class="row">${opt('cam', 'follow', 'Follow the action', ST.cam === 'follow')}${opt('cam', 'cine', 'Cinematic', ST.cam === 'cine')}${opt('cam', 'off', 'Stay put', ST.cam === 'off')}</div>
       <p class="kbd">${ST.cam === 'cine' ? 'Follows the action from a low angle while slowly circling, like a film of a paper model.' : ST.cam === 'follow' ? 'While playing, the camera glides to where things are happening.' : 'The camera only moves when you move it.'} ${ST.cam !== 'off' ? 'Drag or zoom anytime to take over; it picks up again a few seconds later.' : ''}</p>
       <label class="sl"><span>Camera speed</span><input type="range" min="0.5" max="2" step="0.25" value="${ST.camSpeed}" data-r="camSpeed"><b>${ST.camSpeed}×</b></label>
-      <h4>Big moments</h4><div class="row">${opt('moments', 1, 'Stop for them', ST.moments)}${opt('moments', 0, 'Keep playing', !ST.moments)}</div>
-      <p class="kbd">At firsts and turning points (the wall, the first subway, the Brooklyn Bridge, new tallest buildings) the timeline pauses, the camera moves in and a little scene plays. This is always on when you open the map.</p>
+      <h4>Scenes</h4><div class="row">${opt('tour', 'full', `All ${fullStops().length}`, ST.moments && !ST.short)}${opt('tour', 'short', `Short tour: ${shortStops().length}`, ST.moments && ST.short)}${opt('tour', 'none', 'None', !ST.moments)}</div>
+      <h4>When a scene ends</h4><div class="row">${opt('wait', 0, 'Move on', !ST.wait)}${opt('wait', 1, 'Wait for my tap', ST.wait)}</div>
+      ${life && life.voice.ok ? `<h4>Read the scenes to me</h4><div class="row">${opt('read', 0, 'Off', !ST.read)}${opt('read', 1, 'On', ST.read)}</div><p class="kbd">Read in the map maker’s own voice, made with ElevenLabs.</p>` : ''}
+      <p class="kbd">At firsts and turning points (the wall, the first subway, the Brooklyn Bridge, new tallest buildings) the timeline pauses, the camera moves in and a little scene plays. The short tour stops only for the best ones and hurries through the years in between.</p>
       <h4>Big pushes</h4><div class="row">${opt('spotlights', 1, 'Spotlight them', ST.spotlights)}${opt('spotlights', 0, 'Off', !ST.spotlights)}</div>
       <p class="kbd">During a named push, like the Dual Contracts, the lines it built stay bright and a chip names it.</p>
       <h4>Look</h4><div class="row">${opt('blur', 1, 'Miniature blur', ST.blur)}${opt('blur', 0, 'Sharp everywhere', !ST.blur)}</div>
@@ -2071,6 +2079,8 @@ void bldCalc(){
     const k = b.dataset.k;
     if (k === 'speed') ST.speed = +b.dataset.v;
     else if (k === 'cam') { const was = ST.cam; ST.cam = b.dataset.v; FOL.pausedUntil = 0; if (ST.cam === 'cine' && was !== 'cine') ST.blur = true; if (was === 'cine' && ST.cam !== 'cine') ST.blur = false; }
+    else if (k === 'tour') { ST.moments = b.dataset.v !== 'none'; if (ST.moments) ST.short = b.dataset.v === 'short'; spotKey = '-'; updateSpot(); }
+    else if (k === 'read' && life) life.setRead(b.dataset.v === '1');
     else ST[k] = b.dataset.v === '1';
     if (k === 'spotlights') { spotKey = '-'; updateSpot(); }
     savePlay(); speedLabel(); renderSpeed();
@@ -2524,17 +2534,17 @@ void bldCalc(){
   const spotB = { id: null }; const spotBoro = (id, k = 1) => { if (ST.boro) return; if (id == null) { if (spotB.id) { spotB.id = null; paintBoro(); } return; } if (spotB.id !== id) { spotB.id = id; ST.boro = id; paintBoro(); ST.boro = null; } look.U.uBoroOn.value = k; };
   let skyF = null; const skyYear = y => { ST.skyYear = y; ribbonU.uYear.value = y ?? ST.year; const f = y == null ? null : Math.floor(y * 2); if (f !== skyF) { skyF = f; updateLandmarks(true); } };   // a scene can show the skyline of another year
   life = initLife({ storyOff, storyYear: y => setYear(y, true), hush: h => { try { music.hold(h || !ST.playing); } catch (e) { } }, setExag, exFor, skyYear, momentIn, spotBoro, boroAt, HW, BJ, beat: (bpm, s, kind = 'beat') => { try { return ST.sfx ? music[kind](bpm, s) : null; } catch (e) { return null; } }, look, fanfare: () => { try { return ST.sfx ? music.fanfare() : 0; } catch (e) { return 0; } }, scene, camera, controls, ST, gy, HG: (x, y) => HG(x, y), ll, dy, SEGS, CR, LMS, lmById, WD, FERRIES, MOMENTS: typeof MOMENTS !== 'undefined' ? MOMENTS : [],
-    MOBILE, b64: !!(BM && BM.b64), ver: '18', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
+    MOBILE, b64: !!(BM && BM.b64), ver: '19', HWJ, DIORAMAS: typeof DIORAMAS !== 'undefined' ? DIORAMAS : [],
     setBuildingMask: m => {
       const key = m ? m.cx.toFixed(3) + ',' + m.cy.toFixed(3) : '';
       if (key !== DMASK.key) { DMASK.key = key; DMASK.m = m; updateLandmarks(true); }   // landmarks under a diorama step aside whole
       if (!m) { bldU.uMaskH.value.z = 0; return; } bldU.uMask.value.set(m.cx, m.cy, Math.cos(m.rot), Math.sin(m.rot)); bldU.uMaskH.value.set(m.hx, m.hy, 1); }, pinsEl, ribbonU, LIFT, bScale, opAt, segColor, builtAt, attachLandmark, setLandmarkK, refreshLandmarks: () => updateLandmarks(true),
-    bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, setFlat, fmtYear, savePlay, momentMore, momentHasMore, momentEnded });
+    bridgesChanged: () => updateCrossings(), setWallVisible: v => { wallMesh.visible = v && ST.year >= 1653 && ST.year < 1699; }, cancelFly: () => { fly = null; FOL.move = null; }, setFlat, fmtYear, savePlay, inTour, stopNo, momentMore, momentHasMore, momentEnded });
   if (ST.boro) { setBoro(ST.boro, false); if (ST.year < BOROUGHS[ST.boro].from) setYear(BOROUGHS[ST.boro].from); const v = boroView(ST.boro), [bx, by] = v.xy || ll(...v.ll), tb = new THREE.Vector3(bx, 0, -by); camera.position.copy(sph(tb, v.dist, v.elev, v.azim)); controls.target.copy(tb); controls.update(); }
   setDock(dock, false);
   updateSpot(); if (tab === 'story') renderPanel();
   applyLook(true);
-  $('#spotChips').addEventListener('click', ev => { if (ev.target.closest('[data-off]')) { ST.moments = true; updateSpot(); return; } const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
+  $('#spotChips').addEventListener('click', ev => { if (ev.target.closest('[data-off]')) { ST.moments = true; updateSpot(); return; } const tb = ev.target.closest('[data-tour]'); if (tb) { ST.short = tb.dataset.tour === 'short'; SHORT_DONE = false; savePlay(); updateSpot(); return; } const b = ev.target.closest('[data-id]'); if (b) openStory({ kind: 'spotlight', id: b.dataset.id }); });
   let last = performance.now(), lastExT = 0;
   // keep the motion smooth: when frames run slow, first lower the drawing resolution, then drop the costlier effects
   // (building shadows, contact shading, clouds); when there is room again, bring the resolution back
@@ -2546,6 +2556,7 @@ void bldCalc(){
     if (PR.acc < 2500) return;
     const avg = PR.acc / PR.n; PR.acc = PR.n = 0;
     const next = avg > 30 ? Math.max(PR.min, PR.cur - 0.2) : avg < 18.5 ? Math.min(PR.max, PR.cur + 0.1) : PR.cur;
+    if (avg > 34 && PR.cur <= PR.min + 0.01 && life && life.momentActive()) ST.thin = Math.max(0.35, ST.thin - 0.25);   // still slow in a busy scene: draw fewer people and less smoke
     if (avg > 34 && PR.cur <= PR.min + 0.01) { if (++PR.slow >= 2 && LK.q === 'auto') look.setQuality('fast'); } else PR.slow = 0;
     if (Math.abs(next - PR.cur) > 0.01) { PR.cur = next; renderer.setPixelRatio(next); renderer.setSize(innerWidth, innerHeight); }
   }
@@ -2566,7 +2577,8 @@ void bldCalc(){
     adaptResolution(now - last);
     const dt = Math.min(ST.dtMax || 0.1, (now - last) / 1000); last = now;
     if (ST.playing && !(life && life.momentActive())) {
-      let ny = ST.year + dt * paceRate(ST.year) * ST.speed; if (ny >= Y1 + 0.95) { ny = Y1 + 0.95; setPlaying(false); if (ST.exhibit) EX.endT = now; }
+      const brisk = ST.short && ST.moments && !ST.chapterEnd;
+      let ny = ST.year + dt * (brisk ? shortRate(ST.year) : paceRate(ST.year)) * ST.speed; if (ny >= Y1 + 0.95) { ny = Y1 + 0.95; setPlaying(false); if (brisk) { SHORT_DONE = true; updateSpot(); } if (ST.exhibit) EX.endT = now; }
       if (ST.chapterEnd && ny >= ST.chapterEnd) { ny = ST.chapterEnd; ST.chapterEnd = null; setPlaying(false); banner.innerHTML = '<span>End of the chapter</span><b>Press play to keep going</b>'; banner.classList.add('on'); bannerT = performance.now(); }
       const mo = life && ST.moments && tourI < 0 ? life.nextMoment(ST.year, ny) : null;
       if (mo) { setYear(mo.t, true); life.startMoment(mo); } else setYear(ny, true);
@@ -2590,7 +2602,7 @@ void bldCalc(){
     doHover(); placePins();
     look.update(now, dt);
     { const live = dist < 7 || (life && life.momentActive()); FS.n++;   // redraw shadows when the frame, the light or the year changes, and every other frame close up where things move
-      if (fitShadow(controls.target, dist) || look.L.moved || (live && FS.n % 2 === 0) || Math.abs(ST.year - FS.y) > 0.03 || now - FS.t > 380) { renderer.shadowMap.needsUpdate = true; FS.t = now; FS.y = ST.year; } }
+      if (fitShadow(controls.target, dist) || look.L.moved || (live && FS.n % (ST.thin < 1 ? 5 : 2) === 0) || Math.abs(ST.year - FS.y) > 0.03 || now - FS.t > 380) { renderer.shadowMap.needsUpdate = true; FS.t = now; FS.y = ST.year; } }
     if (ST.exhibit) updateExhibit(now);
     renderFrame(); updateCompass();
     requestAnimationFrame(frame);

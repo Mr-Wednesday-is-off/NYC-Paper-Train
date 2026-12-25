@@ -12,6 +12,16 @@ const LUCKY_IDEAS = {
 const LUCKY_STOPS = {
   // scenes from the timeline
   english: ['manhattan', { arrive: 'New flag, new name, same people.' }],
+  remonstrance: ['queens', { arrive: 'Someone in charge says: not those people. Thirty neighbors answer him.' }],
+  market1711: ['manhattan', { arrive: 'Not everyone who came here chose to.', lost: 'This building is gone. For 250 years nobody marked the spot.' }],
+  revolt1712: ['manhattan', { arrive: 'Some of them decide that they have had enough.', storm: 'This fire was set on purpose.' }],
+  abg: ['manhattan', { arrive: 'They were here from the start. The city built on top of them.', lost: 'This one was lost for two hundred years. Then somebody dug.' }],
+  sandyground: ['staten', { arrive: 'One family buys land. Then a whole village sails up from Maryland.', lost: 'Dirty water took the work. A fire took the houses.' }],
+  sir1860: ['staten', { rails: 'One borough gets a train that goes to a boat.' }],
+  siferry: ['staten', { rails: 'A crash in the harbor, and the city buys a ferry.', storm: 'It starts with two boats and one bad moment.' }],
+  verrazzano: ['staten brooklyn', { rails: 'This time the city builds for cars. There is no train on it.', lost: 'Every big bridge lands on somebody\'s house.' }],
+  clipper: ['queens', { play: 'Everybody comes out to watch a boat fly.', lost: 'For about ten years, the fanciest way to travel took off from the water in Queens.' }],
+  satchmo: ['queens', { arrive: 'He could live anywhere. He picks a block in Corona.', play: 'You know he is home when you hear the horn.' }],
   brooklyn76: ['brooklyn', { war: 'It starts badly.', lost: 'The farm is gone. The creek is a canal.' }],
   escape76: ['brooklyn manhattan', { war: 'Nine thousand men, one river, one night.', storm: 'Sometimes bad weather is the best thing that can happen.' }],
   pell76: ['bronx', { war: 'The same fishermen turn up in the Bronx.' }],

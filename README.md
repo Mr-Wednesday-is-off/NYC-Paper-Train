@@ -24,6 +24,11 @@ site/                 The app (static files — this is what Cloudflare Pages se
   scenes3.js          The animation for why.js and Seneca Village
   battles.js          Four battles of 1776: the miniatures, the stories and the scenes
   scenes4.js          The animation for battles.js
+  chapters.js         Eleven more scenes (1657 to 1964), nine miniatures, and the stops of the short tour
+  scenes5.js          The animation for chapters.js
+  voice.js            "Read to me": plays the recordings, or uses the device's own voice
+  voiceclips.js       How long each recording is and when each sentence starts
+  data/voice/         One small MP3 for each scene (98 files, about 40 minutes)
   apps/               One small file per borough, so each map can be installed on its own
   life.js             Trains, boats, trees, miniatures and moments in motion
   look.js             Light, weather (rain, fog, autumn, snow) and the finishing pass
@@ -57,6 +62,10 @@ To set it up again from scratch as a Pages project instead:
 4. Save and deploy. Every push to `main` (including the data commits from the pipeline) redeploys the site.
 
 Open the site on a phone and use **Add to Home Screen** to install it; after the first visit it works offline.
+
+## The short tour and "Read to me"
+
+The switch on the map picks the full tour or a short one of twelve scenes (`SHORT_TOUR` in `site/chapters.js`). The Speed menu can also make every scene wait for a tap, or read every scene aloud. If you change the words on a scene card, its recording in `data/voice` no longer matches: record it again, or delete its line in `voiceclips.js`, and the device's own voice reads it instead.
 
 ## Running it locally
 
@@ -95,6 +104,18 @@ then open http://localhost:8000.
 - Grand Central: Wikipedia articles on Grand Central Terminal and its history; PBS American Experience, "Grand Central"; Library of Congress on William Wilgus; Amtrak's history blog on the Landmark Express; Historical Society of the New York Courts on Penn Central v. New York City. The miniature is shorter and narrower than the real yard, and the buildings on Park Avenue are typical ones, not portraits.
 - Seneca Village: Central Park Conservancy; NYC Landmarks Preservation Commission, "Seneca Village Unearthed"; Columbia University's Seneca Village Project; National Park Service; Wikipedia, "Seneca Village"; NPR. No pictures of the buildings are known, so the miniature is a careful guess from an 1856 survey map and from what archaeologists found in 2011.
 - The battles of 1776 (`site/battles.js`): The Old Stone House of Brooklyn; American Battlefield Trust; Mount Vernon's encyclopedia; National Park Service; the Marblehead Museum; Benjamin Tallmadge's memoir; NYC Parks on Fort Tryon Park and Glover's Rock; Wikipedia articles on the Battle of Long Island, the Maryland 400, the Battle of Pell's Point, the Battle of Fort Washington and Margaret Corbin. How many Marylanders died at the stone house, how many Hessians were hit at Pell's Point, and exactly where Corbin's cannon stood are all disputed, and the map says so.
+- The scenes of `site/chapters.js`:
+  - The market at the end of Wall Street: Columbia University's Mapping the African American Past (MAAP); the NYC Public Advocate's text for the 2015 marker; New York Public Library; NYC Municipal Archives; the Skyscraper Museum; WNYC. The miniature follows an old drawing.
+  - The uprising of 1712: PBS *Africans in America*; Smithsonian; the American Social History Project (CUNY); Wikipedia. Nobody wrote down what the rebels said.
+  - John Peter Zenger: National Park Service (Federal Hall); Historical Society of the New York Courts; ABA Journal; National Constitution Center.
+  - The African Burial Ground: National Park Service; General Services Administration; CUNY.
+  - The Flushing Remonstrance: Historical Society of the New York Courts; New York State Museum; First Amendment Encyclopedia. The room is a guess.
+  - Sandy Ground: MAAP; NYC Landmarks Preservation Commission; Fordham University; City Limits; Billion Oyster Project; American Historical Association.
+  - The Staten Island Railway, the tunnel that was never finished, and the ferry: Wikipedia; amNY; Atlas Obscura; siferry.com; NYC DOT; NYC Municipal Archives.
+  - The Yankee Clipper and the Marine Air Terminal: National Park Service; Landmarks Preservation Commission; Pan Am Historical Foundation; Port Authority.
+  - Louis Armstrong in Corona: Louis Armstrong House Museum; MAAP; Queens College.
+  - The Verrazzano-Narrows Bridge: Museum of the City of New York; Baruch College's NYCdata; MTA.
+- The reading voice is the map maker's own, cloned and generated with ElevenLabs.
 - "I feel lucky" stops: Wikipedia articles on the African Burial Ground, the Flushing Remonstrance, the Great Fire of 1835, Sandy Ground, the Staten Island Quarantine War, Weeksville, the General Slocum, the Triangle fire, the IRT Flushing Line, the Malbone Street wreck, the Staten Island Tunnel, Ebbets Field, Freshkills Park, Puerto Ricans in New York City, Freedomland, Shea Stadium, the Labor Day Carnival and Brighton Beach.
 
 ## I feel lucky

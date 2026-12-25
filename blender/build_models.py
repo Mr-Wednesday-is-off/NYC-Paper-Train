@@ -7105,4 +7105,7 @@ exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gran
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'seneca.py')).read(), 'seneca.py', 'exec'))   # Seneca Village
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'battles.py')).read(), 'battles.py', 'exec'))   # four battles of 1776
 
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chapters.py')).read(), 'chapters.py', 'exec'))   # Wall Street 1711, Maiden Lane 1712, Zenger 1735, the African Burial Ground
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chapters2.py')).read(), 'chapters2.py', 'exec'))   # St. George, Sandy Ground, Flushing, the flying boats, Louis Armstrong's block
+
 print('done')
